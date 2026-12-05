@@ -3,7 +3,7 @@
 A floating dock and launcher for your desktop: pinned and open apps, search, music, calendar, system stats, volume
 and clock in one liquid-glass bar. Part of Zima, with the Zima launcher on Android and the Zima OS gateway.
 
-| Windows 10/11 | macOS 11+ | Linux |
+| Windows 10/11 (8.1 experimental) | macOS 10.15 Catalina and later | Linux |
 |---|---|---|
 | Full dock | Early preview | Early preview |
 
@@ -55,6 +55,20 @@ Every version is on the [Releases page](https://github.com/zimaofficial-web/zima
 
 Zima needs WebKitGTK 4.1 (installed with GNOME and KDE; the `.deb` and `.rpm` pull it in).
 
+### Oldest supported systems
+
+Zima keeps old devices working: once a device is set up, it is not dropped by later versions.
+
+| System | Oldest version |
+|---|---|
+| Windows | 10 (8.1 experimental: needs the WebView2 runtime 109 and update KB2999226) |
+| macOS | 10.15 Catalina |
+| Linux | Ubuntu 22.04, Debian 12, Fedora 36 or newer (WebKitGTK 4.1) |
+| Android (Zima launcher) | Android 5.0 |
+| iOS (Zima Link, planned) | iOS 13 |
+
+Devices you pair with Zima Link stay paired: their keys never expire (see [docs/ZIMA-LINK.md](docs/ZIMA-LINK.md)).
+
 ### Verify the download
 
 Each release's notes give the SHA-256 hash of every file. To compare:
@@ -100,7 +114,7 @@ shasum -a 256 Zima_*
 You need Node 20+ and Rust stable, plus:
 
 - **Windows 10/11 x64:** the MSVC build tools and WebView2.
-- **macOS 11+:** the Xcode command line tools (`xcode-select --install`).
+- **macOS 10.15+:** the Xcode command line tools (`xcode-select --install`).
 - **Linux (Debian / Ubuntu):**
 
   ```bash
@@ -157,7 +171,8 @@ give the SHA-256 hash of every installer. Automatic updates are signed with a de
    `.dmg`, `.AppImage`, `.deb` and `.rpm`. Next: open windows and previews, media controls,
    live glass, auto-hide; then the Zima command bar and AI, connected to Zima OS.
 3. **Zima Link**: pair your devices, then share files, the clipboard, notifications and screens between Windows,
-   macOS, Linux, Android and iOS. Zima OS relays when the devices are not on the same network.
+   macOS, Linux, Android and iOS. Zima OS relays when the devices are not on the same network. Paired devices stay
+   paired for good, and old devices keep working: [design](docs/ZIMA-LINK.md).
 4. **Mobile**: the Android launcher gets the same look; an iOS app for Zima Link.
 
 ## Credits
