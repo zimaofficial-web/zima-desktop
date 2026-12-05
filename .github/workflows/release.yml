@@ -1,4 +1,5 @@
 name: release
+# Push a tag like v0.1.0 to build the installers and publish a GitHub Release with them.
 on:
   push:
     tags: ["v*"]
@@ -7,6 +8,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # Signed auto-updates turn on once the TAURI_SIGNING_PRIVATE_KEY secret exists (see docs/RELEASING.md).
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,18 +18,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
-      # The local build cache path (C:/BuildCache) is for the dev machine only.
-      - run: Remove-Item -Recurse -Force .cargo
       - run: npm ci
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: Lucent ${{ github.ref_name }}
-          releaseDraft: false
-          includeUpdaterJson: true
-          # The updater must run the NSIS setup: its hook retires a pre-rename WinGloss / WinGlass install.
+          releaseName: Zima ${{ github.ref_name }}
+          releaseBody: See the assets below. Release notes follow.
+          releaseDraft: true
+          args: ${{ env.HAS_UPDATER_KEY == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
+          includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
           updaterJsonPreferNsis: true
+      - name: SHA-256 of the installers
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.exe,*.msi
+          "| File | SHA-256 |`n|---|---|" | Out-File -Encoding utf8 sha256.md
+          foreach ($f in $files) { "| $($f.Name) | $((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) |" | Out-File -Append -Encoding utf8 sha256.md }
+          Get-Content sha256.md
+          Get-Content sha256.md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY

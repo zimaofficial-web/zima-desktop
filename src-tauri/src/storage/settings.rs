@@ -239,11 +239,11 @@ pub struct Settings {
     pub apps_max: u32,
     /// Percent per wheel notch over a dock app icon (that app's mixer volume): 1, 2 or 5.
     pub app_volume_step: u32,
-    /// A lone Windows key press opens Lucent search instead of Start (off by default).
+    /// A lone Windows key press opens Zima search instead of Start (off by default).
     pub win_key_search: bool,
-    /// A lone Windows key press opens Lucent's Start menu instead of Windows' (on by default, Windows Start stays one more press away; wins over search).
+    /// A lone Windows key press opens Zima's Start menu instead of Windows' (on by default, Windows Start stays one more press away; wins over search).
     pub win_key_menu: bool,
-    /// Alt+Space opens Lucent search (off by default: it is Windows' window menu and PowerToys Run's shortcut).
+    /// Alt+Space opens Zima search (off by default: it is Windows' window menu and PowerToys Run's shortcut).
     pub search_hotkey: bool,
     /// "float": windows go under the dock (full-height work area); "reserve": the dock's band is taken off the
     /// work area so maximized windows stop above it (only while the dock does not auto-hide).
@@ -290,7 +290,7 @@ impl Default for WorldClock {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "beige".into(), // the Lucent icon colour; a new install starts in Lucent, not the WinGlass glass
+            theme: "beige".into(), // the Zima icon colour; a new install starts in Zima, not the WinGlass glass
             size: "medium".into(),
             position: "bottom".into(),
             monitor: None,
@@ -422,7 +422,7 @@ impl Settings {
             settings.has_completed_setup = true;
         }
         if stored < 8 {
-            // Revision 8: the Windows taskbar is hidden for everyone once (Lucent 2.0.2), whatever was picked before.
+            // Revision 8: the Windows taskbar is hidden for everyone once (Zima 2.0.2), whatever was picked before.
             // A choice made after that, the emergency hotkey included, is kept.
             settings.taskbar_mode = "completely_hidden".into();
         }
@@ -442,7 +442,7 @@ impl Settings {
         if settings.start_button_fit != "contain" {
             settings.start_button_fit = "cover".into();
         }
-        // Midnight Obsidian was removed (Lucent 2.0.5): its users get the matte Obsidian Black.
+        // Midnight Obsidian was removed (Zima 2.0.5): its users get the matte Obsidian Black.
         if settings.theme == "midnight" {
             settings.theme = "obsidian".into();
         }
@@ -498,7 +498,7 @@ mod tests {
         assert_eq!(s.start_button_fit, "contain");
         let (s, _) = Settings::parse(r#"{"schema":7,"startButtonWidth":9}"#);
         assert_eq!(s.start_button_width, 4.0);
-        let (s, _) = Settings::parse(r#"{"schema":7,"startButtonImagePath":"..\lucent.db","startButtonFit":"stretch"}"#);
+        let (s, _) = Settings::parse(r#"{"schema":7,"startButtonImagePath":"..\zima.db","startButtonFit":"stretch"}"#);
         assert_eq!(s.start_button_image_path, None);
         assert_eq!(s.start_button_fit, "cover");
         let d = Settings::default();
@@ -534,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn first_launch_is_french_lucent_beige_with_hidden_taskbar() {
+    fn first_launch_is_french_zima_beige_with_hidden_taskbar() {
         let s = Settings::default();
         assert_eq!(s.language, "fr");
         assert_eq!(s.theme, "beige");

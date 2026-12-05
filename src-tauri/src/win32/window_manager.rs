@@ -262,7 +262,7 @@ fn sync_extra_docks(app: &AppHandle, settings: &crate::storage::settings::Settin
         let app = app.clone();
         std::thread::spawn(move || {
             let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html?window=dock&extra=1".into()))
-                .title("Lucent")
+                .title("Zima")
                 .decorations(false)
                 .transparent(true)
                 .always_on_top(true)
@@ -359,9 +359,9 @@ pub fn modal_spec(label: &str, lang: Lang) -> Option<(f64, f64, &'static str)> {
         "picker" => Some((920.0, 640.0, tr(lang, Text::PickerTitle))),
         "settings" => Some((1000.0, 680.0, tr(lang, Text::SettingsTitle))),
         // The Setup Wizard's copy is English by design (it previews the language picked on slide 1).
-        "setup" => Some((760.0, 640.0, "Lucent Setup")),
+        "setup" => Some((760.0, 640.0, "Zima Setup")),
         // Music tile detached from the dock (« Détacher »): dragged anywhere, position kept by the page.
-        "mini-player" => Some((330.0, 60.0, "Lucent Music")),
+        "mini-player" => Some((330.0, 60.0, "Zima Music")),
         _ => None,
     }
 }
@@ -488,7 +488,7 @@ pub fn overlays_hidden() -> bool {
     OVERLAYS_HIDDEN.load(Ordering::SeqCst)
 }
 
-/// The pointer is on a Lucent window's interactive area, or one holds a flyout / menu / text field open.
+/// The pointer is on a Zima window's interactive area, or one holds a flyout / menu / text field open.
 pub fn dock_in_use() -> bool {
     HIT_REGIONS.lock().values().any(|e| e.hold || e.interactive == Some(true))
 }
@@ -513,7 +513,7 @@ fn build_toast_window(app: &AppHandle) {
         return;
     }
     let mut builder = WebviewWindowBuilder::new(app, "toast", WebviewUrl::App("index.html?window=toast".into()))
-        .title("Lucent notifications")
+        .title("Zima notifications")
         .inner_size(440.0, 380.0)
         .decorations(false)
         .transparent(true)
@@ -533,7 +533,7 @@ fn build_toast_window(app: &AppHandle) {
             layout_windows(app);
             prepare_overlay(&window);
         }
-        Err(err) => eprintln!("[lucent] could not create the toast window: {err}"),
+        Err(err) => eprintln!("[zima] could not create the toast window: {err}"),
     }
 }
 
@@ -891,7 +891,7 @@ pub fn start_hit_testing() {
         return;
     }
     std::thread::Builder::new()
-        .name("lucent-hittest".into())
+        .name("zima-hittest".into())
         .spawn(|| loop {
             let near = hit_test_tick();
             std::thread::sleep(if near { HIT_TEST_EVERY } else { HIT_TEST_IDLE_EVERY });
@@ -931,7 +931,7 @@ fn set_click_through(hwnd: HWND, click_through: bool) {
 
 /// Style for an overlay window: a bare popup. tao keeps WS_CAPTION | WS_SYSMENU (extra docks also
 /// WS_MINIMIZEBOX) on a frameless window and only hides the frame through WM_NCCALCSIZE; a shaped dock then
-/// drew a « Lucent × » caption once activated (see `overlay_proc`).
+/// drew a « Zima × » caption once activated (see `overlay_proc`).
 fn overlay_style(current: u32) -> u32 {
     let frame = WS_CAPTION.0 | WS_SYSMENU.0 | WS_THICKFRAME.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
     (current & !frame) | WS_POPUP.0
@@ -1581,7 +1581,7 @@ fn show_overlays(dock: &WebviewWindow, toast: Option<&WebviewWindow>) {
 /// enforcement and display-change relayout.
 pub fn start_fullscreen_watch(app: AppHandle) {
     std::thread::Builder::new()
-        .name("lucent-fullscreen".into())
+        .name("zima-fullscreen".into())
         .spawn(move || {
             let mut hidden = false;
             let mut last_monitor: Option<(i32, i32, u32, u32, u64)> = None;
@@ -1784,7 +1784,7 @@ pub fn start_fullscreen_watch(app: AppHandle) {
                         for (label, hwnd) in docks {
                             let idle = hold_is_idle(&label, hwnd);
                             if stale.entry(label.clone()).or_default().step(idle, now) {
-                                eprintln!("[lucent] released a stale hold in {label}");
+                                eprintln!("[zima] released a stale hold in {label}");
                                 let _ = app.emit("dock:release-holds", label);
                             }
                         }
@@ -1840,7 +1840,7 @@ pub fn start_fullscreen_watch(app: AppHandle) {
 /// The main dock is slid away by auto-hide (mirrors the last `emit_hidden`), for the bug report.
 static MAIN_AUTO_HIDDEN: AtomicBool = AtomicBool::new(false);
 
-/// Bug report (`diagnostics.rs`): every Lucent window as Windows sees it (rect, visibility, cloak, styles, region),
+/// Bug report (`diagnostics.rs`): every Zima window as Windows sees it (rect, visibility, cloak, styles, region),
 /// the hit-test state the dock reported, the fullscreen / auto-hide state and the foreground window (class and rect,
 /// never its title).
 pub fn diagnostics(app: &AppHandle) -> serde_json::Value {
@@ -1880,7 +1880,7 @@ pub fn diagnostics(app: &AppHandle) -> serde_json::Value {
     }
     drop(hits);
     let foreground = foreground_info(unsafe { GetForegroundWindow() }).map(|f| {
-        json!({ "class": f.class, "rect": rect_json(f.rect), "monitor": rect_json(f.monitor), "lucent": f.own_process, "zoomed": f.zoomed, "caption": f.has_caption, "thickFrame": f.has_thick_frame })
+        json!({ "class": f.class, "rect": rect_json(f.rect), "monitor": rect_json(f.monitor), "zima": f.own_process, "zoomed": f.zoomed, "caption": f.has_caption, "thickFrame": f.has_thick_frame })
     });
     json!({
         "windows": windows,
@@ -2185,7 +2185,7 @@ mod tests {
     }
 
     #[test]
-    fn maximized_windows_lucent_and_other_monitors_never_hide_the_dock() {
+    fn maximized_windows_zima_and_other_monitors_never_hide_the_dock() {
         let maximized = ForegroundInfo { zoomed: true, has_caption: true, has_thick_frame: true, ..fg("ConsoleWindowClass", MON) };
         assert!(!should_hide_for(Some(&maximized), MON, false));
         // Regression: a game left running keeps QUNS at D3D-fullscreen; a maximized window in
@@ -2224,7 +2224,7 @@ mod tests {
         unsafe {
             let (w_, h_) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
             let make = |style| {
-                CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("lucent-test"), style, 0, 0, w_, h_, None, None, None, None)
+                CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("zima-test"), style, 0, 0, w_, h_, None, None, None, None)
                     .expect("create test window")
             };
             let popup = make(WS_POPUP);

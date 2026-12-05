@@ -52,9 +52,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Restaurer la barre des tâches",
         "Restaurer la barre des tâches et quitter",
         "Ajouter des widgets",
-        "Paramètres Lucent",
+        "Paramètres Zima",
         "Barre des tâches Windows restaurée",
-        "Ctrl + Alt + Maj + R · Lucent reste ouvert",
+        "Ctrl + Alt + Maj + R · Zima reste ouvert",
     ],
     // en
     [
@@ -63,9 +63,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Restore Windows Taskbar",
         "Restore Windows Taskbar & Quit",
         "Add Widgets",
-        "Lucent Settings",
+        "Zima Settings",
         "Windows taskbar restored",
-        "Ctrl + Alt + Shift + R · Lucent keeps running",
+        "Ctrl + Alt + Shift + R · Zima keeps running",
     ],
     // es
     [
@@ -74,9 +74,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Restaurar la barra de tareas",
         "Restaurar la barra de tareas y salir",
         "Añadir widgets",
-        "Configuración de Lucent",
+        "Configuración de Zima",
         "Barra de tareas de Windows restaurada",
-        "Ctrl + Alt + Mayús + R · Lucent sigue abierto",
+        "Ctrl + Alt + Mayús + R · Zima sigue abierto",
     ],
     // de
     [
@@ -85,9 +85,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Taskleiste wiederherstellen",
         "Taskleiste wiederherstellen und beenden",
         "Widgets hinzufügen",
-        "Lucent-Einstellungen",
+        "Zima-Einstellungen",
         "Windows-Taskleiste wiederhergestellt",
-        "Strg + Alt + Umschalt + R · Lucent läuft weiter",
+        "Strg + Alt + Umschalt + R · Zima läuft weiter",
     ],
     // tr
     [
@@ -96,9 +96,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Görev çubuğunu geri yükle",
         "Görev çubuğunu geri yükle ve çık",
         "Widget ekle",
-        "Lucent Ayarları",
+        "Zima Ayarları",
         "Windows görev çubuğu geri yüklendi",
-        "Ctrl + Alt + Shift + R · Lucent çalışmaya devam ediyor",
+        "Ctrl + Alt + Shift + R · Zima çalışmaya devam ediyor",
     ],
     // ar
     [
@@ -107,9 +107,9 @@ const TABLE: [[&str; 8]; 14] = [
         "استعادة شريط المهام",
         "استعادة شريط المهام والخروج",
         "إضافة أدوات",
-        "إعدادات Lucent",
+        "إعدادات Zima",
         "تمت استعادة شريط مهام Windows",
-        "Ctrl + Alt + Shift + R · يبقى Lucent قيد التشغيل",
+        "Ctrl + Alt + Shift + R · يبقى Zima قيد التشغيل",
     ],
     // ja
     [
@@ -118,9 +118,9 @@ const TABLE: [[&str; 8]; 14] = [
         "タスクバーを元に戻す",
         "タスクバーを元に戻して終了",
         "ウィジェットを追加",
-        "Lucent の設定",
+        "Zima の設定",
         "Windows のタスクバーを元に戻しました",
-        "Ctrl + Alt + Shift + R · Lucent は動作を続けます",
+        "Ctrl + Alt + Shift + R · Zima は動作を続けます",
     ],
     // pt (Brasil)
     [
@@ -129,9 +129,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Restaurar a barra de tarefas",
         "Restaurar a barra de tarefas e sair",
         "Adicionar widgets",
-        "Configurações do Lucent",
+        "Configurações do Zima",
         "Barra de tarefas do Windows restaurada",
-        "Ctrl + Alt + Shift + R · O Lucent continua aberto",
+        "Ctrl + Alt + Shift + R · O Zima continua aberto",
     ],
     // it
     [
@@ -140,9 +140,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Ripristina la barra delle applicazioni",
         "Ripristina la barra delle applicazioni ed esci",
         "Aggiungi widget",
-        "Impostazioni di Lucent",
+        "Impostazioni di Zima",
         "Barra delle applicazioni ripristinata",
-        "Ctrl + Alt + Maiusc + R · Lucent resta aperto",
+        "Ctrl + Alt + Maiusc + R · Zima resta aperto",
     ],
     // ru
     [
@@ -151,9 +151,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Восстановить панель задач",
         "Восстановить панель задач и выйти",
         "Добавить виджеты",
-        "Параметры Lucent",
+        "Параметры Zima",
         "Панель задач Windows восстановлена",
-        "Ctrl + Alt + Shift + R · Lucent продолжает работать",
+        "Ctrl + Alt + Shift + R · Zima продолжает работать",
     ],
     // ko
     [
@@ -162,9 +162,9 @@ const TABLE: [[&str; 8]; 14] = [
         "작업 표시줄 복원",
         "작업 표시줄 복원 후 종료",
         "위젯 추가",
-        "Lucent 설정",
+        "Zima 설정",
         "Windows 작업 표시줄이 복원되었습니다",
-        "Ctrl + Alt + Shift + R · Lucent는 계속 실행됩니다",
+        "Ctrl + Alt + Shift + R · Zima는 계속 실행됩니다",
     ],
     // zh (简体)
     [
@@ -173,9 +173,9 @@ const TABLE: [[&str; 8]; 14] = [
         "还原任务栏",
         "还原任务栏并退出",
         "添加小组件",
-        "Lucent 设置",
+        "Zima 设置",
         "已还原 Windows 任务栏",
-        "Ctrl + Alt + Shift + R · Lucent 仍在运行",
+        "Ctrl + Alt + Shift + R · Zima 仍在运行",
     ],
     // nl
     [
@@ -184,9 +184,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Taakbalk terugzetten",
         "Taakbalk terugzetten en afsluiten",
         "Widgets toevoegen",
-        "Instellingen van Lucent",
+        "Instellingen van Zima",
         "Windows-taakbalk teruggezet",
-        "Ctrl + Alt + Shift + R · Lucent blijft actief",
+        "Ctrl + Alt + Shift + R · Zima blijft actief",
     ],
     // fa
     [
@@ -195,9 +195,9 @@ const TABLE: [[&str; 8]; 14] = [
         "بازیابی نوار وظیفه ویندوز",
         "بازیابی نوار وظیفه ویندوز و خروج",
         "افزودن ابزارک‌ها",
-        "تنظیمات Lucent",
+        "تنظیمات Zima",
         "نوار وظیفه ویندوز بازیابی شد",
-        "Ctrl + Alt + Shift + R · Lucent باز می‌ماند",
+        "Ctrl + Alt + Shift + R · Zima باز می‌ماند",
     ],
 ];
 
@@ -238,9 +238,9 @@ mod tests {
             for text in TEXTS {
                 assert!(!tr(lang, text).trim().is_empty(), "{lang:?} {text:?} is empty");
             }
-            // The hotkey hint keeps the shortcut; Lucent stays a brand name everywhere.
+            // The hotkey hint keeps the shortcut; Zima stays a brand name everywhere.
             assert!(tr(lang, Text::ToastTaskbarRestoredSub).contains("R ·"));
-            assert!(tr(lang, Text::SettingsTitle).contains("Lucent"));
+            assert!(tr(lang, Text::SettingsTitle).contains("Zima"));
         }
     }
 
