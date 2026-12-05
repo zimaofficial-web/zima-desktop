@@ -4,6 +4,7 @@ mod diagnostics;
 #[cfg_attr(not(windows), path = "unix/graphics.rs")]
 mod graphics;
 mod i18n;
+mod link;
 mod lru;
 mod providers;
 mod storage;
