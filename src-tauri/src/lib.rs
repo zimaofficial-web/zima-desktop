@@ -340,6 +340,8 @@ pub fn run() {
             }
             // Settings refracts the desktop behind it: the capture follows the window.
             WindowEvent::Moved(_) | WindowEvent::Resized(_) if window.label() == "settings" => window_manager::track_panel(window),
+            #[cfg(target_os = "linux")]
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => window_manager::on_overlay_configured(window),
             WindowEvent::Destroyed if window.label() == "toast" => window_manager::on_toast_destroyed(window.app_handle()),
             WindowEvent::Destroyed => {
                 if window_manager::modal_spec(window.label(), Lang::Fr).is_some() {
@@ -448,6 +450,31 @@ pub fn run() {
             if let Ok(spec) = std::env::var("ZIMA_OPEN") {
                 let (label, tab) = spec.split_once(':').map_or((spec.as_str(), None), |(l, t)| (l, Some(t)));
                 let _ = window_manager::open_modal(&handle, label, tab);
+            }
+            // Development builds: `ZIMA_PROBE_EDGES=1` puts the dock on each edge in turn (not saved), prints the window
+            // frame the OS really gave it (`PROBE edge x y w h | monitor x y w h`) and quits. CI runs it on macOS / Linux.
+            #[cfg(debug_assertions)]
+            if std::env::var_os("ZIMA_PROBE_EDGES").is_some() {
+                let probe = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                    for edge in ["bottom", "left", "top", "right"] {
+                        let h = probe.clone();
+                        let _ = probe.run_on_main_thread(move || {
+                            h.state::<AppState>().settings.write().position = edge.to_string();
+                            window_manager::relayout_and_broadcast(&h);
+                        });
+                        std::thread::sleep(std::time::Duration::from_secs(3));
+                        let Some(dock) = probe.get_webview_window("dock") else { continue };
+                        if let (Ok(p), Ok(sz), Ok(Some(m))) = (dock.outer_position(), dock.outer_size(), dock.current_monitor()) {
+                            println!(
+                                "PROBE {edge} {} {} {} {} | monitor {} {} {} {}",
+                                p.x, p.y, sz.width, sz.height, m.position().x, m.position().y, m.size().width, m.size().height
+                            );
+                        }
+                    }
+                    probe.exit(0);
+                });
             }
             build_tray(&handle, Lang::parse(&settings.language))?;
             app_icon::apply(&handle);

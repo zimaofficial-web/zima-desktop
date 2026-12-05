@@ -192,11 +192,22 @@ fn same_place(current: MonitorRect, target: MonitorRect) -> bool {
 }
 
 /// Move / resize an overlay, unless it already sits there (`LAYOUT_DEADBAND`).
+/// Set for the layout pass of `on_overlay_configured`: tao already reports the size asked for, while GTK kept the
+/// window at its mapped size, so the « already there » shortcut would keep it wrong.
+static FORCE_PLACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn place(window: &WebviewWindow, g: MonitorRect) {
-    if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
+    let forced = FORCE_PLACE.load(std::sync::atomic::Ordering::Relaxed);
+    if let (false, Ok(pos), Ok(size)) = (forced, window.outer_position(), window.outer_size()) {
         if same_place(MonitorRect { x: pos.x, y: pos.y, width: size.width, height: size.height }, g) {
             return;
         }
+    }
+    // GTK pins a non-resizable window's min and max size to its first size, so a dock moved to a side stayed 1200 px
+    // wide and ran off the right edge. Our windows have no frame, so « resizable » only lets us resize them.
+    #[cfg(target_os = "linux")]
+    if !window.is_resizable().unwrap_or(true) {
+        let _ = window.set_resizable(true);
     }
     // Move first: landing on a monitor with another scale makes tao rescale the window (WM_DPICHANGED), so a size
     // set before the move came out 1.25x / 0.8x on mixed-DPI setups. The second move corrects the suggested rect.
@@ -495,6 +506,27 @@ pub fn mark_overlay_ready(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {
         show_no_activate(&window);
     }
+    #[cfg(target_os = "linux")]
+    AWAIT_CONFIGURE.lock().push(label.to_string());
+}
+
+/// Overlays shown but not yet configured by the X server / compositor (see `on_overlay_configured`).
+#[cfg(target_os = "linux")]
+static AWAIT_CONFIGURE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// First Moved / Resized of an overlay after it was shown. On its first configure event tao makes the window
+/// non-resizable again, which pins GTK's size to what it was mapped at (the 1200 px of tauri.conf.json): a dock saved
+/// on a side came up too wide, off the right edge. Place it once more, for real, now that nothing will undo it.
+#[cfg(target_os = "linux")]
+pub fn on_overlay_configured(window: &tauri::Window) {
+    {
+        let mut waiting = AWAIT_CONFIGURE.lock();
+        let Some(i) = waiting.iter().position(|l| l == window.label()) else { return };
+        waiting.remove(i);
+    }
+    FORCE_PLACE.store(true, std::sync::atomic::Ordering::Relaxed);
+    layout_windows(window.app_handle());
+    FORCE_PLACE.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Show an overlay above other windows. No-op for an overlay whose webview has not painted yet.

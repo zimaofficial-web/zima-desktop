@@ -646,7 +646,15 @@ export function PinnedRunningApps({ preview: previewProp }: WidgetProps) {
         {shown.map((app, i) => (
           <AppButton key={app.id} app={app} onError={setError} onHoverStart={hoverStart} onHoverEnd={scheduleClose} onDismissPreview={dismissPreview} onChanged={reload} dropTarget={dropId === app.id} dropCount={drops[app.id] ?? 0} drag={handlers} dragStyle={dragStyle(i, app.id)} />
         ))}
-        {apps.length === 0 && <div className="whitespace-nowrap px-2 lb-muted">{t("apps.none")}</div>}
+        {apps.length === 0 &&
+          (vertical ? (
+            // A side dock is one tile wide: the sentence would overflow, so a faint icon carries it as a tooltip.
+            <div className="flex justify-center py-1 lb-muted" title={t("apps.none")} aria-label={t("apps.none")}>
+              <AppWindowIcon size={16} />
+            </div>
+          ) : (
+            <div className="whitespace-nowrap px-2 lb-muted">{t("apps.none")}</div>
+          ))}
       </div>
       {hover && hovered && (
         <WindowPreviewCard app={hovered} anchor={hover.rect} onPointerEnter={keepPreview} onPointerLeave={scheduleClose} onDone={dismissPreview} />

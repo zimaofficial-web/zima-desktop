@@ -96,6 +96,7 @@ shasum -a 256 Zima_*
 | Launch at login | Yes | Yes | Yes |
 | Live liquid glass (the desktop seen through the bar) | Yes | Frosted for now | Frosted for now |
 | Pinned apps on the dock | Yes | Yes | Yes |
+| Dock on any screen edge: bottom, top, left or right (Settings › Dock, or right-click the dock) | Yes | Yes | Yes |
 | Open windows, window previews | Yes | Not yet | Not yet |
 | Volume and mute | Yes | Yes | Yes (PipeWire or PulseAudio) |
 | Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
@@ -114,6 +115,9 @@ shasum -a 256 Zima_*
 - **Start button**: right-click it to use your own image or GIF, as a square icon or a wide banner.
 - The app's interface is in English, French and 12 other languages, Arabic and Persian right to left (Settings › General).
 - Running from a terminal, `ZIMA_DEBUG=1` prints the interface's errors.
+- Development builds: `ZIMA_OPEN=settings:dock` opens Settings at a tab on launch, and `node scripts/check-dock-edges.mjs
+  src-tauri/target/debug/zima` puts the dock on each edge and checks where the system really placed it (CI runs it on
+  macOS and Linux).
 - **Zima Link** (Settings › Devices): on one computer, *Show a pairing code*; on the other, pick it under *Nearby*
   and type the code. Then drop files on a paired device (they arrive in `Downloads/Zima`) or press *Send
   clipboard*. If the devices cannot see each other (some Wi-Fi networks block it), pair by typing the address
