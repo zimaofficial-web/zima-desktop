@@ -146,7 +146,24 @@ pub fn launch_new_window(target: &str) -> Result<(), String> {
     launch(target)
 }
 
-pub fn list_apps() -> Vec<AppEntry> { Default::default() }
+/// The dock's apps: the pins, in dock order. Open windows are not listed yet on macOS / Linux.
+pub fn list_apps() -> Vec<AppEntry> {
+    PINS.lock()
+        .iter()
+        .map(|p| AppEntry {
+            id: p.target.clone(),
+            name: p.name.clone(),
+            exe_path: p.exe.clone(),
+            icon_key: p.icon_key.clone(),
+            pinned_path: Some(p.target.clone()),
+            launch_path: Some(p.target.clone()),
+            windows: Vec::new(),
+            is_active: false,
+        })
+        .collect()
+}
+
+static PINS: once_cell::sync::Lazy<parking_lot::Mutex<Vec<Pin>>> = once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(Vec::new()));
 
 pub fn open_files_with(target: &str, files: Vec<String>) -> Result<(), String> {
     use std::process::Command;
@@ -156,9 +173,13 @@ pub fn open_files_with(target: &str, files: Vec<String>) -> Result<(), String> {
     Command::new("gio").arg("launch").arg(target).args(&files).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-pub fn pins() -> Vec<Pin> { Default::default() }
+pub fn pins() -> Vec<Pin> {
+    PINS.lock().clone()
+}
 
-pub fn set_pins(pins: Vec<Pin>) {}
+pub fn set_pins(pins: Vec<Pin>) {
+    *PINS.lock() = pins;
+}
 
 /// Win+X style launch on its own STA thread (same reasons as `launch`): `verb` is "open" or
 /// "runas" (UAC prompt), `show` is SW_HIDE for console tools such as shutdown.exe.

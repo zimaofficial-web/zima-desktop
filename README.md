@@ -76,8 +76,10 @@ shasum -a 256 Zima_*
 | Clock, calendar, weather, prayer times, notes, to-dos | Yes | Yes | Yes |
 | Launch at login | Yes | Yes | Yes |
 | Live liquid glass (the desktop seen through the bar) | Yes | Frosted for now | Frosted for now |
-| Open windows, previews, pinned running apps | Yes | Not yet | Not yet |
-| Volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
+| Pinned apps on the dock | Yes | Yes | Yes |
+| Open windows, window previews | Yes | Not yet | Not yet |
+| Volume and mute | Yes | Yes | Yes (PipeWire or PulseAudio) |
+| Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
 
@@ -151,8 +153,8 @@ give the SHA-256 hash of every installer. Automatic updates are signed with a de
 ## Roadmap
 
 1. **Zima Desktop on Windows**: the dock, rebranded from Lucent, with releases built by GitHub Actions. *Done.*
-2. **macOS and Linux**: *In progress.* The dock builds, opens and searches apps on both, and releases include a
-   `.dmg`, `.AppImage`, `.deb` and `.rpm`. Next: open windows and pinned apps, volume and media controls,
+2. **macOS and Linux**: *In progress.* The dock builds and opens on both, with app search, pinned apps and volume, and releases include a
+   `.dmg`, `.AppImage`, `.deb` and `.rpm`. Next: open windows and previews, media controls,
    live glass, auto-hide; then the Zima command bar and AI, connected to Zima OS.
 3. **Zima Link**: pair your devices, then share files, the clipboard, notifications and screens between Windows,
    macOS, Linux, Android and iOS. Zima OS relays when the devices are not on the same network.
