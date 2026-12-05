@@ -449,6 +449,13 @@ fn launch_checked(path: &str) -> Result<(), String> {
     apps_enum::launch(path)
 }
 
+#[cfg(not(windows))]
+fn check_target(path: &str) -> Result<(), String> {
+    // macOS / Linux: only `.desktop` entries and `.app` bundles the launcher index found.
+    if app_search::is_indexed(path) { Ok(()) } else { Err("this app is not in the app index".into()) }
+}
+
+#[cfg(windows)]
 fn check_target(path: &str) -> Result<(), String> {
     // Packaged (MSIX / Store) apps: only AUMIDs the launcher index found in the AppsFolder, or a web app Start lists
     // (the index keeps its Start shortcut, which has the same name).
@@ -470,6 +477,25 @@ fn check_target(path: &str) -> Result<(), String> {
 }
 
 /// Quick folders, https links and a small allow-list of Windows URI schemes.
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn open_target(target: String) -> Result<(), String> {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let folder = |name: &str| apps_enum::shell_open(&home.join(name).to_string_lossy(), None);
+    match target.as_str() {
+        "downloads" => folder("Downloads"),
+        "documents" => folder("Documents"),
+        "desktop" => folder("Desktop"),
+        "screenshots" => folder(if cfg!(target_os = "macos") { "Desktop" } else { "Pictures/Screenshots" }),
+        "recycle-bin" if cfg!(target_os = "macos") => folder(".Trash"),
+        "recycle-bin" => apps_enum::shell_open("trash:///", None),
+        t if t.starts_with("https://") || t.starts_with("http://") => apps_enum::shell_open(t, None),
+        _ => Err(format!("target '{target}' is not available on this system")),
+    }
+}
+
+/// Quick folders, https links and a small allow-list of Windows URI schemes.
+#[cfg(windows)]
 #[tauri::command]
 pub fn open_target(target: String) -> Result<(), String> {
     let shell = |arg: &str| apps_enum::shell_open("explorer.exe", Some(arg));

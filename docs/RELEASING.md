@@ -2,8 +2,8 @@
 
 ## Every push
 
-The `ci` workflow builds the interface, runs the backend tests and builds the Windows installers. Download them from
-GitHub: **Actions › ci › the run › Artifacts › zima-windows**.
+The `ci` workflow builds the interface, runs the backend tests and builds the installers on Windows, macOS and
+Linux. Download them from GitHub: **Actions › ci › the run › Artifacts** (`zima-windows`, `zima-macos`, `zima-linux`).
 
 ## A release
 
@@ -15,8 +15,9 @@ GitHub: **Actions › ci › the run › Artifacts › zima-windows**.
    git push origin v0.2.0
    ```
 
-3. The `release` workflow builds `Zima_0.2.0_x64-setup.exe` and `Zima_0.2.0_x64_en-US.msi` and attaches them to a
-   **draft** release named "Zima v0.2.0". Its run summary shows the SHA-256 table.
+3. The `release` workflow builds the installers on all three systems and attaches them to one **draft** release
+   named "Zima v0.2.0": `Zima_0.2.0_x64-setup.exe` and `.msi` (Windows), `Zima_0.2.0_universal.dmg` (macOS),
+   `.AppImage`, `.deb` and `.rpm` (Linux). Each job's run summary shows the SHA-256 table of its files.
 4. Open the draft on the Releases page, write the notes and paste the table, then **Publish**.
 
 Release notes, in the same shape every time:
@@ -28,7 +29,7 @@ What's new:
 Fixes:
 - ... (#12)
 
-If something still goes wrong on your PC, Ctrl + Alt + Shift + B and a GitHub issue with the report help a lot.
+If something still goes wrong on your computer, Ctrl + Alt + Shift + B and a GitHub issue with the report help a lot.
 
 | File | SHA-256 |
 |---|---|

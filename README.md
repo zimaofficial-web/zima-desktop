@@ -3,55 +3,130 @@
 A floating dock and launcher for your desktop: pinned and open apps, search, music, calendar, system stats, volume
 and clock in one liquid-glass bar. Part of Zima, with the Zima launcher on Android and the Zima OS gateway.
 
-**Today:** Windows 10/11 (x64). **Coming:** macOS and Linux, then Zima Link (files, clipboard and screen sharing
-between your devices). See the [roadmap](#roadmap).
+| Windows 10/11 | macOS 11+ | Linux |
+|---|---|---|
+| Full dock | Early preview | Early preview |
 
-### [Download the latest Zima for Windows](https://github.com/zimaofficial-web/zima-desktop/releases/latest)
+On macOS and Linux the dock opens, draws and searches your apps, and some features are still Windows-only
+(see [What works where](#what-works-where)). Zima Link (files, clipboard and screen sharing between your devices)
+comes next: see the [roadmap](#roadmap).
 
-1. On that page, under **Assets**, click `Zima_<version>_x64-setup.exe`.
+## Download
+
+Every version is on the [Releases page](https://github.com/zimaofficial-web/zima-desktop/releases/latest). Under
+**Assets**, pick the file for your system.
+
+### Windows
+
+1. Download `Zima_<version>_x64-setup.exe`.
 2. Run it. If SmartScreen warns you (the app is not signed), click **More info**, then **Run anyway**.
 3. The bar appears at the bottom of the screen. Press **Ctrl + Alt + Shift + R** at any time to get the Windows taskbar back.
 
-## Supported systems (x64)
+### macOS
 
-- **Windows 11** and **Windows 10**: every feature. Live liquid glass needs Windows 10 version 2004 or later; on older builds the dock keeps a frosted surface.
-- **Windows 8.1**: experimental, not yet tested on a real PC. The dock starts with the frosted surface. It needs the WebView2 runtime (version 109, the last one for Windows 8.1) and the Universal C Runtime update (KB2999226).
+1. Download `Zima_<version>_universal.dmg` (Apple silicon and Intel).
+2. Open it and drag **Zima** into **Applications**.
+3. The first time, macOS says it cannot check the developer (the app is not notarized yet): open **System Settings ›
+   Privacy & Security**, scroll down and click **Open Anyway**.
 
-## Verify the download
+### Linux
 
-Each release's notes give the SHA-256 hash of the installers. To compare:
+- **Any distribution:** download `Zima_<version>_amd64.AppImage`, make it executable, run it:
+
+  ```bash
+  chmod +x Zima_*_amd64.AppImage
+  ```
+
+  ```bash
+  ./Zima_*_amd64.AppImage
+  ```
+
+- **Debian, Ubuntu, Mint:** download `Zima_<version>_amd64.deb`, then:
+
+  ```bash
+  sudo apt install ./Zima_*_amd64.deb
+  ```
+
+- **Fedora, openSUSE:** download `Zima-<version>-1.x86_64.rpm`, then:
+
+  ```bash
+  sudo dnf install ./Zima-*.x86_64.rpm
+  ```
+
+Zima needs WebKitGTK 4.1 (installed with GNOME and KDE; the `.deb` and `.rpm` pull it in).
+
+### Verify the download
+
+Each release's notes give the SHA-256 hash of every file. To compare:
 
 ```powershell
 Get-FileHash .\Zima_*_x64-setup.exe -Algorithm SHA256
 ```
 
+```bash
+shasum -a 256 Zima_*
+```
+
+## What works where
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Dock, widgets, themes, settings, 14 languages | Yes | Yes | Yes |
+| App search and launch | Yes | Yes (`/Applications`) | Yes (`.desktop` apps) |
+| Clock, calendar, weather, prayer times, notes, to-dos | Yes | Yes | Yes |
+| Launch at login | Yes | Yes | Yes |
+| Live liquid glass (the desktop seen through the bar) | Yes | Frosted for now | Frosted for now |
+| Open windows, previews, pinned running apps | Yes | Not yet | Not yet |
+| Volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
+| Replace the system taskbar, Windows key menu | Yes | No | No |
+| Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
+
 ## Good to know
 
-- **Ctrl + Alt + Shift + R** restores the Windows taskbar at any time (also: right-click the dock › "Restore and quit").
-- **Hide the dock automatically** (Settings › Dock): the bar hides when the cursor moves away and comes back at the bottom edge of any screen.
+- **Windows: Ctrl + Alt + Shift + R** restores the Windows taskbar at any time (also: right-click the dock › "Restore and quit").
+- **Hide the dock automatically** (Settings › Dock, Windows): the bar hides when the cursor moves away and comes back at the bottom edge of any screen.
 - Automatic updates: the app checks GitHub Releases for new versions (no other data is sent).
-- No telemetry. Your data stays in `%APPDATA%\zima`.
-- **Windows key**: opens the Zima menu, and a second press closes it. Shortcuts like Win+E, Win+D or Win+Shift+S still work. If the dock stops answering, Ctrl+Alt+Shift+R restores the Windows taskbar.
+- No telemetry. Your data stays on your computer: `%APPDATA%\zima` on Windows, `~/Library/Application Support/zima`
+  on macOS, `~/.local/share/zima` on Linux.
+- **Windows key** (Windows): opens the Zima menu, and a second press closes it. Shortcuts like Win+E, Win+D or Win+Shift+S still work. If the dock stops answering, Ctrl+Alt+Shift+R restores the Windows taskbar.
 - **Start button**: right-click it to use your own image or GIF, as a square icon or a wide banner.
 - The app's interface is in English, French and 12 other languages, Arabic and Persian right to left (Settings › General).
+- Running from a terminal, `ZIMA_DEBUG=1` prints the interface's errors.
 
 ## Build from source
 
-Requirements: Windows 10/11 x64, Node 20+, Rust stable (MSVC), WebView2.
+You need Node 20+ and Rust stable, plus:
+
+- **Windows 10/11 x64:** the MSVC build tools and WebView2.
+- **macOS 11+:** the Xcode command line tools (`xcode-select --install`).
+- **Linux (Debian / Ubuntu):**
+
+  ```bash
+  sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential
+  ```
+
+Then:
 
 ```bash
 npm ci
 npm run build                       # TypeScript check + bundle
 cd src-tauri && cargo test --lib    # backend tests
-cd .. && npm run tauri build        # NSIS + MSI installers in <target>/release/bundle/
+cd .. && npm run tauri build        # installers in src-tauri/target/release/bundle/
 npm run tauri dev                   # run in development
 ```
 
-Standard release profile (`opt-level = "z"`, thin LTO, stripped symbols), no packer and no unusual linker options. The executable embeds a Windows manifest: `asInvoker` (never admin rights) and the supported Windows versions.
+How the code is laid out:
 
-Stack: Tauri v2 (Rust, `windows` crate), React 19, TypeScript, Tailwind CSS v4, WebGL2.
+- `src/`: the interface (React 19, TypeScript, Tailwind CSS v4, WebGL2), the same on every system.
+- `src-tauri/src/`: the Rust backend (Tauri v2). `win32/` and `graphics/` are the Windows integration;
+  `unix/` is the macOS and Linux counterpart with the same functions, mounted in their place on those systems.
+  Features not done there yet are stand-ins that return nothing.
+- `.github/workflows/`: `ci.yml` builds and tests every push on all three systems; `release.yml` builds the
+  installers for a version tag ([docs/RELEASING.md](docs/RELEASING.md)).
 
-## Antivirus transparency
+Standard release profile (`opt-level = "z"`, thin LTO, stripped symbols), no packer and no unusual linker options. The Windows executable embeds a manifest: `asInvoker` (never admin rights) and the supported Windows versions.
+
+## Antivirus transparency (Windows)
 
 An unsigned NSIS installer is sometimes flagged by one or two antivirus heuristics (false positive). These are the sensitive system APIs Zima uses, and why:
 
@@ -75,9 +150,10 @@ give the SHA-256 hash of every installer. Automatic updates are signed with a de
 
 ## Roadmap
 
-1. **Zima Desktop on Windows**: the dock, rebranded from Lucent, with releases built by GitHub Actions. *(now)*
-2. **macOS and Linux**: the Windows-only parts (`src-tauri/src/win32/`, `src-tauri/src/graphics/`) get macOS and
-   Linux counterparts; the Zima command bar and AI join, connected to Zima OS.
+1. **Zima Desktop on Windows**: the dock, rebranded from Lucent, with releases built by GitHub Actions. *Done.*
+2. **macOS and Linux**: *In progress.* The dock builds, opens and searches apps on both, and releases include a
+   `.dmg`, `.AppImage`, `.deb` and `.rpm`. Next: open windows and pinned apps, volume and media controls,
+   live glass, auto-hide; then the Zima command bar and AI, connected to Zima OS.
 3. **Zima Link**: pair your devices, then share files, the clipboard, notifications and screens between Windows,
    macOS, Linux, Android and iOS. Zima OS relays when the devices are not on the same network.
 4. **Mobile**: the Android launcher gets the same look; an iOS app for Zima Link.

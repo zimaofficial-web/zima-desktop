@@ -59,15 +59,79 @@ pub fn browser_profiles(target: &str) -> Vec<BrowserProfile> { Default::default(
 /// the genie snapshot starts now instead of on release.
 pub fn genie_prepare(hwnd_raw: i64) {}
 
-/// Data URL for an icon key (file path, or `hwnd:<n>`), served from the bounded LRU cache.
-pub fn icon_data_url(key: &str) -> Option<String> { Default::default() }
+/// The icon of a launcher entry as a `data:` URL: the `Icon=` of a `.desktop` entry (an absolute path, else looked up
+/// in the hicolor theme and pixmaps), or the `.icns` of an `.app` bundle converted to PNG with `sips`.
+pub fn icon_data_url(key: &str) -> Option<String> {
+    use base64::Engine;
+    let path = icon_file(key)?;
+    let bytes = std::fs::read(&path).ok()?;
+    let mime = if path.extension().and_then(|e| e.to_str()) == Some("svg") { "image/svg+xml" } else { "image/png" };
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
 
-/// Launcher / pinned-app click. Order: an existing window of the same executable is restored and
-/// focused (single-instance apps: Task Manager, Discord, Steam…); a packaged app is activated by
-/// AUMID; anything else goes through `ShellExecuteExW`, which runs `.lnk` targets and shows the UAC
-/// prompt for elevated binaries (`taskmgr.exe`) instead of failing with ERROR_ELEVATION_REQUIRED.
-/// `target` must already be validated by the caller (`commands::launch_app`).
-pub fn launch(target: &str) -> Result<(), String> { Err(unsupported()) }
+fn icon_file(key: &str) -> Option<std::path::PathBuf> {
+    use std::path::{Path, PathBuf};
+    if key.ends_with(".app") {
+        let plist = std::fs::read_to_string(Path::new(key).join("Contents/Info.plist")).ok()?;
+        let after = plist.split("<key>CFBundleIconFile</key>").nth(1)?;
+        let name = after.split("<string>").nth(1)?.split("</string>").next()?.trim().to_string();
+        let name = if name.ends_with(".icns") { name } else { format!("{name}.icns") };
+        let icns = Path::new(key).join("Contents/Resources").join(name);
+        let out = std::env::temp_dir().join(format!("zima-icon-{:x}.png", fxhash(key)));
+        if !out.exists() {
+            std::process::Command::new("sips").args(["-s", "format", "png", "-Z", "128"]).arg(&icns).arg("--out").arg(&out).output().ok()?;
+        }
+        return out.exists().then_some(out);
+    }
+    if !key.ends_with(".desktop") {
+        return None;
+    }
+    let icon = super::app_search::desktop_entry(Path::new(key))?.get("Icon")?.clone();
+    if icon.starts_with('/') {
+        return Path::new(&icon).exists().then(|| PathBuf::from(icon));
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let mut bases: Vec<PathBuf> = vec![home.join(".local/share/icons"), home.join(".icons")];
+    bases.extend(data_dirs.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join("icons")));
+    bases.push(PathBuf::from("/var/lib/flatpak/exports/share/icons"));
+    for size in ["256x256", "128x128", "96x96", "64x64", "48x48", "scalable"] {
+        for base in &bases {
+            for ext in ["png", "svg"] {
+                let p = base.join("hicolor").join(size).join("apps").join(format!("{icon}.{ext}"));
+                if p.exists() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    ["png", "svg"].iter().map(|ext| PathBuf::from(format!("/usr/share/pixmaps/{icon}.{ext}"))).find(|p| p.exists())
+}
+
+fn fxhash(s: &str) -> u64 {
+    s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+/// Starts an app from the launcher index: a `.desktop` entry on Linux (through `gio launch`, else its `Exec`
+/// line), an `.app` bundle on macOS (`open`). `target` is validated by the caller.
+pub fn launch(target: &str) -> Result<(), String> {
+    use std::process::Command;
+    if cfg!(target_os = "macos") {
+        return Command::new("open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
+    if target.ends_with(".desktop") {
+        if Command::new("gio").arg("launch").arg(target).spawn().is_ok() {
+            return Ok(());
+        }
+        let keys = super::app_search::desktop_entry(std::path::Path::new(target)).ok_or("unreadable .desktop file")?;
+        let exec = keys.get("Exec").ok_or("this entry has no Exec line")?;
+        // Field codes (%f, %U, %i…) take files and URLs the launcher never passes.
+        let line: Vec<&str> = exec.split_whitespace().filter(|a| !(a.len() == 2 && a.starts_with('%'))).collect();
+        let (program, args) = line.split_first().ok_or("empty Exec line")?;
+        return Command::new(program.trim_matches('"')).args(args).spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
+    Command::new("xdg-open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
 
 /// Opens a window of the browser behind `target` in one of its profiles, or in a new profile when `profile` is None
 /// (the browser then asks which account to sign in with). `target` is validated by the caller.
@@ -78,17 +142,19 @@ pub fn launch_browser_profile(target: &str, profile: Option<String>) -> Result<(
 /// `target` is validated by the caller.
 pub fn launch_elevated(target: &str) -> Result<(), String> { Err(unsupported()) }
 
-/// « Nouvelle fenêtre » on a running app: never surfaces the open window (`launch` does). A browser gets its new-window
-/// switch, after the arguments of its pinned shortcut (the profile it opens); any other app is started again, and a
-/// single-instance one shows its own window through its usual hand-off. `target` is validated by the caller.
-pub fn launch_new_window(target: &str) -> Result<(), String> { Err(unsupported()) }
+pub fn launch_new_window(target: &str) -> Result<(), String> {
+    launch(target)
+}
 
 pub fn list_apps() -> Vec<AppEntry> { Default::default() }
 
-/// Files dropped on a dock icon: open them with that app (macOS dock semantics). `target` and
-/// `files` must already be validated by the caller (`commands::open_files_with`). Never surfaces an
-/// existing window instead: single-instance apps get the paths through their own relaunch hand-off.
-pub fn open_files_with(target: &str, files: Vec<String>) -> Result<(), String> { Err(unsupported()) }
+pub fn open_files_with(target: &str, files: Vec<String>) -> Result<(), String> {
+    use std::process::Command;
+    if cfg!(target_os = "macos") {
+        return Command::new("open").arg("-a").arg(target).args(&files).spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
+    Command::new("gio").arg("launch").arg(target).args(&files).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
 
 pub fn pins() -> Vec<Pin> { Default::default() }
 
@@ -98,7 +164,11 @@ pub fn set_pins(pins: Vec<Pin>) {}
 /// "runas" (UAC prompt), `show` is SW_HIDE for console tools such as shutdown.exe.
 pub fn shell_exec_sta(verb: &'static str, target: &'static str, args: Option<&'static str>, show: SHOW_WINDOW_CMD) -> Result<(), String> { Err(unsupported()) }
 
-pub fn shell_open(target: &str, args: Option<&str>) -> Result<(), String> { Err(unsupported()) }
+/// Opens a URL, folder or file with the system's default handler (`open` / `xdg-open`). `args` is Windows-only.
+pub fn shell_open(target: &str, args: Option<&str>) -> Result<(), String> {
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    std::process::Command::new(opener).arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
 
 /// Executable behind a launch target, for matching its windows.
 pub fn target_exe(target: &str) -> Option<String> { Default::default() }

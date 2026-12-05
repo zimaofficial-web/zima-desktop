@@ -1,31 +1,58 @@
 name: ci
-# Every push and pull request: type-check and bundle the interface, run the backend tests, build the
-# Windows installers and keep them as a download on the run's page (Actions > ci > the run > Artifacts).
+# Every push and pull request, on Windows, macOS and Linux: type-check and bundle the interface, run the
+# backend tests, build the installers and keep them as downloads on the run's page (Actions > ci > the run >
+# Artifacts).
 on:
   push:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            bundles: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/msi/*.msi
+          - name: macos
+            os: macos-latest
+            args: --target universal-apple-darwin
+            bundles: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - name: linux
+            os: ubuntu-22.04
+            bundles: |
+              src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/rpm/*.rpm
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
+      - name: Linux build libraries
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npm run build
       # control_panel_is_in_the_index needs a desktop Windows (GitHub's runners are Windows Server, whose
       # AppsFolder has no Control Panel): run it on a PC with `cargo test --lib control_panel`.
       - run: cargo test --lib -- --skip control_panel_is_in_the_index
         working-directory: src-tauri
-      - run: npx tauri build
+      - run: npx tauri build ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         with:
-          name: zima-windows
-          path: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/msi/*.msi
+          name: zima-${{ matrix.name }}
+          path: ${{ matrix.bundles }}

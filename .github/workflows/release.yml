@@ -1,13 +1,26 @@
 name: release
-# Push a tag like v0.1.0 to build the installers and publish a GitHub Release with them.
+# Push a tag like v0.2.0 to build the installers for Windows, macOS and Linux and attach them to one draft
+# GitHub Release ("Zima v0.2.0"). Write the notes, then publish it (docs/RELEASING.md).
 on:
   push:
     tags: ["v*"]
 permissions:
   contents: write
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+          - name: macos
+            os: macos-latest
+            args: --target universal-apple-darwin
+          - name: linux
+            os: ubuntu-22.04
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     env:
       # Signed auto-updates turn on once the TAURI_SIGNING_PRIVATE_KEY secret exists (see docs/RELEASING.md).
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
@@ -16,8 +29,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
+      - name: Linux build libraries
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -29,14 +49,17 @@ jobs:
           releaseName: Zima ${{ github.ref_name }}
           releaseBody: See the assets below. Release notes follow.
           releaseDraft: true
-          args: ${{ env.HAS_UPDATER_KEY == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
+          args: ${{ matrix.args }} ${{ env.HAS_UPDATER_KEY == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
           includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
           updaterJsonPreferNsis: true
       - name: SHA-256 of the installers
-        shell: pwsh
+        shell: bash
         run: |
-          $files = Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.exe,*.msi
-          "| File | SHA-256 |`n|---|---|" | Out-File -Encoding utf8 sha256.md
-          foreach ($f in $files) { "| $($f.Name) | $((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) |" | Out-File -Append -Encoding utf8 sha256.md }
-          Get-Content sha256.md
-          Get-Content sha256.md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          echo "| File | SHA-256 |" > sha256.md
+          echo "|---|---|" >> sha256.md
+          find src-tauri/target -path '*/release/bundle/*' -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) | while read -r f; do
+            if command -v sha256sum >/dev/null; then h=$(sha256sum "$f" | cut -d' ' -f1); else h=$(shasum -a 256 "$f" | cut -d' ' -f1); fi
+            echo "| $(basename "$f") | $h |" >> sha256.md
+          done
+          cat sha256.md
+          cat sha256.md >> "$GITHUB_STEP_SUMMARY"
