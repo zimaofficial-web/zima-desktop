@@ -12,7 +12,9 @@ On macOS and Linux the dock opens, draws and searches your apps, and some featur
 
 **New: Zima Link.** Pair your computers in Settings › Devices, then drop files on a device or send it your
 clipboard, end-to-end encrypted, on Windows, macOS and Linux. A paired device stays paired until you remove it:
-nothing expires. Phones, notifications and screen sharing come next ([roadmap](#roadmap)).
+nothing expires. Phones too: the [Zima launcher for Android](https://github.com/zimaofficial-web/zima-launcher) and
+the Zima Link app for iPhone ([`ios/`](ios/README.md)) pair the same way. Notifications and screen sharing come next
+([roadmap](#roadmap)).
 
 ## Download
 
@@ -179,11 +181,13 @@ give the SHA-256 hash of every installer. Automatic updates are signed with a de
 2. **macOS and Linux**: *In progress.* The dock builds and opens on both, with app search, pinned apps and volume, and releases include a
    `.dmg`, `.AppImage`, `.deb` and `.rpm`. Next: open windows and previews, media controls,
    live glass, auto-hide; then the Zima command bar and AI, connected to Zima OS.
-3. **Zima Link**: *In progress.* Pairing with a code, files and the clipboard work between Windows, macOS and
-   Linux on the same network. Next: Android and iOS, notifications, screen sharing, and Zima OS relaying when the
+3. **Zima Link**: *In progress.* Pairing with a code, files and the clipboard work between Windows, macOS, Linux,
+   Android and iOS on the same network. Next: notifications, screen sharing, and Zima OS relaying when the
    devices are on different networks. Paired devices stay paired for good, and old devices keep working:
    [design](docs/ZIMA-LINK.md).
-4. **Mobile**: the Android launcher gets the same look; an iOS app for Zima Link.
+4. **Mobile**: *In progress.* The [Android launcher](https://github.com/zimaofficial-web/zima-launcher) has the
+   dock's look and Zima Link (Android 5 and later); the [iOS app](ios/README.md) brings Zima Link to iPhone and
+   iPad (iOS 13 and later). Both run the same Rust Link code as the desktop (`crates/zima-link`).
 
 ## Credits
 

@@ -51,6 +51,9 @@ jobs:
       # AppsFolder has no Control Panel): run it on a PC with `cargo test --lib control_panel`.
       - run: cargo test --lib -- --skip control_panel_is_in_the_index
         working-directory: src-tauri
+      # Zima Link: two devices pair, exchange files and the clipboard, restart and stay paired.
+      - run: cargo test --all-features
+        working-directory: crates/zima-link
       - run: npx tauri build ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         with:

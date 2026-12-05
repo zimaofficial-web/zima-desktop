@@ -378,7 +378,7 @@ impl Link {
                 let me = Arc::clone(&me);
                 let _ = std::thread::Builder::new().name("zima-link-conn".into()).spawn(move || {
                     if let Err(e) = me.serve(stream) {
-                        crate::link::log(&format!("incoming connection: {e}"));
+                        crate::log(&format!("incoming connection: {e}"));
                     }
                 });
             }

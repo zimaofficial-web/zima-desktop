@@ -6739,20 +6739,14 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "getrandom 0.2.17",
- "hex",
- "hmac 0.12.1",
  "ical",
  "image",
- "mdns-sd",
  "once_cell",
  "parking_lot 0.13.0",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.10.9",
- "snow",
- "spake2",
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",
@@ -6761,6 +6755,21 @@ dependencies = [
  "windows",
  "windows-collections",
  "windows-core",
+ "zima-link",
+]
+
+[[package]]
+name = "zima-link"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "mdns-sd",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "snow",
+ "spake2",
 ]
 
 [[package]]

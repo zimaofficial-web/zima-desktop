@@ -4,8 +4,9 @@ Zima Link connects a person's devices: Windows, macOS and Linux (Zima Desktop), 
 (Zima Link app). It shares files, the clipboard, notifications and screens between them, and Zima OS relays when
 they are not on the same network.
 
-Status: **first version built in Zima Desktop** (Windows, macOS, Linux): pairing, files and the clipboard on the
-local network. Android, iOS, notifications, screens and the Zima OS relay come next (see the table at the end).
+Status: **first version built** in Zima Desktop (Windows, macOS, Linux), the Zima launcher for Android and the Zima
+Link app for iOS: pairing, files and the clipboard on the local network. Notifications, screens and the Zima OS
+relay come next (see the table at the end).
 
 ## The two rules
 
@@ -28,8 +29,7 @@ Everything below follows from these two rules.
   |---|---|
   | Windows | DPAPI-encrypted, in Zima's database (`win32/dpapi.rs`, also used for account secrets) |
   | macOS, Linux | ChaCha20-Poly1305 under a per-user key file readable only by the user (`unix/dpapi.rs`); the Keychain / Secret Service come later |
-  | iOS | Keychain (planned) |
-  | Android | Android Keystore wraps the key (planned; available from Android 4.3, so on every supported phone) |
+  | Android, iOS | ChaCha20-Poly1305 under a key file in the app's private storage (the system's per-app sandbox); the Keystore / Keychain come later |
 
 - There is **no certificate**: a device is known by its public key alone. Nothing about it carries a date, so
   nothing can expire, and no device ever checks a clock to decide whether to trust another one.
@@ -99,7 +99,7 @@ trust today's public roots (Android 7.0 and older, for example, do not trust cur
 | Pair with a code, stay paired for good | Built (desktop) |
 | Send files (drop them on a device in Settings › Devices) | Built (desktop); checked with SHA-256, saved in Downloads/Zima |
 | Send the clipboard (text) | Built (desktop) |
-| Android and iOS apps | Next |
+| Android launcher (Android 5+) and iOS app (iOS 13+) | Built; phones find computers with NsdManager / Bonjour |
 | Phone notifications on the computer | Planned (Android) |
 | See another device's screen | Planned |
 | Control another device's screen | Later, asks on the controlled device every time |
@@ -115,6 +115,9 @@ trust today's public roots (Android 7.0 and older, for example, do not trust cur
 | `src-tauri/src/link/discovery.rs` | mDNS announce and browse |
 | `src-tauri/src/link/app.rs` | Storage in Zima's database, toasts, clipboard, Tauri commands |
 | `src/components/SettingsModal.tsx` (`DevicesTab`) | Settings › Devices |
+| `crates/zima-link/src/mobile.rs` | The phone API (JSON in and out) used by Android and iOS |
+| `crates/zima-link-ios`, `ios/` | iOS: C interface and the SwiftUI app |
+| `zima-launcher`: `rust/zima-link-android`, `app/.../link` | Android: JNI layer, NsdManager, Devices screen, Share target |
 
 ## Privacy
 

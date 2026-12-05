@@ -1,0 +1,36 @@
+name: iOS (Zima Link)
+on:
+  push:
+    paths: ["ios/**", "crates/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Shared Zima Link tests (with the phone API)
+        run: cargo test --all-features
+        working-directory: crates/zima-link
+      - name: Rust library for iPhone and simulator
+        run: ./ios/build-rust.sh
+      - run: brew install xcodegen
+      - run: xcodegen
+        working-directory: ios
+      - name: Build for the simulator
+        run: xcodebuild -project ZimaLink.xcodeproj -target ZimaLink -configuration Release -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios
+      - name: Build for iPhone (unsigned)
+        run: xcodebuild -project ZimaLink.xcodeproj -target ZimaLink -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios
+      # Unsigned: install with a sideloading tool that signs with your Apple ID (see README).
+      - name: Package an unsigned .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/ZimaLink.app Payload/
+          zip -qr ZimaLink-unsigned.ipa Payload
+        working-directory: ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zima-link-ios-unsigned
+          path: ios/ZimaLink-unsigned.ipa

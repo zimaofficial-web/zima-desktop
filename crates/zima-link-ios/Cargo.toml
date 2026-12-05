@@ -1,0 +1,21 @@
+[package]
+name = "zima-link-ios"
+version = "0.1.0"
+edition = "2024"
+description = "Zima Link for the iOS app: the shared zima-link crate behind a small C interface (include/zima_link.h)."
+license = "MIT"
+publish = false
+
+[lib]
+name = "zima_link_ios"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Discovery is Bonjour (NetService) in Swift: raw multicast on iOS needs a special Apple entitlement.
+zima-link = { path = "../zima-link", default-features = false, features = ["mobile"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1

@@ -1,16 +1,5 @@
-//! Zima Link: pair your devices and share files and the clipboard between them (docs/ZIMA-LINK.md).
+//! Zima Link inside Zima Desktop. The protocol, pairing and transfers are in the shared `zima-link` crate
+//! (`crates/zima-link`, also used by the Android and iOS apps); `app.rs` connects it to the app.
 
 pub mod app;
-pub mod core;
-pub mod discovery;
-pub mod wire;
-
-#[cfg(test)]
-mod tests;
-
-/// Diagnostics line, also printed with `ZIMA_DEBUG=1`.
-pub fn log(message: &str) {
-    if std::env::var_os("ZIMA_DEBUG").is_some() {
-        eprintln!("[zima] link: {message}");
-    }
-}
+pub use zima_link::{core, discovery, log, wire};

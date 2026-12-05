@@ -1,0 +1,28 @@
+[package]
+name = "zima-link"
+version = "0.1.0"
+edition = "2024"
+description = "Zima Link: pairing, files and clipboard between a person's devices (docs/ZIMA-LINK.md). Shared by Zima Desktop and the Zima apps for Android and iOS."
+license = "MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.13"
+snow = "0.10"
+spake2 = "0.4"
+mdns-sd = { version = "0.22.1", optional = true }
+sha2 = "0.10"
+hex = "0.4"
+once_cell = { version = "1", optional = true }
+chacha20poly1305 = { version = "0.10", optional = true }
+getrandom = { version = "0.2", optional = true }
+
+[features]
+# Built-in mDNS discovery (desktop). Android announces and browses with its own NsdManager instead, because
+# Android 5 and 6 have no getifaddrs, which the mDNS library needs.
+default = ["mdns"]
+mdns = ["dep:mdns-sd"]
+# The JSON API and file storage the Android and iOS apps use.
+mobile = ["dep:once_cell", "dep:chacha20poly1305", "dep:getrandom"]

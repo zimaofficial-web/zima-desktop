@@ -45,3 +45,6 @@ _promo_assets/
 _promo_video/
 exports/
 .dev-data/
+
+# Shared Rust crates
+crates/*/target

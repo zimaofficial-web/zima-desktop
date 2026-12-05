@@ -1,0 +1,29 @@
+# Zima Link for iOS. Generate the Xcode project with XcodeGen (`xcodegen` in this folder) after building the Rust
+# library with ./build-rust.sh; see README.md.
+name: ZimaLink
+options:
+  bundleIdPrefix: com.zima
+  deploymentTarget:
+    iOS: "13.0"
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  ZimaLink:
+    type: application
+    platform: iOS
+    sources:
+      - path: ZimaLink
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zima.link
+        INFOPLIST_FILE: ZimaLink/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: ZimaLink/Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../crates/zima-link-ios/include
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(PROJECT_DIR)/build/rust/iphoneos
+        "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": $(PROJECT_DIR)/build/rust/iphonesimulator
+        OTHER_LDFLAGS: -lzima_link_ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_BITCODE: NO
