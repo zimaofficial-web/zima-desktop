@@ -3,8 +3,38 @@
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+#[cfg(windows)]
 use windows::Win32::Foundation::{HWND, RECT};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+#[cfg(not(windows))]
+use crate::win32::RECT;
+
+/// The native handle of `window` as an integer (the HWND on Windows; 0 elsewhere, where nothing uses it yet).
+#[cfg(windows)]
+fn raw_handle(window: &WebviewWindow) -> Result<isize, String> {
+    Ok(window.hwnd().map_err(|e| e.to_string())?.0 as isize)
+}
+
+#[cfg(not(windows))]
+fn raw_handle(_window: &WebviewWindow) -> Result<isize, String> {
+    Ok(0)
+}
+
+/// Screen rect of `window` in physical px.
+#[cfg(windows)]
+fn window_rect(window: &WebviewWindow) -> Result<RECT, String> {
+    let mut win = RECT::default();
+    unsafe { GetWindowRect(HWND(raw_handle(window)? as *mut core::ffi::c_void), &mut win) }.map_err(|e| e.to_string())?;
+    Ok(win)
+}
+
+#[cfg(not(windows))]
+fn window_rect(window: &WebviewWindow) -> Result<RECT, String> {
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    Ok(RECT { left: pos.x, top: pos.y, right: pos.x + size.width as i32, bottom: pos.y + size.height as i32 })
+}
 
 use crate::AppState;
 use crate::graphics;
@@ -219,9 +249,8 @@ pub async fn toast_idle(app: AppHandle) {
 /// `rect` = pill bounds in physical px relative to the dock window.
 #[tauri::command]
 pub fn set_glass_rect(window: WebviewWindow, rect: HitRect) -> Result<(), String> {
-    let raw = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-    let mut win = RECT::default();
-    unsafe { GetWindowRect(HWND(raw as *mut core::ffi::c_void), &mut win) }.map_err(|e| e.to_string())?;
+    let raw = raw_handle(&window)?;
+    let win = window_rect(&window)?;
     let left = win.left + rect[0].round() as i32;
     let top = win.top + rect[1].round() as i32;
     let pill = RECT { left, top, right: left + rect[2].round() as i32, bottom: top + rect[3].round() as i32 };
@@ -250,14 +279,21 @@ pub fn set_menu_backdrop(app: AppHandle, rect: Option<[f64; 4]>, css_width: f64)
 /// The signed-in user's display name, as the Start menu shows it ("Ayoub A"), else the account name.
 #[tauri::command]
 pub fn user_display_name() -> String {
-    use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
-    let mut buf = [0u16; 256];
-    let mut len = buf.len() as u32;
-    let ok = unsafe { GetUserNameExW(NameDisplay, Some(windows::core::PWSTR(buf.as_mut_ptr())), &mut len) };
-    if ok && len > 0 {
-        return String::from_utf16_lossy(&buf[..len as usize]);
+    #[cfg(windows)]
+    {
+        use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
+        let mut buf = [0u16; 256];
+        let mut len = buf.len() as u32;
+        let ok = unsafe { GetUserNameExW(NameDisplay, Some(windows::core::PWSTR(buf.as_mut_ptr())), &mut len) };
+        if ok && len > 0 {
+            return String::from_utf16_lossy(&buf[..len as usize]);
+        }
+        std::env::var("USERNAME").unwrap_or_default()
     }
-    std::env::var("USERNAME").unwrap_or_default()
+    #[cfg(not(windows))]
+    {
+        crate::win32::user_display_name()
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -271,9 +307,10 @@ pub async fn list_apps(app: AppHandle, window: WebviewWindow) -> Result<Vec<AppE
     let only_monitor = app.state::<AppState>().settings.read().apps_scope == "monitor";
     // Each dock lists the windows of its own screen; other callers use the main dock's.
     let dock_window = if window_manager::is_dock_label(window.label()) { Some(window) } else { app.get_webview_window("dock") };
-    let dock = if only_monitor { dock_window.and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize) } else { None };
+    let dock = if only_monitor { dock_window.and_then(|w| raw_handle(&w).ok()) } else { None };
     blocking(move || {
         let mut apps = apps_enum::list_apps();
+        #[cfg(windows)]
         if let Some(dock) = dock {
             use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
             let on = |h: isize| unsafe { MonitorFromWindow(HWND(h as *mut core::ffi::c_void), MONITOR_DEFAULTTONEAREST) };
@@ -327,7 +364,6 @@ pub async fn get_app_icon(key: String) -> Result<Option<String>, String> {
 /// The dock's app icons on screen, one entry per listed window (title-bar minimize genie target).
 #[tauri::command]
 pub fn set_dock_icon_rects(icons: Vec<(i64, [i32; 4])>) {
-    use windows::Win32::Foundation::RECT;
     crate::win32::genie::set_icon_rects(
         icons.into_iter().map(|(hwnd, [left, top, right, bottom])| (hwnd as isize, RECT { left, top, right, bottom })).filter(|(_, r)| r.right > r.left && r.bottom > r.top),
     );
@@ -622,6 +658,15 @@ pub async fn power_action(action: String) -> Result<(), String> {
 
 /// Win+X menu of the Windows button. Only the fixed ids below run: the webview never passes a
 /// path or command line, so this cannot launch arbitrary programs.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn open_winx_item(id: String) -> Result<(), String> {
+    Err(format!("'{id}' is a Windows menu item"))
+}
+
+/// Win+X menu of the Windows button. Only the fixed ids below run: the webview never passes a
+/// path or command line, so this cannot launch arbitrary programs.
+#[cfg(windows)]
 #[tauri::command]
 pub async fn open_winx_item(id: String) -> Result<(), String> {
     use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
@@ -650,6 +695,7 @@ pub async fn open_winx_item(id: String) -> Result<(), String> {
 }
 
 /// Win + `vk` through SendInput (the shell handles it whichever window has focus).
+#[cfg(windows)]
 fn win_combo(vk: u16) -> Result<(), String> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LWIN};
     let key = |k: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
@@ -688,7 +734,10 @@ pub fn set_win_key_search(app: AppHandle, window: WebviewWindow, enabled: bool) 
     if window.label() != "dock" {
         return Err("only the main dock owns the Windows key".into());
     }
+    #[cfg(windows)]
     let hwnd = if enabled { Some(window.hwnd().map_err(|e| e.to_string())?) } else { None };
+    #[cfg(not(windows))]
+    let hwnd = if enabled { Some(raw_handle(&window)?) } else { None };
     crate::win32::win_key::set_enabled(&app, hwnd);
     Ok(())
 }
@@ -1221,7 +1270,7 @@ pub async fn app_window_command(hwnd: i64, action: String) -> Result<(), String>
 /// Live DWM thumbnails in the dock for the open preview card (`items`: window + CSS rect); [] removes them.
 #[tauri::command]
 pub fn set_live_thumbnails(window: WebviewWindow, items: Vec<(i64, [f64; 4])>, css_width: f64) -> Result<(), String> {
-    let dest = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let dest = raw_handle(&window)?;
     crate::win32::window_previews::set_live(dest, css_width, items)
 }
 

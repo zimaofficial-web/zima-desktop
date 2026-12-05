@@ -1,12 +1,14 @@
 mod app_icon;
 mod commands;
 mod diagnostics;
+#[cfg_attr(not(windows), path = "unix/graphics.rs")]
 mod graphics;
 mod i18n;
 mod lru;
 mod providers;
 mod storage;
 mod updater;
+#[cfg_attr(not(windows), path = "unix/mod.rs")]
 mod win32;
 
 use parking_lot::RwLock;

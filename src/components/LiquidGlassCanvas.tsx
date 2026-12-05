@@ -855,7 +855,10 @@ export function LiquidGlassCanvas(props: {
     // Device-pixel layout size: unlike getBoundingClientRect it ignores the pill's slide-away scale (0.94), which
     // left the buffer under-resolved after a reveal, and it also fires when the dock moves to a screen of another scale.
     const resize = (entries: ResizeObserverEntry[]) => {
-      const box = entries[entries.length - 1]?.devicePixelContentBoxSize?.[0];
+      const entry = entries[entries.length - 1];
+      // WebKit (macOS, Linux) has no device-pixel box: the CSS content box times the pixel ratio instead.
+      const css = entry?.contentBoxSize?.[0];
+      const box = entry?.devicePixelContentBoxSize?.[0] ?? (css && { inlineSize: css.inlineSize * devicePixelRatio, blockSize: css.blockSize * devicePixelRatio });
       if (!box) return;
       const w = Math.max(1, Math.round(box.inlineSize));
       const h = Math.max(1, Math.round(box.blockSize));
@@ -868,7 +871,11 @@ export function LiquidGlassCanvas(props: {
       }
     };
     const ro = new ResizeObserver(resize);
-    ro.observe(canvas, { box: "device-pixel-content-box" });
+    try {
+      ro.observe(canvas, { box: "device-pixel-content-box" });
+    } catch {
+      ro.observe(canvas);
+    }
 
     // Cursor droplet: composite-only redraws, one per animation frame at most.
     const offHover = onGlassHover(() => {

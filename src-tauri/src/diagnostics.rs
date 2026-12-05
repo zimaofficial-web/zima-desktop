@@ -32,6 +32,10 @@ pub fn mark_start() {
 /// Keep an error or warning (backend, or a page via `report_client_error`) for the next report. The last 50 only.
 pub fn note(source: &str, level: &str, message: &str) {
     let message: String = message.chars().take(600).collect();
+    // `ZIMA_DEBUG=1`: also print it, for running from a terminal.
+    if std::env::var_os("ZIMA_DEBUG").is_some() {
+        eprintln!("[zima] {level} from {source}: {message}");
+    }
     let mut ring = ERRORS.lock();
     if ring.back().is_some_and(|last| last["message"] == message.as_str() && last["source"] == source) {
         return;
@@ -193,6 +197,12 @@ const SETTINGS_KEYS: [&str; 38] = [
     "dockOffset", "fullWidth", "barOutline", "startButtonWidth", "startButtonFit", "dockRadius", "glassRefraction", "schema",
 ];
 
+#[cfg(not(windows))]
+fn monitors() -> Vec<Value> {
+    Vec::new()
+}
+
+#[cfg(windows)]
 fn monitors() -> Vec<Value> {
     use windows::Win32::Foundation::{LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::{
@@ -226,7 +236,7 @@ fn monitors() -> Vec<Value> {
 
 /// Last lines of `%APPDATA%\zima\exit.log` (quits, panics, DXGI failures, watchdog notes).
 fn exit_log_tail(lines: usize) -> Vec<String> {
-    let Some(path) = std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("zima").join("exit.log")) else { return Vec::new() };
+    let path = crate::storage::db::data_dir().join("exit.log");
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let all: Vec<&str> = text.lines().collect();
     all[all.len().saturating_sub(lines)..].iter().map(|l| l.to_string()).collect()
@@ -280,8 +290,8 @@ pub fn capture(app: &AppHandle, trigger: &str) -> Value {
         "recentErrors": ERRORS.lock().iter().cloned().collect::<Vec<_>>(),
         "exitLog": exit_log_tail(20),
     });
-    let profile = std::env::var("USERPROFILE").ok();
-    let user = std::env::var("USERNAME").ok();
+    let profile = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok();
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok();
     sanitize_value(&mut snapshot, profile.as_deref(), user.as_deref());
     snapshot
 }
@@ -310,14 +320,30 @@ pub fn snapshot_for_page(app: &AppHandle, trigger: &str) -> Value {
 pub fn save(report: &str) -> Result<String, String> {
     let dir = dirs_downloads().ok_or("no Downloads folder")?;
     let path = dir.join(format!("zima-bug-report-{}.md", chrono::Local::now().format("%Y%m%d-%H%M%S")));
-    let profile = std::env::var("USERPROFILE").ok();
-    let user = std::env::var("USERNAME").ok();
+    let profile = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok();
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok();
     std::fs::write(&path, sanitize(report, profile.as_deref(), user.as_deref())).map_err(|e| e.to_string())?;
     let shown = path.to_string_lossy().to_string();
+    #[cfg(windows)]
     let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{shown}")).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg("-R").arg(&shown).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
     Ok(shown)
 }
 
+#[cfg(not(windows))]
+fn dirs_downloads() -> Option<std::path::PathBuf> {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+    // XDG user dirs on Linux name the Downloads folder in the user's language.
+    let xdg = std::fs::read_to_string(home.join(".config/user-dirs.dirs")).ok().and_then(|t| {
+        t.lines().find_map(|l| l.strip_prefix("XDG_DOWNLOAD_DIR=")).map(|v| v.trim_matches('"').replace("$HOME", &home.to_string_lossy()))
+    });
+    Some(xdg.map(std::path::PathBuf::from).unwrap_or_else(|| home.join("Downloads")))
+}
+
+#[cfg(windows)]
 fn dirs_downloads() -> Option<std::path::PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath};

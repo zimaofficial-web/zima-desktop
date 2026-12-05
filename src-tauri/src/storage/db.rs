@@ -38,6 +38,12 @@ pub struct ScreenTimeDay {
     pub top_apps: Vec<ScreenTimeApp>,
 }
 
+#[cfg(not(windows))]
+pub fn data_dir() -> PathBuf {
+    crate::win32::data_dir()
+}
+
+#[cfg(windows)]
 pub fn data_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
