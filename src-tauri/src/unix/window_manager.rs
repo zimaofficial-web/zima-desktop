@@ -260,17 +260,18 @@ fn shared_browser_args(app: &AppHandle) -> Option<String> {
 }
 
 fn center_and_show(app: &AppHandle, window: &WebviewWindow) {
+    // GTK reports a 0×0 size until the window is shown, so show first, then centre on the chosen screen.
+    let _ = window.show();
+    let _ = window.unminimize();
     let preferred = app.state::<AppState>().settings.read().monitor.clone();
     if let Some(monitor) = pick_monitor(app, preferred.as_deref()) {
-        if let Ok(size) = window.outer_size() {
+        if let Ok(size) = window.outer_size().and_then(|s| if s.width == 0 { window.inner_size() } else { Ok(s) }) {
             let work = monitor.work_area();
-            let x = work.position.x as f64 + (work.size.width as f64 - size.width as f64) / 2.0;
-            let y = work.position.y as f64 + (work.size.height as f64 - size.height as f64) / 2.0;
+            let x = work.position.x as f64 + (work.size.width as f64 - size.width as f64).max(0.0) / 2.0;
+            let y = work.position.y as f64 + (work.size.height as f64 - size.height as f64).max(0.0) / 2.0;
             let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
         }
     }
-    let _ = window.show();
-    let _ = window.unminimize();
     let _ = window.set_focus();
 }
 
@@ -569,26 +570,36 @@ pub fn set_hit_regions(window: WebviewWindow, rects: Vec<HitRect>, capture_all: 
 
 fn hit_test_tick(app: &AppHandle) {
     let Ok(cursor) = app.cursor_position() else { return };
-    let mut map = HIT_REGIONS.lock();
     let ready = OVERLAY_READY.lock().clone();
-    for (label, entry) in map.iter_mut() {
+    // Copy what is needed and let go of the lock: window positions are answered by the main thread, which may
+    // itself be waiting for HIT_REGIONS in `set_hit_regions` (holding it here froze the whole app).
+    let entries: Vec<(String, WebviewWindow, Vec<HitRect>, bool, f64)> = HIT_REGIONS
+        .lock()
+        .iter()
         // Overlays not shown yet (see `prepare_overlay`) are left alone; modal windows always take the mouse.
-        if (is_dock_label(label) || label == "toast") && !ready.contains(label) {
-            continue;
-        }
-        let inside = entry.capture_all || {
-            match (entry.window.inner_position(), entry.window.inner_size()) {
+        .filter(|(label, _)| !((is_dock_label(label) || label.as_str() == "toast") && !ready.contains(label)))
+        .map(|(label, e)| (label.clone(), e.window.clone(), e.rects.clone(), e.capture_all, e.css_width))
+        .collect();
+    for (label, window, rects, capture_all, css_width) in entries {
+        let inside = capture_all || {
+            match (window.inner_position(), window.inner_size()) {
                 (Ok(pos), Ok(size)) => {
-                    let scale = if entry.css_width > 0.0 { size.width as f64 / entry.css_width } else { 1.0 };
+                    let scale = if css_width > 0.0 { size.width as f64 / css_width } else { 1.0 };
                     let (x, y) = (cursor.x - pos.x as f64, cursor.y - pos.y as f64);
-                    entry.rects.iter().any(|r| x >= r[0] * scale && y >= r[1] * scale && x < (r[0] + r[2]) * scale && y < (r[1] + r[3]) * scale)
+                    rects.iter().any(|r| x >= r[0] * scale && y >= r[1] * scale && x < (r[0] + r[2]) * scale && y < (r[1] + r[3]) * scale)
                 }
                 _ => false,
             }
         };
-        if entry.interactive != Some(inside) {
-            let _ = entry.window.set_ignore_cursor_events(!inside);
-            entry.interactive = Some(inside);
+        let changed = match HIT_REGIONS.lock().get_mut(&label) {
+            Some(entry) if entry.interactive != Some(inside) => {
+                entry.interactive = Some(inside);
+                true
+            }
+            _ => false,
+        };
+        if changed {
+            let _ = window.set_ignore_cursor_events(!inside);
         }
     }
 }

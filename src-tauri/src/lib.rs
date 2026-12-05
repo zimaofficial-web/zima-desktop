@@ -188,6 +188,14 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            link::app::link_overview,
+            link::app::link_show_code,
+            link::app::link_hide_code,
+            link::app::link_pair,
+            link::app::link_remove,
+            link::app::link_send_files,
+            link::app::link_send_clipboard,
+            link::app::link_open_inbox,
             commands::update_settings,
             commands::get_dock_layout,
             commands::set_hit_regions,
@@ -434,6 +442,13 @@ pub fn run() {
             win32::screen_time::start(handle.clone());
             win32::telemetry::start(handle.clone());
             providers::api_poller::start(handle.clone());
+            link::app::start(&handle);
+            // Development builds: `ZIMA_OPEN=settings:devices` opens a window (and tab) at launch, for screenshots.
+            #[cfg(debug_assertions)]
+            if let Ok(spec) = std::env::var("ZIMA_OPEN") {
+                let (label, tab) = spec.split_once(':').map_or((spec.as_str(), None), |(l, t)| (l, Some(t)));
+                let _ = window_manager::open_modal(&handle, label, tab);
+            }
             build_tray(&handle, Lang::parse(&settings.language))?;
             app_icon::apply(&handle);
             Ok(())

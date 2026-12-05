@@ -237,7 +237,62 @@ export const ipc = {
   reportClientError: (level: "warn" | "error", message: string) => invoke<void>("report_client_error", { level, message }),
   /** Feeds the bug report's activity trail (memory only). */
   reportAction: (what: string) => invoke<void>("report_action", { what }),
+
+  // Zima Link (docs/ZIMA-LINK.md)
+  linkOverview: () => invoke<LinkOverview>("link_overview"),
+  linkShowCode: () => invoke<string>("link_show_code"),
+  linkHideCode: () => invoke<void>("link_hide_code"),
+  /** `target`: a nearby device id, or "address:port" typed by hand. */
+  linkPair: (target: string, code: string) => invoke<LinkDevice>("link_pair", { target, code }),
+  linkRemove: (id: string) => invoke<void>("link_remove", { id }),
+  linkSendFiles: (id: string, paths: string[]) => invoke<void>("link_send_files", { id, paths }),
+  linkSendClipboard: (id: string) => invoke<void>("link_send_clipboard", { id }),
+  linkOpenInbox: () => invoke<void>("link_open_inbox"),
 };
+
+/** A paired device: kept until its owner removes it (nothing expires). */
+export interface LinkDevice {
+  id: string;
+  name: string;
+  /** windows | macos | linux | android | ios */
+  kind: string;
+  publicKey: string;
+  fingerprint: string;
+  version: number;
+  features: string[];
+  joinedAt: number;
+  lastSeen: number | null;
+  lastAddress: string | null;
+}
+
+export interface LinkNearby {
+  id: string;
+  name: string;
+  kind: string;
+  addresses: string[];
+  paired: boolean;
+}
+
+export interface LinkOverview {
+  ready: boolean;
+  error: string | null;
+  me: { id: string; name: string; kind: string; fingerprint: string } | null;
+  port: number;
+  code: string | null;
+  devices: LinkDevice[];
+  nearby: LinkNearby[];
+  inbox: string;
+  /** "ip:port" another device can type when it cannot see this one. */
+  address: string | null;
+}
+
+export type LinkEvent =
+  | { type: "devicesChanged" }
+  | { type: "nearbyChanged" }
+  | { type: "paired"; device: LinkDevice }
+  | { type: "fileReceived"; from: string; name: string; path: string }
+  | { type: "clipboardReceived"; from: string; text: string }
+  | { type: "removed"; id: string };
 
 /** Events crossing window boundaries. */
 export interface AppEvents {
@@ -284,6 +339,8 @@ export interface AppEvents {
   "winkey:press": number;
   /** Alt+Space (`searchHotkey`): the dock with this label, on the cursor's screen, opens its search. */
   "search:summon": string;
+  /** Zima Link changed: devices, nearby devices, something received. */
+  "link:event": LinkEvent;
 }
 
 export function on<K extends keyof AppEvents>(event: K, handler: (payload: AppEvents[K]) => void): Promise<UnlistenFn> {

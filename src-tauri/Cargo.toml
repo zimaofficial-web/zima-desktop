@@ -41,6 +41,9 @@ mdns-sd = "0.22.1"
 hmac = "0.12"
 sha2 = "0.10"
 hex = "0.4"
+chacha20poly1305 = "0.10"
+getrandom = "0.2"
+arboard = "3"
 
 # Windows only: the Win32 / WinRT bindings behind src/win32 and src/graphics.
 [target.'cfg(windows)'.dependencies]

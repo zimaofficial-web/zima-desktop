@@ -8,8 +8,11 @@ and clock in one liquid-glass bar. Part of Zima, with the Zima launcher on Andro
 | Full dock | Early preview | Early preview |
 
 On macOS and Linux the dock opens, draws and searches your apps, and some features are still Windows-only
-(see [What works where](#what-works-where)). Zima Link (files, clipboard and screen sharing between your devices)
-comes next: see the [roadmap](#roadmap).
+(see [What works where](#what-works-where)).
+
+**New: Zima Link.** Pair your computers in Settings › Devices, then drop files on a device or send it your
+clipboard, end-to-end encrypted, on Windows, macOS and Linux. A paired device stays paired until you remove it:
+nothing expires. Phones, notifications and screen sharing come next ([roadmap](#roadmap)).
 
 ## Download
 
@@ -96,6 +99,7 @@ shasum -a 256 Zima_*
 | Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
+| Zima Link: pair devices, send files and the clipboard | Yes | Yes | Yes |
 
 ## Good to know
 
@@ -108,6 +112,11 @@ shasum -a 256 Zima_*
 - **Start button**: right-click it to use your own image or GIF, as a square icon or a wide banner.
 - The app's interface is in English, French and 12 other languages, Arabic and Persian right to left (Settings › General).
 - Running from a terminal, `ZIMA_DEBUG=1` prints the interface's errors.
+- **Zima Link** (Settings › Devices): on one computer, *Show a pairing code*; on the other, pick it under *Nearby*
+  and type the code. Then drop files on a paired device (they arrive in `Downloads/Zima`) or press *Send
+  clipboard*. If the devices cannot see each other (some Wi-Fi networks block it), pair by typing the address
+  shown under *This device*. Zima Link listens on a random TCP port and announces itself with mDNS
+  (`_zima-link._tcp`); allow Zima through the firewall when the system asks.
 
 ## Build from source
 
@@ -170,9 +179,10 @@ give the SHA-256 hash of every installer. Automatic updates are signed with a de
 2. **macOS and Linux**: *In progress.* The dock builds and opens on both, with app search, pinned apps and volume, and releases include a
    `.dmg`, `.AppImage`, `.deb` and `.rpm`. Next: open windows and previews, media controls,
    live glass, auto-hide; then the Zima command bar and AI, connected to Zima OS.
-3. **Zima Link**: pair your devices, then share files, the clipboard, notifications and screens between Windows,
-   macOS, Linux, Android and iOS. Zima OS relays when the devices are not on the same network. Paired devices stay
-   paired for good, and old devices keep working: [design](docs/ZIMA-LINK.md).
+3. **Zima Link**: *In progress.* Pairing with a code, files and the clipboard work between Windows, macOS and
+   Linux on the same network. Next: Android and iOS, notifications, screen sharing, and Zima OS relaying when the
+   devices are on different networks. Paired devices stay paired for good, and old devices keep working:
+   [design](docs/ZIMA-LINK.md).
 4. **Mobile**: the Android launcher gets the same look; an iOS app for Zima Link.
 
 ## Credits

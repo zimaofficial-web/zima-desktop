@@ -114,6 +114,8 @@ fn pairing_survives_a_restart_and_unpaired_devices_are_refused() {
     let code = b.link.show_code();
     let paired = a.link.pair(&b.addr.to_string(), &code).unwrap();
     let b_id = b.link.me().id;
+    // B saves the pairing when its side of the handshake ends, a moment after A's.
+    wait_for(&b.events, |e| matches!(e, Event::Paired { .. }));
 
     // B "restarts": same stored identity and trust list, new process state and port.
     drop(b);

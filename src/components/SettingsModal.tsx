@@ -19,6 +19,7 @@ import {
   Lock,
   Minus,
   Monitor,
+  MonitorSmartphone,
   Palette,
   Plug,
   Plus,
@@ -51,14 +52,15 @@ import { AI_PROVIDERS, useHub } from "../engine/DataHub";
 import { appIconUrl, DEFAULT_FROST_LEVEL, GLASS_STYLE_ORDER, GLASS_STYLES, GLASS_TINT_ORDER, GLASS_TINTS, SIZE_ORDER, SIZES, THEMES, THEME_ORDER, activeGlassStyle } from "../engine/ThemeEngine";
 import { patchSettings, useSettings } from "../lib/hooks";
 import { clamp, formatPercent } from "../lib/format";
-import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
+import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOverview } from "../lib/ipc";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAmbientColors } from "../lib/useAmbient";
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
 import type { AccountStatus, AppEntry, AutomationSettings, Capability, Language, ProviderId, Settings, TaskbarMode } from "../types/zima";
 
-type Tab = "general" | "appearance" | "widgets" | "modules" | "calendar" | "accounts" | "integrations" | "automations" | "advanced" | "report";
+type Tab = "general" | "appearance" | "widgets" | "modules" | "calendar" | "devices" | "accounts" | "integrations" | "automations" | "advanced" | "report";
 
 const NAV: Array<{ group: TranslationKey; items: Array<{ id: Tab; label: TranslationKey; icon: LucideIcon }> }> = [
   { group: "settings.group.general", items: [{ id: "general", label: "settings.tab.general", icon: Settings2 }] },
@@ -74,6 +76,7 @@ const NAV: Array<{ group: TranslationKey; items: Array<{ id: Tab; label: Transla
   {
     group: "settings.group.integrations",
     items: [
+      { id: "devices", label: "settings.tab.devices", icon: MonitorSmartphone },
       { id: "accounts", label: "settings.tab.accounts", icon: KeyRound },
       { id: "integrations", label: "settings.tab.integrations", icon: Plug },
     ],
@@ -91,6 +94,7 @@ const TABS = NAV.flatMap((g) => g.items);
 
 /** Every setting the sidebar search can jump to (its row is found by its label, `data-setting`). */
 const SETTING_INDEX: Array<{ tab: Tab; label: TranslationKey; hint?: TranslationKey }> = [
+  { tab: "devices", label: "link.byAddress", hint: "link.intro" },
   { tab: "general", label: "settings.position" },
   { tab: "general", label: "settings.visibility", hint: "settings.autoHideDockHint" },
   { tab: "general", label: "settings.windowOverlap", hint: "settings.windowOverlapHint" },
@@ -1323,6 +1327,202 @@ function AccountCard({ spec, names, setNames }: { spec: AccountSpec; names: stri
   );
 }
 
+const KIND_LABEL: Record<string, string> = { windows: "Windows", macos: "macOS", linux: "Linux", android: "Android", ios: "iOS" };
+
+/** Zima Link: this device, pairing (code or address), nearby devices and paired ones; files dropped on a paired
+ *  device are sent to it. A pairing never expires: it stays until someone removes it here. */
+function DevicesTab() {
+  const { t } = useI18n();
+  const [o, setO] = useState<LinkOverview | null>(null);
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const refresh = () => void ipc.linkOverview().then(setO).catch(() => undefined);
+  useEffect(() => {
+    refresh();
+    const timer = window.setInterval(refresh, 4000);
+    const off = subscribe("link:event", refresh);
+    return () => {
+      window.clearInterval(timer);
+      off();
+    };
+  }, []);
+  // The code is for this screen only: leaving the tab hides it.
+  useEffect(() => () => void ipc.linkHideCode().catch(() => undefined), []);
+
+  const run = async (key: string, job: () => Promise<unknown>, done?: string) => {
+    setBusy(key);
+    setMessage(null);
+    try {
+      await job();
+      if (done) setMessage({ ok: true, text: done });
+    } catch (err) {
+      setMessage({ ok: false, text: errorMessage(err) });
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+
+  // Files dropped on a paired device's row go to that device.
+  const devicesRef = useRef<LinkDevice[]>([]);
+  devicesRef.current = o?.devices ?? [];
+  useEffect(() => {
+    const deviceAt = (x: number, y: number) => {
+      const el = document.elementFromPoint(x / window.devicePixelRatio, y / window.devicePixelRatio);
+      return el?.closest<HTMLElement>("[data-link-device]")?.dataset.linkDevice ?? null;
+    };
+    const off = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === "over") setDropTarget(deviceAt(payload.position.x, payload.position.y));
+      else if (payload.type === "leave") setDropTarget(null);
+      else if (payload.type === "drop") {
+        setDropTarget(null);
+        const id = deviceAt(payload.position.x, payload.position.y);
+        const device = devicesRef.current.find((d) => d.id === id);
+        if (device && payload.paths.length) void run(`send-${device.id}`, () => ipc.linkSendFiles(device.id, payload.paths), t("link.sent", { name: device.name }));
+      }
+    });
+    return () => void off.then((fn) => fn());
+  }, []);
+
+  if (!o) return null;
+  if (!o.ready) {
+    return (
+      <Bento>
+        <Section title={t("link.title")} description={o.error && o.error !== "Zima Link is starting" ? t("link.unavailable", { error: o.error }) : t("link.starting")}>
+          <span />
+        </Section>
+      </Bento>
+    );
+  }
+  const unpaired = o.nearby.filter((n) => !n.paired);
+  const codeInput = (key: string) => (
+    <input
+      value={codes[key] ?? ""}
+      inputMode="numeric"
+      maxLength={6}
+      placeholder={t("link.enterCode")}
+      onChange={(e) => setCodes((c) => ({ ...c, [key]: e.target.value.replace(/\D/g, "") }))}
+      className="lb-focus rounded-lg border-none px-2.5 py-1.5 text-[12px] outline-none"
+      style={{ background: "var(--lb-track)", width: 110, color: "var(--lb-text)", letterSpacing: "0.12em" }}
+    />
+  );
+  const pairButton = (key: string, target: string) => (
+    <button
+      type="button"
+      disabled={busy !== null || (codes[key] ?? "").length !== 6 || !target}
+      onClick={() => void run(key, () => ipc.linkPair(target, codes[key] ?? ""), t("link.pairedNow"))}
+      className="lgs-primary lb-focus rounded-full border-none px-3.5 py-1.5 text-[12px] font-semibold"
+    >
+      {busy === key ? "…" : t("link.pair")}
+    </button>
+  );
+
+  return (
+    <Bento>
+      <div className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[12px]" style={{ background: "rgba(48,209,88,0.12)", gridColumn: "1 / -1" }}>
+        <Lock size={14} className="shrink-0" style={{ color: "var(--lb-green)" }} />
+        {t("link.intro")}
+      </div>
+      {message && (
+        <div className="rounded-[14px] px-3 py-2 text-[12px]" style={{ background: message.ok ? "rgba(48,209,88,0.12)" : "rgba(255,69,58,0.14)", gridColumn: "1 / -1" }}>
+          {message.text}
+        </div>
+      )}
+      <Section title={t("link.thisDevice")} span={1}>
+        <Row label={o.me?.name ?? ""} hint={`${KIND_LABEL[o.me?.kind ?? ""] ?? o.me?.kind} · ${t("link.fingerprint")} ${o.me?.fingerprint}`}>
+          <span />
+        </Row>
+        {o.address && (
+          <Row label={t("link.yourAddress")} hint={t("link.yourAddressHint")}>
+            <span className="text-[12px] font-semibold" style={{ userSelect: "text" }}>{o.address}</span>
+          </Row>
+        )}
+        <Row label={t("link.inbox")} hint={o.inbox}>
+          <button type="button" onClick={() => void ipc.linkOpenInbox().catch(() => undefined)} className="lgs-btn lb-focus rounded-lg border-none px-2.5 py-1 text-[12px]">
+            {t("link.openInbox")}
+          </button>
+        </Row>
+      </Section>
+      <Section title={t("link.pairTitle")} description={t("link.showCodeHint")} span={1}>
+        <div className="flex items-center gap-3 py-2">
+          {o.code ? (
+            <>
+              <span className="text-[28px] font-semibold" style={{ letterSpacing: "0.18em", userSelect: "text" }}>{o.code}</span>
+              <button type="button" onClick={() => void ipc.linkHideCode().then(refresh)} className="lgs-btn lb-focus rounded-lg border-none px-2.5 py-1 text-[12px]">
+                {t("link.hideCode")}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => void ipc.linkShowCode().then(refresh)} className="lgs-primary lb-focus rounded-full border-none px-3.5 py-1.5 text-[12px] font-semibold">
+              {t("link.showCode")}
+            </button>
+          )}
+        </div>
+      </Section>
+      <Section title={t("link.nearby")} description={unpaired.length ? t("link.nearbyHint") : t("link.nearbyEmpty")}>
+        {unpaired.map((n) => (
+          <Row key={n.id} label={n.name} hint={KIND_LABEL[n.kind] ?? n.kind}>
+            {codeInput(n.id)}
+            {pairButton(n.id, n.id)}
+          </Row>
+        ))}
+        <Row label={t("link.byAddress")} hint={t("link.byAddressHint")}>
+          <input
+            value={address}
+            placeholder="192.168.1.20:52000"
+            onChange={(e) => setAddress(e.target.value.trim())}
+            className="lb-focus rounded-lg border-none px-2.5 py-1.5 text-[12px] outline-none"
+            style={{ background: "var(--lb-track)", width: 150, color: "var(--lb-text)" }}
+          />
+          {codeInput("address")}
+          {pairButton("address", address)}
+        </Row>
+      </Section>
+      <Section title={t("link.paired")} description={o.devices.length ? t("link.dropHint") : t("link.pairedEmpty")}>
+        {o.devices.map((d) => {
+          const online = o.nearby.some((n) => n.id === d.id);
+          return (
+            <div
+              key={d.id}
+              data-link-device={d.id}
+              className="rounded-[12px] px-2"
+              style={{ outline: dropTarget === d.id ? "2px solid var(--lb-accent, #0a84ff)" : "none" }}
+            >
+              <Row
+                label={d.name}
+                hint={[KIND_LABEL[d.kind] ?? d.kind, online ? t("link.online") : null, t("link.joined", { date: new Date(d.joinedAt * 1000).toLocaleDateString() }), `${t("link.fingerprint")} ${d.fingerprint}`].filter(Boolean).join(" · ")}
+              >
+                {d.features.includes("clipboard") && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void run(`clip-${d.id}`, () => ipc.linkSendClipboard(d.id), t("link.sent", { name: d.name }))}
+                    className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]"
+                  >
+                    <ClipboardCopy size={12} />
+                    {t("link.sendClipboard")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => window.confirm(t("link.removeConfirm", { name: d.name })) && void run(`remove-${d.id}`, () => ipc.linkRemove(d.id))}
+                  className="lgs-btn lb-focus rounded-lg border-none px-2.5 py-1 text-[12px]"
+                >
+                  {t("link.remove")}
+                </button>
+              </Row>
+            </div>
+          );
+        })}
+      </Section>
+    </Bento>
+  );
+}
+
 function AccountsTab({ s }: { s: Settings }) {
   const { t } = useI18n();
   const [names, setNames] = useState<string[]>([]);
@@ -2071,6 +2271,8 @@ export function SettingsModal() {
               <WidgetsTab s={settings} />
             ) : tab === "modules" ? (
               <ModulesTab s={settings} />
+            ) : tab === "devices" ? (
+              <DevicesTab />
             ) : tab === "accounts" ? (
               <AccountsTab s={settings} />
             ) : tab === "calendar" ? (

@@ -41,10 +41,14 @@ pub enum Text {
     SettingsTitle,
     ToastTaskbarRestored,
     ToastTaskbarRestoredSub,
+    /// `{name}` is a paired device.
+    LinkClipboardFrom,
+    LinkFileFrom,
+    LinkPaired,
 }
 
 /// One row per `Lang`, one column per `Text`, in declaration order.
-const TABLE: [[&str; 8]; 14] = [
+const TABLE: [[&str; 11]; 14] = [
     // fr
     [
         "Paramètres…",
@@ -55,6 +59,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Paramètres Zima",
         "Barre des tâches Windows restaurée",
         "Ctrl + Alt + Maj + R · Zima reste ouvert",
+        "Presse-papiers de {name}",
+        "{name} a envoyé un fichier",
+        "{name} est associé",
     ],
     // en
     [
@@ -66,6 +73,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Zima Settings",
         "Windows taskbar restored",
         "Ctrl + Alt + Shift + R · Zima keeps running",
+        "Clipboard from {name}",
+        "{name} sent a file",
+        "{name} is paired",
     ],
     // es
     [
@@ -77,6 +87,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Configuración de Zima",
         "Barra de tareas de Windows restaurada",
         "Ctrl + Alt + Mayús + R · Zima sigue abierto",
+        "Portapapeles de {name}",
+        "{name} envió un archivo",
+        "{name} está vinculado",
     ],
     // de
     [
@@ -88,6 +101,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Zima-Einstellungen",
         "Windows-Taskleiste wiederhergestellt",
         "Strg + Alt + Umschalt + R · Zima läuft weiter",
+        "Zwischenablage von {name}",
+        "{name} hat eine Datei gesendet",
+        "{name} ist gekoppelt",
     ],
     // tr
     [
@@ -99,6 +115,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Zima Ayarları",
         "Windows görev çubuğu geri yüklendi",
         "Ctrl + Alt + Shift + R · Zima çalışmaya devam ediyor",
+        "{name} cihazından pano",
+        "{name} bir dosya gönderdi",
+        "{name} eşlendi",
     ],
     // ar
     [
@@ -110,6 +129,9 @@ const TABLE: [[&str; 8]; 14] = [
         "إعدادات Zima",
         "تمت استعادة شريط مهام Windows",
         "Ctrl + Alt + Shift + R · يبقى Zima قيد التشغيل",
+        "الحافظة من {name}",
+        "أرسل {name} ملفًا",
+        "تم ربط {name}",
     ],
     // ja
     [
@@ -121,6 +143,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Zima の設定",
         "Windows のタスクバーを元に戻しました",
         "Ctrl + Alt + Shift + R · Zima は動作を続けます",
+        "{name} からのクリップボード",
+        "{name} がファイルを送信しました",
+        "{name} をペアリングしました",
     ],
     // pt (Brasil)
     [
@@ -132,6 +157,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Configurações do Zima",
         "Barra de tarefas do Windows restaurada",
         "Ctrl + Alt + Shift + R · O Zima continua aberto",
+        "Área de transferência de {name}",
+        "{name} enviou um arquivo",
+        "{name} está emparelhado",
     ],
     // it
     [
@@ -143,6 +171,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Impostazioni di Zima",
         "Barra delle applicazioni ripristinata",
         "Ctrl + Alt + Maiusc + R · Zima resta aperto",
+        "Appunti da {name}",
+        "{name} ha inviato un file",
+        "{name} è abbinato",
     ],
     // ru
     [
@@ -154,6 +185,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Параметры Zima",
         "Панель задач Windows восстановлена",
         "Ctrl + Alt + Shift + R · Zima продолжает работать",
+        "Буфер обмена с {name}",
+        "{name} отправил файл",
+        "{name} связано",
     ],
     // ko
     [
@@ -165,6 +199,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Zima 설정",
         "Windows 작업 표시줄이 복원되었습니다",
         "Ctrl + Alt + Shift + R · Zima는 계속 실행됩니다",
+        "{name}의 클립보드",
+        "{name}에서 파일을 보냈습니다",
+        "{name} 페어링됨",
     ],
     // zh (简体)
     [
@@ -176,6 +213,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Zima 设置",
         "已还原 Windows 任务栏",
         "Ctrl + Alt + Shift + R · Zima 仍在运行",
+        "来自 {name} 的剪贴板",
+        "{name} 发送了一个文件",
+        "{name} 已配对",
     ],
     // nl
     [
@@ -187,6 +227,9 @@ const TABLE: [[&str; 8]; 14] = [
         "Instellingen van Zima",
         "Windows-taakbalk teruggezet",
         "Ctrl + Alt + Shift + R · Zima blijft actief",
+        "Klembord van {name}",
+        "{name} heeft een bestand gestuurd",
+        "{name} is gekoppeld",
     ],
     // fa
     [
@@ -198,6 +241,9 @@ const TABLE: [[&str; 8]; 14] = [
         "تنظیمات Zima",
         "نوار وظیفه ویندوز بازیابی شد",
         "Ctrl + Alt + Shift + R · Zima باز می‌ماند",
+        "کلیپ‌بورد از {name}",
+        "{name} یک فایل فرستاد",
+        "{name} جفت شد",
     ],
 ];
 
@@ -209,7 +255,7 @@ pub fn tr(lang: Lang, text: Text) -> &'static str {
 mod tests {
     use super::*;
 
-    const TEXTS: [Text; 8] = [
+    const TEXTS: [Text; 11] = [
         Text::TraySettings,
         Text::TrayAddWidgets,
         Text::TrayRestore,
@@ -218,6 +264,9 @@ mod tests {
         Text::SettingsTitle,
         Text::ToastTaskbarRestored,
         Text::ToastTaskbarRestoredSub,
+        Text::LinkClipboardFrom,
+        Text::LinkFileFrom,
+        Text::LinkPaired,
     ];
 
     #[test]

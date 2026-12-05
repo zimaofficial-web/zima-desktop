@@ -4,12 +4,14 @@ Zima Link connects a person's devices: Windows, macOS and Linux (Zima Desktop), 
 (Zima Link app). It shares files, the clipboard, notifications and screens between them, and Zima OS relays when
 they are not on the same network.
 
-Status: design, not built yet (roadmap step 3).
+Status: **first version built in Zima Desktop** (Windows, macOS, Linux): pairing, files and the clipboard on the
+local network. Android, iOS, notifications, screens and the Zima OS relay come next (see the table at the end).
 
 ## The two rules
 
 1. **A device that joined stays joined.** Nothing given to a device when it is set up ever expires: not its key,
-   not its certificate, not its pairing. A device leaves only when its owner removes it, or when it is reset.
+   not its pairing. There is no certificate at all, so there is no certificate to run out. A device leaves only
+   when its owner removes it, or when it is reset.
 2. **Old devices keep working.** A new version of Zima never stops talking to an older one, and features an old
    device cannot do are hidden for that device instead of breaking the rest.
 
@@ -17,67 +19,74 @@ Everything below follows from these two rules.
 
 ## Device identity
 
-- On first start, each device creates one **identity key pair** (Ed25519) and a random **device id**. This is
-  its identity for life.
-- The private key never leaves the device. It is kept in the system's protected storage:
+- On first start, each device creates one **identity key pair** (X25519, the static key of the
+  [Noise protocol](https://noiseprotocol.org/)) and derives its **device id** from it (the first 8 bytes of the
+  key's SHA-256). This is its identity for life.
+- The private key never leaves the device. It is sealed with the system's protection before it is stored:
 
   | System | Where the private key is kept |
   |---|---|
-  | Windows | DPAPI-encrypted, in Zima's database (`win32/dpapi.rs`, already used for account secrets) |
-  | macOS, iOS | Keychain |
-  | Linux | Secret Service (GNOME Keyring, KWallet); a file readable only by the user when there is none |
-  | Android | Android Keystore wraps the key (available from Android 4.3, so on every supported phone) |
+  | Windows | DPAPI-encrypted, in Zima's database (`win32/dpapi.rs`, also used for account secrets) |
+  | macOS, Linux | ChaCha20-Poly1305 under a per-user key file readable only by the user (`unix/dpapi.rs`); the Keychain / Secret Service come later |
+  | iOS | Keychain (planned) |
+  | Android | Android Keystore wraps the key (planned; available from Android 4.3, so on every supported phone) |
 
-- For TLS, the device wraps its public key in a **self-signed certificate** whose end date is
-  `99991231235959Z`, the value RFC 5280 defines for "no expiration date". The certificate is only a container
-  for the key: no device ever checks its dates.
-- Ed25519 comes from Zima's own code on every system (the Rust backend on desktop, a bundled library on Android and
-  iOS), never from the operating system, so a 2014 Android phone has the same cryptography as a 2026 PC.
+- There is **no certificate**: a device is known by its public key alone. Nothing about it carries a date, so
+  nothing can expire, and no device ever checks a clock to decide whether to trust another one.
+- The cryptography is Zima's own code on every system (Rust crates `snow`, `spake2`, `chacha20poly1305`;
+  bundled libraries on Android and iOS), never the operating system's, so a 2014 Android phone has the same
+  cryptography as a 2026 PC.
 
 ## Pairing (onboarding)
 
-1. Device A shows a 6-digit code and a QR code. Device B scans it or types the code.
-2. Over the local network, both devices exchange their public keys inside a key exchange bound to that code
-   (SPAKE2), so a device that does not know the code cannot slip in.
-3. Each side shows the other's name and a short fingerprint. The person confirms.
-4. Each device stores the other in its **trust list**: device id, name, kind, public key, the protocol versions it
-   speaks, its features, and when it joined. Nothing in the entry has an end date.
+1. Device A shows a 6-digit code (Settings › Devices › Show a pairing code). It is valid for 5 minutes and is
+   spent by the first pairing.
+2. Device B picks A in **Nearby** (or types A's address when the network hides devices) and types the code.
+3. Both devices run **SPAKE2** on the code, and the key it gives is mixed into the prologue of a
+   **Noise XX** handshake (`Noise_XX_25519_ChaChaPoly_BLAKE2s`). A device that does not know the code ends up with
+   a different prologue and the handshake fails: nobody can slip in, and the code cannot be guessed offline.
+4. Inside the encrypted session they exchange names, kinds, protocol versions and features.
+5. Each device stores the other in its **trust list**: device id, name, kind, public key, fingerprint, protocol
+   version, features, when it joined, when it was last seen and its last address. Nothing in the entry has an end
+   date. Both sides show the other's fingerprint (`XXXX-XXXX-XXXX`) in Settings.
 
-From then on, devices recognise each other by **pinned public key** only: no certificate authority, no expiry
-dates, no dependence on the system's list of trusted roots. Pinning also sidesteps the problem of old phones that
-no longer trust today's public certificate roots (Android 7.0 and older, for example, do not trust current
-Let's Encrypt chains).
+From then on, devices recognise each other by **pinned public key** only: every later connection is a Noise XX
+handshake without a code, and a device whose key is not in the trust list is refused. There is no certificate
+authority and no dependence on the system's list of trusted roots, which also sidesteps old phones that no longer
+trust today's public roots (Android 7.0 and older, for example, do not trust current Let's Encrypt chains).
 
 ## Keeping devices joined
 
-- **No expiry anywhere.** Trust entries, keys, certificates and relay registrations have no time limit. A phone
-  left in a drawer for three years connects again as soon as it is switched on.
-- **Key replacement without re-pairing.** If a device ever has to change its key (a security fix, a new
-  algorithm), it signs the new public key with the old one and sends the signed change to its paired devices.
+- **No expiry anywhere.** Trust entries, keys and relay registrations have no time limit, and there are no
+  certificates. A phone left in a drawer for three years connects again as soon as it is switched on.
+- **Key replacement without re-pairing** (planned, not built yet). If a device ever has to change its key (a
+  security fix, a new algorithm), it signs the new public key with the old one and sends the signed change to its paired devices.
   They accept it because the old key vouches for it. The device stays joined.
-- **Removing a device** is always a person's choice: "Remove device" on any of their other devices, or a reset of
-  the device itself. The removal is signed and spread to the others, and Zima OS forgets it too.
+- **Removing a device** is always a person's choice: "Remove" in Settings › Devices, or a reset of the device
+  itself. The removed device is told over the encrypted link (when it can be reached) and forgets the pairing too.
 - **A lost device** can be removed from any other device of the same person. Nothing expires on its own to do
   this for them.
 - **Backups.** The trust list is part of Zima's local data. A device restored from a backup keeps its pairings.
 
 ## Old devices
 
-- **Versioned protocol.** Every message carries a protocol version. Devices agree on the highest version both
-  speak, and every Zima release keeps speaking all earlier versions. Removing support for an old version is a
-  breaking change and is not done.
+- **Versioned protocol.** Every connection starts with a plain hello (`ZLNK`, the lowest and highest version each
+  side speaks). Devices agree on the highest version both speak, and every Zima release keeps speaking all earlier
+  versions: `MIN_VERSION` in `link/wire.rs` is never raised. Unknown message types are ignored, so newer devices
+  can add messages without breaking older ones.
 - **Features per device.** At pairing (and whenever a device updates), it lists what it can do, for example
   `files`, `clipboard`, `notifications`, `screen-view`, `screen-share`. Other devices only offer what both sides
   can do. A phone too old to share its screen still sends files and its clipboard.
-- **Plain building blocks.** TLS 1.2 (on by default from Android 5), Ed25519, X25519, AES-GCM and ChaCha20-Poly1305
-  are all available in Zima's own code on every supported system.
+- **Plain building blocks.** X25519, ChaCha20-Poly1305, BLAKE2s and SHA-256, in Zima's own code on every supported
+  system: nothing depends on the TLS version or certificate store of the operating system.
 - **Oldest supported systems:** Windows 10 (8.1 experimental), macOS 10.15, Ubuntu 22.04 or similar,
   Android 5.0, iOS 13.
 
 ## Finding devices and connecting
 
-- **Same network:** devices announce themselves with mDNS (`_zima-link._tcp`), with a UDP broadcast fallback for
-  networks that block mDNS. They connect over TLS with the pinned keys above.
+- **Same network:** devices announce themselves with mDNS (`_zima-link._tcp`, TXT `id`, `name`, `kind`, `v`,
+  `vmin`) and connect over TCP with the Noise handshake above. Paired devices are also tried at their last known
+  address, and a device can be paired by typing its address, for networks that block mDNS.
 - **Different networks:** both devices keep a connection to **Zima OS**, which forwards encrypted data between them.
   Zima OS only sees encrypted bytes and device ids: the devices encrypt end to end with their own keys. A device is
   registered with Zima OS by its public key, without a login that expires. The apps pin Zima OS's key too, so old
@@ -85,14 +94,27 @@ Let's Encrypt chains).
 
 ## What Zima Link does
 
-| Feature | First version |
+| Feature | Status |
 |---|---|
-| Send files and folders | Yes |
-| Shared clipboard (text, images) | Yes, with a per-device switch |
-| Phone notifications on the computer | Yes (Android) |
-| See another device's screen | Yes |
+| Pair with a code, stay paired for good | Built (desktop) |
+| Send files (drop them on a device in Settings › Devices) | Built (desktop); checked with SHA-256, saved in Downloads/Zima |
+| Send the clipboard (text) | Built (desktop) |
+| Android and iOS apps | Next |
+| Phone notifications on the computer | Planned (Android) |
+| See another device's screen | Planned |
 | Control another device's screen | Later, asks on the controlled device every time |
-| Battery, ring my phone, media remote | Later |
+| Zima OS relay between networks | Planned |
+| Key replacement signed by the old key | Planned |
+
+## Code
+
+| File | What it does |
+|---|---|
+| `src-tauri/src/link/wire.rs` | Version hello, SPAKE2 + Noise XX handshake, framed encrypted messages |
+| `src-tauri/src/link/core.rs` | Identity, trust list, pairing, listener, files and clipboard (no Tauri: tested with two devices in one process) |
+| `src-tauri/src/link/discovery.rs` | mDNS announce and browse |
+| `src-tauri/src/link/app.rs` | Storage in Zima's database, toasts, clipboard, Tauri commands |
+| `src/components/SettingsModal.tsx` (`DevicesTab`) | Settings › Devices |
 
 ## Privacy
 

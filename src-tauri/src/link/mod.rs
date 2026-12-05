@@ -1,6 +1,8 @@
 //! Zima Link: pair your devices and share files and the clipboard between them (docs/ZIMA-LINK.md).
 
+pub mod app;
 pub mod core;
+pub mod discovery;
 pub mod wire;
 
 #[cfg(test)]

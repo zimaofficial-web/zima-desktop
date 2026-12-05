@@ -1,0 +1,199 @@
+//! Zima Link inside the app: its state lives in Zima's database (private key sealed by the system), it listens
+//! on every network interface, announces itself with mDNS, and tells the windows about changes ("link:event").
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use once_cell::sync::OnceCell;
+use parking_lot::Mutex;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use super::core::{Event, Link, Me, Nearby, Store, TrustedDevice};
+use super::discovery::{self, Discovery};
+use crate::AppState;
+use crate::i18n::{Lang, Text, tr};
+
+static LINK: OnceCell<Arc<Link>> = OnceCell::new();
+static START_ERROR: Mutex<Option<String>> = Mutex::new(None);
+static DISCOVERY: Mutex<Option<Discovery>> = Mutex::new(None);
+/// Linux (X11/Wayland) clipboards belong to a live owner: the received text stays pasteable while this lives.
+static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+
+struct DbStore(AppHandle);
+
+impl Store for DbStore {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.state::<AppState>().db.kv_get(key)
+    }
+    fn set(&self, key: &str, value: &str) {
+        let _ = self.0.state::<AppState>().db.kv_set(key, value);
+    }
+    fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        crate::win32::dpapi::protect(plain)
+    }
+    fn unprotect(&self, sealed: &[u8]) -> Result<Vec<u8>, String> {
+        crate::win32::dpapi::unprotect(sealed)
+    }
+}
+
+/// The name other devices see: the computer's own name, as the system shows it.
+fn device_name() -> String {
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    #[cfg(target_os = "macos")]
+    let name = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output().ok().and_then(|o| String::from_utf8(o.stdout).ok());
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let name = std::fs::read_to_string("/etc/hostname").ok().or_else(|| std::env::var("HOSTNAME").ok());
+    name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Zima".into())
+}
+
+fn inbox() -> PathBuf {
+    crate::diagnostics::dirs_downloads().unwrap_or_else(crate::storage::db::data_dir).join("Zima")
+}
+
+fn toast(app: &AppHandle, id: String, title: String, subtitle: String) {
+    crate::win32::window_manager::push_toast(app, serde_json::json!({ "id": id, "kind": "system", "title": title, "subtitle": subtitle }));
+}
+
+fn say(app: &AppHandle, text: Text, name: &str) -> String {
+    let lang = Lang::parse(&app.state::<AppState>().settings.read().language);
+    tr(lang, text).replace("{name}", name)
+}
+
+fn on_event(app: &AppHandle, event: Event) {
+    match &event {
+        Event::ClipboardReceived { from, text } => {
+            let mut clip = CLIPBOARD.lock();
+            if clip.is_none() {
+                *clip = arboard::Clipboard::new().ok();
+            }
+            if let Some(c) = clip.as_mut() {
+                let _ = c.set_text(text.clone());
+            }
+            let name = device_label(from);
+            toast(app, format!("link-clip-{from}"), say(app, Text::LinkClipboardFrom, &name), text.chars().take(80).collect());
+        }
+        Event::FileReceived { from, name, .. } => toast(app, format!("link-file-{from}-{name}"), say(app, Text::LinkFileFrom, &device_label(from)), name.clone()),
+        Event::Paired { device } => toast(app, format!("link-paired-{}", device.id), say(app, Text::LinkPaired, &device.name), "Zima Link".into()),
+        _ => {}
+    }
+    let _ = app.emit("link:event", &event);
+}
+
+fn device_label(id: &str) -> String {
+    LINK.get().and_then(|l| l.devices().into_iter().find(|d| d.id == id)).map(|d| d.name).unwrap_or_else(|| id.to_string())
+}
+
+/// Starts Link once at launch. A failure (no network, sealed key unreadable) is kept for Settings to show;
+/// the rest of Zima runs normally.
+pub fn start(app: &AppHandle) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let events = handle.clone();
+        let result = Link::open(Arc::new(DbStore(handle.clone())), device_name(), std::env::consts::OS.to_string(), inbox(), move |e| on_event(&events, e))
+            .and_then(|link| {
+                link.listen(SocketAddr::from(([0, 0, 0, 0], 0))).map_err(|e| e.to_string())?;
+                Ok(link)
+            });
+        match result {
+            Ok(link) => {
+                match discovery::start(&link) {
+                    Ok(d) => *DISCOVERY.lock() = Some(d),
+                    Err(e) => super::log(&format!("mDNS off: {e}")),
+                }
+                let _ = LINK.set(link);
+                let _ = handle.emit("link:event", Event::DevicesChanged);
+            }
+            Err(e) => {
+                super::log(&format!("Link could not start: {e}"));
+                *START_ERROR.lock() = Some(e);
+            }
+        }
+    });
+}
+
+fn link() -> Result<Arc<Link>, String> {
+    LINK.get().cloned().ok_or_else(|| START_ERROR.lock().clone().unwrap_or_else(|| "Zima Link is starting".into()))
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce(Arc<Link>) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let link = link()?;
+    tauri::async_runtime::spawn_blocking(move || f(link)).await.map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overview {
+    ready: bool,
+    error: Option<String>,
+    me: Option<Me>,
+    port: u16,
+    code: Option<String>,
+    devices: Vec<TrustedDevice>,
+    nearby: Vec<Nearby>,
+    inbox: String,
+    /// "ip:port" another device can type when it cannot see this one.
+    address: Option<String>,
+}
+
+/// The address this computer uses on its local network (a UDP "connect" picks the route; nothing is sent).
+fn local_ip() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    Some(socket.local_addr().ok()?.ip()).filter(|ip| !ip.is_unspecified() && !ip.is_loopback())
+}
+
+#[tauri::command]
+pub fn link_overview() -> Overview {
+    let inbox = inbox().to_string_lossy().into_owned();
+    match link() {
+        Ok(l) => Overview { ready: true, error: None, me: Some(l.me()), port: l.port(), code: l.current_code(), devices: l.devices(), nearby: l.nearby(), inbox, address: local_ip().map(|ip| SocketAddr::new(ip, l.port()).to_string()) },
+        Err(e) => Overview { ready: false, error: Some(e), me: None, port: 0, code: None, devices: vec![], nearby: vec![], inbox, address: None },
+    }
+}
+
+#[tauri::command]
+pub fn link_show_code() -> Result<String, String> {
+    Ok(link()?.show_code())
+}
+
+#[tauri::command]
+pub fn link_hide_code() -> Result<(), String> {
+    link()?.hide_code();
+    Ok(())
+}
+
+/// `target` is a nearby device id, or "address:port" typed by hand when mDNS is blocked.
+#[tauri::command]
+pub async fn link_pair(target: String, code: String) -> Result<TrustedDevice, String> {
+    blocking(move |l| l.pair(target.trim(), code.trim())).await
+}
+
+#[tauri::command]
+pub async fn link_remove(id: String) -> Result<(), String> {
+    blocking(move |l| l.remove(&id)).await
+}
+
+#[tauri::command]
+pub async fn link_send_files(id: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move |l| l.send_files(&id, &paths.into_iter().map(PathBuf::from).collect::<Vec<_>>())).await
+}
+
+/// Sends what is on this computer's clipboard now (text).
+#[tauri::command]
+pub async fn link_send_clipboard(id: String) -> Result<(), String> {
+    blocking(move |l| {
+        let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| "The clipboard holds no text".to_string())?;
+        l.send_clipboard(&id, &text)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn link_open_inbox() -> Result<(), String> {
+    let dir = inbox();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    crate::win32::apps_enum::shell_open(&dir.to_string_lossy(), None)
+}

@@ -334,7 +334,7 @@ pub fn save(report: &str) -> Result<String, String> {
 }
 
 #[cfg(not(windows))]
-fn dirs_downloads() -> Option<std::path::PathBuf> {
+pub(crate) fn dirs_downloads() -> Option<std::path::PathBuf> {
     let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
     // XDG user dirs on Linux name the Downloads folder in the user's language.
     let xdg = std::fs::read_to_string(home.join(".config/user-dirs.dirs")).ok().and_then(|t| {
@@ -344,7 +344,7 @@ fn dirs_downloads() -> Option<std::path::PathBuf> {
 }
 
 #[cfg(windows)]
-fn dirs_downloads() -> Option<std::path::PathBuf> {
+pub(crate) fn dirs_downloads() -> Option<std::path::PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
     unsafe {
