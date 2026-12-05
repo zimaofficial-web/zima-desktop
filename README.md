@@ -16,6 +16,25 @@ nothing expires. Phones too: the [Zima launcher for Android](https://github.com/
 the Zima Link app for iPhone ([`ios/`](ios/README.md)) pair the same way. Notifications and screen sharing come next
 ([roadmap](#roadmap)).
 
+## Screenshots
+
+![Zima moving the dock to the left, top, right and bottom of the screen, then searching for an app and opening the to-do list](docs/screenshots/demo.webp)
+
+<sub>The dock on every edge, search and a widget, in under half a minute ([MP4 version](docs/screenshots/demo.mp4)).</sub>
+
+![The Zima dock at the bottom of the screen: pinned apps, search, music, calendar, to-dos, pomodoro, world clocks and the clock](docs/screenshots/dock.webp)
+
+| | |
+|---|---|
+| ![Search: typing "libre" lists the matching apps](docs/screenshots/search.webp) | ![The to-do list opened from its tile](docs/screenshots/todos.webp) |
+| **Search** your apps, or type a web address | **Widgets** open in place: to-dos, calendar, music and more |
+| ![The dock as a column on the left, in the Obsidian Black colour](docs/screenshots/side-dark.webp) | ![Settings › Devices: this computer's name and address, pairing code, nearby and paired devices](docs/screenshots/devices.webp) |
+| **Any edge**, nine colours (here Obsidian Black on the left) | **Zima Link**: pair devices, send files and the clipboard |
+| ![Settings › Dock & taskbar: position, bar style, visibility](docs/screenshots/settings-dock.webp) | |
+| **Settings**: position, floating or full width, auto-hide, 14 languages | |
+
+<sub>Screenshots taken on Linux; the dock looks the same on Windows and macOS.</sub>
+
 ## Download
 
 Every version is on the [Releases page](https://github.com/zimaofficial-web/zima-desktop/releases/latest). Under
