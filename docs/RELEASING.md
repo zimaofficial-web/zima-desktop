@@ -20,6 +20,10 @@ Linux. Download them from GitHub: **Actions › ci › the run › Artifacts** (
    `.AppImage`, `.deb` and `.rpm` (Linux). Each job's run summary shows the SHA-256 table of its files.
 4. Open the draft on the Releases page, write the notes and paste the table, then **Publish**.
 
+Or by hand, without a tag: **Actions › release › Run workflow**, with the version (`v0.5.0`), the systems to
+build (`windows`, or `windows,macos,linux`) and whether to publish at once. The notes come from
+`docs/releases/<version>.md` when it exists (see `docs/releases/v0.5.0.md`).
+
 Release notes, in the same shape every time:
 
 ```markdown

@@ -1,24 +1,45 @@
 name: release
 # Push a tag like v0.2.0 to build the installers for Windows, macOS and Linux and attach them to one draft
 # GitHub Release ("Zima v0.2.0"). Write the notes, then publish it (docs/RELEASING.md).
+# Or run it by hand (Actions › release › Run workflow): choose the version, the systems, and whether to publish
+# at once; the notes come from docs/releases/<version>.md when that file exists.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to create, e.g. v0.5.0
+        required: true
+      platforms:
+        description: Systems to build (comma-separated)
+        default: windows,macos,linux
+      publish:
+        description: Publish the release at once (otherwise it stays a draft)
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - id: pick
+        shell: bash
+        run: |
+          all='[{"name":"windows","os":"windows-latest","args":""},{"name":"macos","os":"macos-latest","args":"--target universal-apple-darwin"},{"name":"linux","os":"ubuntu-22.04","args":""}]'
+          wanted="${{ inputs.platforms || 'windows,macos,linux' }}"
+          include=$(echo "$all" | jq -c --arg w "$wanted" '[.[] | select(.name as $n | ($w | split(",") | map(gsub(" "; "")) | index($n)))]')
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+          echo "Building: $include"
   build:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: windows
-            os: windows-latest
-          - name: macos
-            os: macos-latest
-            args: --target universal-apple-darwin
-          - name: linux
-            os: ubuntu-22.04
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
@@ -39,16 +60,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
+      - name: Release notes
+        shell: bash
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          notes="docs/releases/$tag.md"
+          if [ -f "$notes" ]; then body=$(cat "$notes"); else body="See the assets below. Release notes follow."; fi
+          { echo "RELEASE_TAG=$tag"; echo "RELEASE_BODY<<ZIMA_EOF"; echo "$body"; echo "ZIMA_EOF"; } >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Zima ${{ github.ref_name }}
-          releaseBody: See the assets below. Release notes follow.
-          releaseDraft: true
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: Zima ${{ env.RELEASE_TAG }}
+          releaseBody: ${{ env.RELEASE_BODY }}
+          releaseDraft: ${{ github.event_name == 'push' || !inputs.publish }}
+          releaseCommitish: ${{ github.sha }}
           args: ${{ matrix.args }} ${{ env.HAS_UPDATER_KEY == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
           includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
           updaterJsonPreferNsis: true
