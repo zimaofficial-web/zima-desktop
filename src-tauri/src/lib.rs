@@ -195,6 +195,7 @@ pub fn run() {
             link::app::link_remove,
             link::app::link_send_files,
             link::app::link_send_clipboard,
+            link::app::link_ring,
             link::app::link_open_inbox,
             commands::update_settings,
             commands::get_dock_layout,

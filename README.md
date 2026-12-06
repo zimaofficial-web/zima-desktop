@@ -13,7 +13,8 @@ On macOS and Linux the dock opens, draws and searches your apps, and some featur
 **New: Zima Link.** Pair your computers in Settings › Devices, then drop files on a device or send it your
 clipboard, end-to-end encrypted, on Windows, macOS and Linux. A paired device stays paired until you remove it:
 nothing expires. Phones too: the [Zima launcher for Android](https://github.com/zimaofficial-web/zima-launcher) and
-the Zima Link app for iPhone ([`ios/`](ios/README.md)) pair the same way. Notifications and screen sharing come next
+the Zima Link app for iPhone ([`ios/`](ios/README.md)) pair the same way, and a lost Android phone can be rung from
+the computer (*Ring*, same Wi-Fi). Notifications and screen sharing come next
 ([roadmap](#roadmap)).
 
 ## Screenshots
@@ -122,6 +123,7 @@ shasum -a 256 Zima_*
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
 | Zima Link: pair devices, send files and the clipboard | Yes | Yes | Yes |
+| Zima Link: ring a lost Android phone | Yes | Yes | Yes |
 
 ## Good to know
 
@@ -139,7 +141,7 @@ shasum -a 256 Zima_*
   macOS and Linux).
 - **Zima Link** (Settings › Devices): on one computer, *Show a pairing code*; on the other, pick it under *Nearby*
   and type the code. Then drop files on a paired device (they arrive in `Downloads/Zima`) or press *Send
-  clipboard*. If the devices cannot see each other (some Wi-Fi networks block it), pair by typing the address
+  clipboard*. Lost your phone? Press *Ring* next to it: it rings loudly for a minute, even on silent. If the devices cannot see each other (some Wi-Fi networks block it), pair by typing the address
   shown under *This device*. Zima Link listens on a random TCP port and announces itself with mDNS
   (`_zima-link._tcp`); allow Zima through the firewall when the system asks.
 

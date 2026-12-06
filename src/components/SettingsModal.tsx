@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ArrowDown,
   Bug,
+  BellRing,
   ClipboardCopy,
   ArrowUp,
   CalendarDays,
@@ -1338,6 +1339,7 @@ function DevicesTab() {
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [ringing, setRinging] = useState<string[]>([]);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const refresh = () => void ipc.linkOverview().then(setO).catch(() => undefined);
   useEffect(() => {
@@ -1504,6 +1506,21 @@ function DevicesTab() {
                   >
                     <ClipboardCopy size={12} />
                     {t("link.sendClipboard")}
+                  </button>
+                )}
+                {d.features.includes("ring") && d.kind === "android" && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      const stop = ringing.includes(d.id);
+                      setRinging((r) => (stop ? r.filter((x) => x !== d.id) : [...r, d.id]));
+                      void run(`ring-${d.id}`, () => ipc.linkRing(d.id, stop), stop ? undefined : t("link.ringing", { name: d.name }));
+                    }}
+                    className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]"
+                  >
+                    <BellRing size={12} />
+                    {ringing.includes(d.id) ? t("link.ringStop") : t("link.ring")}
                   </button>
                 )}
                 <button

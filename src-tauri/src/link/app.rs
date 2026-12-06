@@ -76,6 +76,7 @@ fn on_event(app: &AppHandle, event: Event) {
             toast(app, format!("link-clip-{from}"), say(app, Text::LinkClipboardFrom, &name), text.chars().take(80).collect());
         }
         Event::FileReceived { from, name, .. } => toast(app, format!("link-file-{from}-{name}"), say(app, Text::LinkFileFrom, &device_label(from)), name.clone()),
+        Event::Ring { from, stop: false } => toast(app, format!("link-ring-{from}"), say(app, Text::LinkRing, &device_label(from)), "Zima Link".into()),
         Event::Paired { device } => toast(app, format!("link-paired-{}", device.id), say(app, Text::LinkPaired, &device.name), "Zima Link".into()),
         _ => {}
     }
@@ -189,6 +190,12 @@ pub async fn link_send_clipboard(id: String) -> Result<(), String> {
         l.send_clipboard(&id, &text)
     })
     .await
+}
+
+/// Rings a paired phone so it can be found (`stop`: it was found).
+#[tauri::command]
+pub async fn link_ring(id: String, stop: bool) -> Result<(), String> {
+    blocking(move |l| l.ring(&id, stop)).await
 }
 
 #[tauri::command]

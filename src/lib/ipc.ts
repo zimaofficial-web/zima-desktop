@@ -247,6 +247,7 @@ export const ipc = {
   linkRemove: (id: string) => invoke<void>("link_remove", { id }),
   linkSendFiles: (id: string, paths: string[]) => invoke<void>("link_send_files", { id, paths }),
   linkSendClipboard: (id: string) => invoke<void>("link_send_clipboard", { id }),
+  linkRing: (id: string, stop: boolean) => invoke<void>("link_ring", { id, stop }),
   linkOpenInbox: () => invoke<void>("link_open_inbox"),
 };
 

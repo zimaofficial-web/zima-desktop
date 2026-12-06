@@ -94,6 +94,22 @@ fn devices_pair_with_the_code_and_share_files_and_the_clipboard() {
 }
 
 #[test]
+fn a_paired_device_can_be_rung_and_stopped() {
+    let pc = node("PC");
+    let phone = node("Phone");
+    let code = phone.link.show_code();
+    let paired = pc.link.pair(&phone.addr.to_string(), &code).unwrap();
+    pc.link.ring(&paired.id, false).unwrap();
+    let got = wait_for(&phone.events, |e| matches!(e, Event::Ring { stop: false, .. }));
+    assert!(matches!(got, Event::Ring { from, .. } if from == pc.link.me().id));
+    pc.link.ring(&paired.id, true).unwrap();
+    wait_for(&phone.events, |e| matches!(e, Event::Ring { stop: true, .. }));
+    // Only paired devices can ring.
+    let stranger = node("Stranger");
+    assert!(stranger.link.ring(&phone.link.me().id, false).is_err());
+}
+
+#[test]
 fn a_wrong_code_or_no_code_does_not_pair() {
     let a = node("A");
     let b = node("B");

@@ -100,6 +100,7 @@ trust today's public roots (Android 7.0 and older, for example, do not trust cur
 | Send files (drop them on a device in Settings › Devices) | Built (desktop); checked with SHA-256, saved in Downloads/Zima |
 | Send the clipboard (text) | Built (desktop) |
 | Android launcher (Android 5+) and iOS app (iOS 13+) | Built; phones find computers with NsdManager / Bonjour |
+| Find my phone: **Ring** a paired Android phone from Settings › Devices (same Wi-Fi). It rings on the alarm volume, turned up, for up to a minute, even on silent; *Found it*, a volume key or *Stop ringing* stops it | Built (desktop, Android). Feature `ring`, message `{"type":"ring","stop":false}` |
 | Phone notifications on the computer | Planned (Android) |
 | See another device's screen | Planned |
 | Control another device's screen | Later, asks on the controlled device every time |

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use super::wire::{self, CHUNK, Mode, Msg, Session};
 
 /// What this build can do; other devices only offer what both sides list.
-pub const FEATURES: &[&str] = &["files", "clipboard"];
+pub const FEATURES: &[&str] = &["files", "clipboard", "ring"];
 /// A pairing code is shown this long (the pairing it makes never expires).
 pub const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
 const MAX_CLIPBOARD: usize = 1 << 20;
@@ -75,6 +75,8 @@ pub enum Event {
     Paired { device: TrustedDevice },
     FileReceived { from: String, name: String, path: String },
     ClipboardReceived { from: String, text: String },
+    /// A paired device asks this one to ring loudly so it can be found (`stop`: it was found, stop ringing).
+    Ring { from: String, stop: bool },
     Removed { id: String },
 }
 
@@ -354,6 +356,15 @@ impl Link {
         s.send_json(&json!({ "type": "bye" })).map_err(|e| e.to_string())
     }
 
+    /// Makes a paired device ring (or stop ringing), to find it. The connection's hello refreshes what the
+    /// device can do, so a device updated since it was paired can be rung at once.
+    pub fn ring(&self, id: &str, stop: bool) -> Result<(), String> {
+        let mut s = self.open_session(id)?;
+        self.require_feature(id, "ring")?;
+        s.send_json(&json!({ "type": "ring", "stop": stop })).map_err(|e| e.to_string())?;
+        s.send_json(&json!({ "type": "bye" })).map_err(|e| e.to_string())
+    }
+
     pub fn send_files(&self, id: &str, paths: &[PathBuf]) -> Result<(), String> {
         self.require_feature(id, "files")?;
         let mut s = self.open_session(id)?;
@@ -412,6 +423,7 @@ impl Link {
                         (self.on_event)(Event::ClipboardReceived { from: device.name.clone(), text });
                     }
                 }
+                "ring" => (self.on_event)(Event::Ring { from: device.id.clone(), stop: msg["stop"].as_bool().unwrap_or(false) }),
                 "file" => {
                     let path = receive_file(&mut s, &msg, &self.inbox)?;
                     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();

@@ -97,6 +97,11 @@ pub fn send_text(id: &str, text: &str) -> String {
     answer(link().and_then(|l| l.send_clipboard(id, text)).map(|_| json!({})))
 }
 
+/// Makes a paired device ring to find it (`stop`: stop ringing).
+pub fn ring(id: &str, stop: bool) -> String {
+    answer(link().and_then(|l| l.ring(id, stop)).map(|_| json!({})))
+}
+
 /// `paths_json`: a JSON array of file paths (the app copies shared content into its cache first).
 pub fn send_files(id: &str, paths_json: &str) -> String {
     let paths: Vec<PathBuf> = match serde_json::from_str::<Vec<String>>(paths_json) {

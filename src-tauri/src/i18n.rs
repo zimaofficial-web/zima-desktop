@@ -45,10 +45,11 @@ pub enum Text {
     LinkClipboardFrom,
     LinkFileFrom,
     LinkPaired,
+    LinkRing,
 }
 
 /// One row per `Lang`, one column per `Text`, in declaration order.
-const TABLE: [[&str; 11]; 14] = [
+const TABLE: [[&str; 12]; 14] = [
     // fr
     [
         "Paramètres…",
@@ -62,6 +63,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Presse-papiers de {name}",
         "{name} a envoyé un fichier",
         "{name} est associé",
+        "{name} cherche cet ordinateur",
     ],
     // en
     [
@@ -76,6 +78,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Clipboard from {name}",
         "{name} sent a file",
         "{name} is paired",
+        "{name} is looking for this computer",
     ],
     // es
     [
@@ -90,6 +93,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Portapapeles de {name}",
         "{name} envió un archivo",
         "{name} está vinculado",
+        "{name} está buscando este ordenador",
     ],
     // de
     [
@@ -104,6 +108,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Zwischenablage von {name}",
         "{name} hat eine Datei gesendet",
         "{name} ist gekoppelt",
+        "{name} sucht diesen Computer",
     ],
     // tr
     [
@@ -118,6 +123,7 @@ const TABLE: [[&str; 11]; 14] = [
         "{name} cihazından pano",
         "{name} bir dosya gönderdi",
         "{name} eşlendi",
+        "{name} bu bilgisayarı arıyor",
     ],
     // ar
     [
@@ -132,6 +138,7 @@ const TABLE: [[&str; 11]; 14] = [
         "الحافظة من {name}",
         "أرسل {name} ملفًا",
         "تم ربط {name}",
+        "{name} يبحث عن هذا الحاسوب",
     ],
     // ja
     [
@@ -146,6 +153,7 @@ const TABLE: [[&str; 11]; 14] = [
         "{name} からのクリップボード",
         "{name} がファイルを送信しました",
         "{name} をペアリングしました",
+        "{name} がこのコンピューターを探しています",
     ],
     // pt (Brasil)
     [
@@ -160,6 +168,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Área de transferência de {name}",
         "{name} enviou um arquivo",
         "{name} está emparelhado",
+        "{name} está procurando este computador",
     ],
     // it
     [
@@ -174,6 +183,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Appunti da {name}",
         "{name} ha inviato un file",
         "{name} è abbinato",
+        "{name} sta cercando questo computer",
     ],
     // ru
     [
@@ -188,6 +198,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Буфер обмена с {name}",
         "{name} отправил файл",
         "{name} связано",
+        "{name} ищет этот компьютер",
     ],
     // ko
     [
@@ -202,6 +213,7 @@ const TABLE: [[&str; 11]; 14] = [
         "{name}의 클립보드",
         "{name}에서 파일을 보냈습니다",
         "{name} 페어링됨",
+        "{name}에서 이 컴퓨터를 찾고 있습니다",
     ],
     // zh (简体)
     [
@@ -216,6 +228,7 @@ const TABLE: [[&str; 11]; 14] = [
         "来自 {name} 的剪贴板",
         "{name} 发送了一个文件",
         "{name} 已配对",
+        "{name} 正在查找这台电脑",
     ],
     // nl
     [
@@ -230,6 +243,7 @@ const TABLE: [[&str; 11]; 14] = [
         "Klembord van {name}",
         "{name} heeft een bestand gestuurd",
         "{name} is gekoppeld",
+        "{name} zoekt deze computer",
     ],
     // fa
     [
@@ -244,6 +258,7 @@ const TABLE: [[&str; 11]; 14] = [
         "کلیپ‌بورد از {name}",
         "{name} یک فایل فرستاد",
         "{name} جفت شد",
+        "{name} دنبال این رایانه است",
     ],
 ];
 
@@ -255,7 +270,7 @@ pub fn tr(lang: Lang, text: Text) -> &'static str {
 mod tests {
     use super::*;
 
-    const TEXTS: [Text; 11] = [
+    const TEXTS: [Text; 12] = [
         Text::TraySettings,
         Text::TrayAddWidgets,
         Text::TrayRestore,
@@ -267,6 +282,7 @@ mod tests {
         Text::LinkClipboardFrom,
         Text::LinkFileFrom,
         Text::LinkPaired,
+        Text::LinkRing,
     ];
 
     #[test]
