@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">Zima</title>
+  <rect width="512" height="512" rx="112" fill="#efe8df"/>
+  <!-- Z: the same slanted strokes as the logo, with its base reaching back -->
+  <g transform="translate(70 0) skewX(-16)">
+    <path d="M150 122 H340 L160 290 H352" fill="none" stroke="#1d1b19" stroke-width="46" stroke-linejoin="miter" stroke-miterlimit="10" stroke-linecap="square"/>
+    <path d="M151 267 L58 313 L200 313 Z" fill="#1d1b19"/>
+  </g>
+  <!-- The link and the device hanging on it -->
+  <path d="M60 408 Q258 362 452 318 Q258 376 60 412 Z" fill="#1d1b19"/>
+  <circle cx="256" cy="398" r="32" fill="#0A84FF"/>
+</svg>

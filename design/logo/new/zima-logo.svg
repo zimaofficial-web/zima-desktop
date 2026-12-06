@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-labelledby="t">
+  <title id="t">Zima</title>
+  <!-- ZIMA: straight strokes, slanted forward like the sketch -->
+  <g transform="translate(40 0) skewX(-16)" fill="none" stroke="#1d1b19" stroke-width="22" stroke-linejoin="miter" stroke-miterlimit="10" stroke-linecap="square">
+    <path d="M78 66 H178 L78 164 H188"/>
+    <path d="M232 66 V164"/>
+    <path d="M282 164 V66 L330 122 L378 66 V164"/>
+    <path d="M422 164 L472 60 L522 164"/>
+    <path d="M452 128 H500" stroke-width="16"/>
+  </g>
+  <!-- The Z's base reaching back to a point, as in the sketch -->
+  <path d="M73.5 153 L20 175 L120 175 Z" fill="#1d1b19" transform="translate(40 0) skewX(-16)"/>
+  <!-- The link: a thin line rising to the right, thicker in the middle -->
+  <path d="M14 270 Q330 230 628 150 Q330 236 14 273 Z" fill="#1d1b19"/>
+  <!-- The device hanging on the link -->
+  <circle cx="320" cy="244" r="25" fill="#0A84FF"/>
+</svg>
