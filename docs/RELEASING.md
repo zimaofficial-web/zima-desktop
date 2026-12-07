@@ -19,6 +19,8 @@ Linux. Download them from GitHub: **Actions › ci › the run › Artifacts** (
    named "Zima v0.2.0": `Zima_0.2.0_x64-setup.exe` and `.msi` (Windows), `Zima_0.2.0_universal.dmg` (macOS),
    `.AppImage`, `.deb` and `.rpm` (Linux). Each job's run summary shows the SHA-256 table of its files.
 4. Open the draft on the Releases page, write the notes and paste the table, then **Publish**.
+5. In `README.md`, change the version in the two direct download links (top of the page and *Download › Windows*),
+   so the README always offers the newest installer.
 
 Or by hand, without a tag: **Actions › release › Run workflow**, with the version (`v0.5.0`), the systems to
 build (`windows`, or `windows,macos,linux`) and whether to publish at once. The notes come from

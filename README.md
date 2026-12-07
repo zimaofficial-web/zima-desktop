@@ -7,6 +7,10 @@ and clock in one liquid-glass bar. Part of Zima, with the Zima launcher on Andro
 |---|---|---|
 | Full dock | Early preview | Early preview |
 
+**⬇ Download for Windows: [Zima 0.5.0 installer (.exe)](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64-setup.exe)**
+· [MSI](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64_en-US.msi)
+· [all versions and systems](https://github.com/zimaofficial-web/zima-desktop/releases/latest) · [how to install](#download)
+
 On macOS and Linux the dock opens, draws and searches your apps, and some features are still Windows-only
 (see [What works where](#what-works-where)).
 
@@ -43,7 +47,9 @@ Every version is on the [Releases page](https://github.com/zimaofficial-web/zima
 
 ### Windows
 
-1. Download `Zima_<version>_x64-setup.exe`.
+1. Download the installer: [**Zima_0.5.0_x64-setup.exe**](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64-setup.exe)
+   (or the [MSI](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64_en-US.msi)
+   for managed PCs). Newer versions appear on the [Releases page](https://github.com/zimaofficial-web/zima-desktop/releases/latest).
 2. Run it. If SmartScreen warns you (the app is not signed), click **More info**, then **Run anyway**.
 3. The bar appears at the bottom of the screen. Press **Ctrl + Alt + Shift + R** at any time to get the Windows taskbar back.
 
