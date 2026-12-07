@@ -2,15 +2,17 @@
 // `dock` lives for the whole session; `toast` (first toast .. last fade), `picker`, `settings` and `setup` are created on demand
 // by the backend and destroyed when closed (see window_manager::open_modal).
 
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { AutomationEngine } from "./engine/AutomationEngine";
 import { startHub } from "./engine/DataHub";
 import { applyTheme } from "./engine/ThemeEngine";
-import { I18nProvider, normalizeLang } from "./i18n";
+import { I18nProvider, normalizeLang, useI18n } from "./i18n";
 import { isMiniPlayerDetached, MiniPlayer } from "./widgets/MediaController";
-import { useSettings } from "./lib/hooks";
+import { patchSettings, useSettings } from "./lib/hooks";
+import { listen } from "@tauri-apps/api/event";
 import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "./lib/wallpaper";
-import { broadcast, ipc, subscribe } from "./lib/ipc";
+import { broadcast, ipc, isExtraDock, subscribe } from "./lib/ipc";
+import { settingsWallColors, useMovingWallpaper, useZimaWallpaperSync } from "./lib/zimaWallpapers";
 import { installTooltips } from "./lib/tooltips";
 import { installActivityTrail, installErrorReporter } from "./lib/reportErrors";
 
@@ -23,12 +25,12 @@ const SetupWizard = lazy(() => import("./components/SetupWizard").then((m) => ({
 const ToastOverlay = lazy(() => import("./components/ToastOverlay").then((m) => ({ default: m.ToastOverlay })));
 const WidgetPickerModal = lazy(() => import("./components/WidgetPickerModal").then((m) => ({ default: m.WidgetPickerModal })));
 
-export type WindowKind = "dock" | "toast" | "picker" | "settings" | "setup" | "mini-player" | "motion";
+export type WindowKind = "dock" | "toast" | "picker" | "settings" | "setup" | "mini-player" | "motion" | "wallpaper";
 
 export function currentWindow(): WindowKind {
   const w = new URLSearchParams(window.location.search).get("window");
   if (w?.startsWith("motio")) return "motion";
-  if (w === "toast" || w === "picker" || w === "settings" || w === "setup" || w === "mini-player" || w === "motion") return w;
+  if (w === "toast" || w === "picker" || w === "settings" || w === "setup" || w === "mini-player" || w === "motion" || w === "wallpaper") return w;
   const isTauri = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
   if (!isTauri && w !== "dock") return "motion";
   return "dock";
@@ -50,6 +52,18 @@ function useThemeSync(): void {
 
 function DockWindow() {
   const settings = useSettings();
+  const { t } = useI18n();
+  // Zima wallpaper in the theme's colours (main dock only: one painter for the desktop).
+  useZimaWallpaperSync(settings, !isExtraDock, (msg) => void ipc.pushToast({ id: "zima-wallpaper", kind: "system", title: t("wall.failed"), subtitle: msg }).catch(() => undefined));
+  // Explorer's desktop layer wasn't found: say so and leave the still picture.
+  useEffect(() => {
+    if (isExtraDock) return;
+    const off = listen("wallpaper:live-failed", () => {
+      void ipc.pushToast({ id: "zima-wallpaper-live", kind: "system", title: t("wall.liveFailed") }).catch(() => undefined);
+      void patchSettings((x) => ({ ...x, liveWallpaper: false }));
+    });
+    return () => void off.then((f) => f());
+  }, [t]);
   // First launch: the Setup Wizard opens once settings say it was never finished.
   const needsSetup = settings?.hasCompletedSetup === false;
   // « CSS personnalisé » (#15): the user's own rules, after every built-in style so they win at equal specificity.
@@ -87,6 +101,16 @@ function DockWindow() {
     };
   }, []);
   return <DockContainer />;
+}
+
+/** The moving Zima wallpaper, behind the desktop icons (src-tauri/src/live_wallpaper.rs). */
+function WallpaperWindow() {
+  const settings = useSettings();
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const colors = settingsWallColors({ theme: settings?.theme ?? "liquid-glass", accent: settings?.accent ?? "#0A84FF" });
+  // Slow and light: 24 frames a second (12 in eco mode), two thirds of the pixels.
+  useMovingWallpaper(canvas, settings?.zimaWallpaper || "flow", colors, { fps: settings?.ecoMode ? 12 : 24, speed: 1, scale: 0.66 });
+  return <canvas ref={canvas} style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", display: "block" }} />;
 }
 
 function PlainWindow(props: { children: React.ReactNode }) {
@@ -128,6 +152,8 @@ function WindowContent({ kind }: { kind: WindowKind }) {
       );
     case "motion":
       return <MotionVideoStudio />;
+    case "wallpaper":
+      return <WallpaperWindow />;
     default:
       return <DockWindow />;
   }

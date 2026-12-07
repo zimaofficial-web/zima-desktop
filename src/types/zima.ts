@@ -136,6 +136,10 @@ export interface Settings {
   musicAmbiance: boolean;
   /** Dock and Start menu app icons: the apps' own colours, or « Tinted » in the accent colour. */
   iconStyle: "original" | "tinted";
+  /** Zima wallpaper set as the system wallpaper in the theme's colours ("" = the user's own picture). */
+  zimaWallpaper: "" | "flow" | "line" | "waves";
+  /** The Zima wallpaper moves behind the desktop icons (Windows). */
+  liveWallpaper: boolean;
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */
   glassBulge: boolean;
   /** « Visible dans les captures »: liquid glass over a still desktop snapshot so the dock shows in screenshots. */

@@ -26,6 +26,11 @@ from your desktop picture and follows it when you change it (the same picture ne
 get a *wallpaper* tint too. **App icons › Tinted** draws the dock and Start menu icons in the accent colour, and a
 change of colours spreads out from where you clicked, the icons popping one after another.
 
+**New: Zima wallpapers.** Settings › Appearance › **Zima wallpapers**: *Flow*, *Line* (the Zima link line and its
+dot) or *Waves*, drawn in your theme's colours and set as your desktop wallpaper; change the theme or accent and the
+wallpaper is redrawn to match. *Your own* puts your previous picture back. On Windows, **Moving** plays the wallpaper
+slowly behind your desktop icons (off by default; a little more power).
+
 ## Screenshots
 
 ![Zima moving the dock to the left, top, right and bottom of the screen, then searching for an app and opening the to-do list](docs/screenshots/demo.webp)

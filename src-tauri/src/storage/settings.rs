@@ -226,6 +226,10 @@ pub struct Settings {
     pub music_ambiance: bool,
     /// Dock and Start menu app icons: "original" (the apps' own colours) | "tinted" (in the accent colour).
     pub icon_style: String,
+    /// Zima wallpaper set as the system wallpaper, redrawn in the theme's colours: "" (the user's own) | "flow" | "line" | "waves".
+    pub zima_wallpaper: String,
+    /// The Zima wallpaper moves, behind the desktop icons (Windows; off by default).
+    pub live_wallpaper: bool,
     /// « Effet de bulle »: the capsule swells under the cursor (shader droplet + icon room).
     pub glass_bulge: bool,
     /// « Visible dans les captures »: liquid glass refracts a still snapshot of the desktop so the dock
@@ -319,6 +323,8 @@ impl Default for Settings {
             clear_mode: false,
             music_ambiance: false,
             icon_style: "original".into(),
+            zima_wallpaper: String::new(),
+            live_wallpaper: false,
             glass_bulge: true,
             capture_visible: false,
             disabled_modules: Vec::new(),

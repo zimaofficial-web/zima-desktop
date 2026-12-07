@@ -1,6 +1,10 @@
 //! The desktop wallpaper, for the « Your wallpaper » theme and glass tint: where the system keeps the picture, and a
 //! 32 × 32 RGBA thumbnail of it that the interface reads its colours from (src/lib/wallpaper.ts). The picture is
 //! decoded once per change of file (path, size, modified time), so asking again is cheap.
+//!
+//! Zima wallpapers (src/lib/zimaWallpapers.ts) are drawn by the interface and handed over as JPEG bytes:
+//! `set_wallpaper` saves them in Zima's data folder and makes them the system wallpaper, remembering the user's own
+//! picture the first time so `restore_wallpaper` can put it back.
 
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -46,6 +50,118 @@ fn sample() -> Option<WallpaperSample> {
     let out = WallpaperSample { stamp, side: SIDE, rgba };
     *CACHE.lock() = Some(out.clone());
     Some(out)
+}
+
+fn folder() -> PathBuf {
+    crate::storage::db::data_dir().join("wallpapers")
+}
+
+/// The user's own picture before Zima's, kept in this file (one line, the path).
+fn previous_file() -> PathBuf {
+    folder().join("previous.txt")
+}
+
+/// Makes the JPEG in the request body the desktop wallpaper (raw bytes, so a 4K picture never goes through JSON).
+#[tauri::command]
+pub async fn set_wallpaper(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("expected the picture's bytes".into()) };
+    if bytes.len() < 4 || bytes[..3] != [0xFF, 0xD8, 0xFF] {
+        return Err("not a JPEG picture".into());
+    }
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || save_and_apply(&bytes)).await.map_err(|e| e.to_string())?
+}
+
+fn save_and_apply(bytes: &[u8]) -> Result<(), String> {
+    let dir = folder();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // Remember the user's own picture once (never one of ours).
+    if !previous_file().exists() {
+        if let Some(own) = current_path().filter(|p| !p.starts_with(&dir)) {
+            let _ = std::fs::write(previous_file(), own.to_string_lossy().as_bytes());
+        }
+    }
+    // A new name each time: Windows and GNOME keep showing a cached picture when the path doesn't change.
+    let stamp = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let path = dir.join(format!("zima-{stamp}.jpg"));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    apply(&path)?;
+    // The older ones are no longer on screen.
+    if let Ok(read) = std::fs::read_dir(&dir) {
+        for item in read.flatten() {
+            let p = item.path();
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if p != path && name.starts_with("zima-") && name.ends_with(".jpg") {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Puts the user's own picture back (the one before the first Zima wallpaper).
+#[tauri::command]
+pub async fn restore_wallpaper() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Ok(previous) = std::fs::read_to_string(previous_file()) else { return Ok(false) };
+        let path = PathBuf::from(previous.trim());
+        if !path.is_file() {
+            let _ = std::fs::remove_file(previous_file());
+            return Ok(false);
+        }
+        apply(&path)?;
+        let _ = std::fs::remove_file(previous_file());
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
+fn apply(path: &std::path::Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETDESKWALLPAPER};
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    // SAFETY: a NUL-terminated path that outlives the call.
+    unsafe { SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(wide.as_mut_ptr().cast()), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) }.map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn apply(path: &std::path::Path) -> Result<(), String> {
+    // Every screen, through AppKit (no "System Events" control, so no permission prompt). The path is an argument,
+    // never part of the script.
+    let script = "function run(argv) { ObjC.import('AppKit'); const ws = $.NSWorkspace.sharedWorkspace; const url = $.NSURL.fileURLWithPath(argv[0]); \
+        const screens = $.NSScreen.screens; for (let i = 0; i < screens.count; i++) ws.setDesktopImageURLForScreenOptionsError(url, screens.objectAtIndex(i), $({}), null); return 'ok'; }";
+    let out = std::process::Command::new("osascript").args(["-l", "JavaScript", "-e", script]).arg(path).output().map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn apply(path: &std::path::Path) -> Result<(), String> {
+    let uri = file_uri(path);
+    for (key, value) in [("picture-uri", uri.as_str()), ("picture-uri-dark", uri.as_str()), ("picture-options", "zoom")] {
+        let ok = std::process::Command::new("gsettings").args(["set", "org.gnome.desktop.background", key, value]).status().map(|s| s.success()).unwrap_or(false);
+        // Older GNOME has no dark-mode picture: that one may fail.
+        if !ok && key != "picture-uri-dark" {
+            return Err("this desktop doesn't let Zima change the wallpaper (GNOME settings only)".into());
+        }
+    }
+    Ok(())
+}
+
+/// `/home/me/My Pictures/a.jpg` -> `file:///home/me/My%20Pictures/a.jpg`.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn file_uri(path: &std::path::Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let mut out = String::from("file://");
+    for &b in path.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 #[cfg(windows)]
@@ -116,5 +232,7 @@ mod tests {
         assert_eq!(super::file_path("file:///home/me/My%20Pictures/a.jpg").to_str(), Some("/home/me/My Pictures/a.jpg"));
         assert_eq!(super::file_path("/plain/path.png").to_str(), Some("/plain/path.png"));
         assert_eq!(super::file_path("file:///odd%2").to_str(), Some("/odd%2"));
+        let p = std::path::Path::new("/home/me/My Pictures/été.jpg");
+        assert_eq!(super::file_path(&super::file_uri(p)), p);
     }
 }

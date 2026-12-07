@@ -5,6 +5,7 @@ mod diagnostics;
 mod graphics;
 mod i18n;
 mod link;
+mod live_wallpaper;
 mod lru;
 mod providers;
 mod storage;
@@ -190,6 +191,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             wallpaper::wallpaper_sample,
+            wallpaper::set_wallpaper,
+            wallpaper::restore_wallpaper,
+            live_wallpaper::live_wallpaper,
             link::app::link_overview,
             link::app::link_show_code,
             link::app::link_hide_code,

@@ -94,6 +94,12 @@ export const ipc = {
   listApps: () => invoke<AppEntry[]>("list_apps"),
   getAppIcon: (key: string) => invoke<string | null>("get_app_icon", { key }),
   /** The desktop picture as a small RGBA thumbnail, for the « Your wallpaper » colours (null: none readable). */
+  /** Makes the JPEG the system wallpaper (sent as raw bytes). */
+  setWallpaper: (jpeg: Uint8Array) => invoke<void>("set_wallpaper", jpeg),
+  /** Puts back the user's own picture from before the first Zima wallpaper; false if there was none to restore. */
+  restoreWallpaper: () => invoke<boolean>("restore_wallpaper"),
+  /** Starts / stops the moving wallpaper behind the desktop icons (Windows); resolves to whether it runs. */
+  liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
   wallpaperSample: () => invoke<{ stamp: string; side: number; rgba: number[] } | null>("wallpaper_sample"),
   /** `icon`: the dock icon's screen rect [l, t, r, b] in physical px, for the genie minimize / restore. */
   activateWindow: (hwnd: number, icon?: [number, number, number, number]) => invoke<void>("activate_window", { hwnd, icon: icon ?? null }),

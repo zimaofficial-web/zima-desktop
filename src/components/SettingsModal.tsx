@@ -57,6 +57,7 @@ import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOver
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAmbientColors } from "../lib/useAmbient";
 import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "../lib/wallpaper";
+import { settingsWallColors, useMovingWallpaper, ZIMA_DESIGNS, type WallColors, type ZimaDesign } from "../lib/zimaWallpapers";
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
@@ -599,6 +600,63 @@ function GeneralTab({ s }: { s: Settings }) {
   );
 }
 
+const IS_WINDOWS = /windows/i.test(navigator.userAgent);
+
+/** A Zima wallpaper tile: the design moving, in the current theme's colours. */
+function WallTile({ design, colors }: { design: ZimaDesign; colors: WallColors }) {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  useMovingWallpaper(canvas, design, colors, { fps: 20, speed: 10, scale: 1 });
+  return <canvas ref={canvas} className="block h-full w-full" />;
+}
+
+/** Settings › Appearance › Zima wallpapers: your own picture, or a Zima design in the theme's colours (moving on Windows). */
+function ZimaWallpapers({ s }: { s: Settings }) {
+  const { t } = useI18n();
+  const colors = settingsWallColors(s);
+  const chosen = s.zimaWallpaper ?? "";
+  const pick = (zimaWallpaper: "" | ZimaDesign) => {
+    update((x) => ({ ...x, zimaWallpaper }));
+    if (!zimaWallpaper && chosen) void ipc.restoreWallpaper().catch(() => undefined);
+  };
+  const tile = (id: "" | ZimaDesign, label: string, body: ReactNode) => (
+    <button
+      key={id || "own"}
+      role="radio"
+      aria-checked={chosen === id}
+      data-testid={`wall-${id || "own"}`}
+      className="lb-focus flex w-[118px] flex-col items-center gap-1.5 rounded-xl border-none bg-transparent p-0"
+      onClick={() => pick(id)}
+    >
+      <span
+        className="block h-[66px] w-full overflow-hidden rounded-[12px]"
+        style={{ outline: chosen === id ? "2px solid var(--set-accent)" : "1px solid var(--g-hair)", outlineOffset: chosen === id ? 3 : 0, transition: "outline-color 200ms" }}
+      >
+        {body}
+      </span>
+      <span className="text-[11.5px]" style={{ fontWeight: chosen === id ? 650 : 450, color: chosen === id ? "var(--lb-text)" : "var(--lb-muted)" }}>
+        {label}
+      </span>
+    </button>
+  );
+  return (
+    <Section title={t("wall.title")} description={t("wall.desc")}>
+      <div className="flex flex-wrap gap-2.5 py-2" role="radiogroup" aria-label={t("wall.title")}>
+        {tile(
+          "",
+          t("wall.own"),
+          <span className="grid h-full w-full place-items-center text-[11px] lb-muted" style={{ background: "color-mix(in oklch, var(--lb-text) 6%, transparent)" }}>
+            {t("wall.ownHint")}
+          </span>,
+        )}
+        {ZIMA_DESIGNS.map((d) => tile(d, t(`wall.${d}`), <WallTile design={d} colors={colors} />))}
+      </div>
+      <Row label={t("wall.live")} hint={IS_WINDOWS ? t("wall.liveHint") : t("wall.liveOther")}>
+        <Toggle label={t("wall.live")} checked={IS_WINDOWS && (s.liveWallpaper ?? false)} disabled={!IS_WINDOWS || !chosen} onChange={(v) => update((x) => ({ ...x, liveWallpaper: v }))} />
+      </Row>
+    </Section>
+  );
+}
+
 function AppearanceTab({ s }: { s: Settings }) {
   const { t } = useI18n();
   // The « Your wallpaper » tile and tint drop show the picture's real colours while this tab is open.
@@ -707,6 +765,7 @@ function AppearanceTab({ s }: { s: Settings }) {
           </div>
         </div>
       </Section>
+      <ZimaWallpapers s={s} />
       <Section span={1} title={t("settings.dockRadius")} description={t("settings.dockRadiusHint")}>
         <div className="flex justify-center pt-1">
           <RadialDial label={t("settings.radius")} value={s.dockRadius ?? 22} min={8} max={34} step={1} format={(v) => `${Math.round(v)}px`} onChange={(dockRadius) => update((x) => ({ ...x, dockRadius }))} />
