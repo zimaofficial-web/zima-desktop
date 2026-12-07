@@ -154,8 +154,25 @@ fn entry_score(e: &Entry, tokens: &[String]) -> Option<u32> {
     Some(total)
 }
 
+/// Command words typed before an app's name (« open spotify », « lance chrome »), folded, in the dock's languages.
+const VERBS: &[&str] = &[
+    "open", "launch", "start", "run", "ouvrir", "ouvre", "lancer", "lance", "demarrer", "demarre", "abrir", "abre", "iniciar", "inicia",
+    "offne", "offnen", "starte", "starten", "apri", "avvia", "openen", "ac", "baslat", "calistir", "otkroi", "zapusti",
+];
+
 fn rank(entries: &[Entry], query: &str, limit: usize) -> Vec<AppHit> {
     let tokens: Vec<String> = words(&fold(query.trim())).map(String::from).collect();
+    let hits = rank_tokens(entries, &tokens, limit);
+    // Nothing for the whole text and it starts with a command word: the rest is the app (an app really named
+    // « Open… » still wins above, since the full text is tried first).
+    match tokens.split_first() {
+        Some((first, rest)) if hits.is_empty() && !rest.is_empty() && VERBS.contains(&first.as_str()) => rank_tokens(entries, rest, limit),
+        _ => hits,
+    }
+}
+
+fn rank_tokens(entries: &[Entry], tokens: &[String], limit: usize) -> Vec<AppHit> {
+    let tokens = tokens.to_vec();
     if tokens.is_empty() {
         return Vec::new();
     }
@@ -415,6 +432,11 @@ mod tests {
         assert!(!names.contains(&"Helper"));
         let hits = rank(&entries, "fire", MAX_RESULTS);
         assert!(hits.first().is_some_and(|h| h.path.ends_with("firefox.desktop")));
+        // « open firefox », « lance firefox »: the command word is not part of the name.
+        for q in ["open firefox", "Lance Firefox", "ouvrir fire"] {
+            assert!(rank(&entries, q, MAX_RESULTS).first().is_some_and(|h| h.path.ends_with("firefox.desktop")), "{q}");
+        }
+        assert!(rank(&entries, "open", MAX_RESULTS).is_empty());
         let _ = std::fs::remove_dir_all(&apps_dir);
     }
 }

@@ -12,7 +12,7 @@
 // 1x1: only the magnifying glass; a click (or the Windows key, `winKeySearch`) opens the flyout with the input.
 // With `winKeySearch` on, the main dock's widget asks the backend for the lone-Win hook while it is mounted.
 
-import { AppWindow, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, RotateCcw, Search, ShieldCheck, type LucideIcon } from "lucide-react";
+import { AppWindow, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, RotateCcw, Search, Settings2, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppIcon } from "../components/AppIcon";
@@ -39,6 +39,7 @@ type Item =
   | { kind: "none-hung" }
   | { kind: "clip"; clip: ClipItem }
   | { kind: "url"; url: string }
+  | { kind: "setting"; id: string; name: string; uri: string }
   | { kind: "web"; query: string };
 
 const ACTIONS: { id: ActionId; label: TranslationKey; icon: LucideIcon; words: string[]; confirm?: boolean }[] = [
@@ -48,6 +49,30 @@ const ACTIONS: { id: ActionId; label: TranslationKey; icon: LucideIcon; words: s
   { id: "shutdown", label: "sysmenu.shutdown", icon: Power, words: ["shutdown", "shut down", "power off", "éteindre", "arrêter", "apagar", "herunterfahren", "spegni", "afsluiten", "uitschakelen"], confirm: true },
   { id: "new-desktop", label: "palette.newDesktop", icon: Layers, words: ["new desktop", "nouveau bureau", "virtual desktop", "bureau virtuel", "nuevo escritorio", "nieuw bureaublad"] },
 ];
+/**
+ * Windows Settings pages reachable from the search bar: « wifi », « open bluetooth », « fond d'écran »… Only on
+ * Windows (the backend opens `ms-settings:` links there and nowhere else). `name` is what the row shows.
+ */
+const SETTINGS: { id: string; name: string; uri: string; words: string[] }[] = [
+  { id: "wifi", name: "Wi-Fi", uri: "ms-settings:network-wifi", words: ["wifi", "wi-fi", "wlan", "wireless", "sans fil", "inalambrica"] },
+  { id: "bluetooth", name: "Bluetooth", uri: "ms-settings:bluetooth", words: ["bluetooth"] },
+  { id: "network", name: "Network & internet", uri: "ms-settings:network-status", words: ["network", "internet", "réseau", "red", "netzwerk", "rete", "netwerk", "ethernet", "vpn"] },
+  { id: "display", name: "Display", uri: "ms-settings:display", words: ["display", "screen", "brightness", "resolution", "affichage", "écran", "luminosité", "pantalla", "brillo", "bildschirm", "helligkeit", "schermo", "beeldscherm"] },
+  { id: "sound", name: "Sound", uri: "ms-settings:sound", words: ["sound", "audio", "speaker", "son", "sonido", "ton", "suono", "geluid"] },
+  { id: "battery", name: "Power & battery", uri: "ms-settings:batterysaver", words: ["battery", "power", "batterie", "batería", "energie", "akku", "batteria", "batterij"] },
+  { id: "background", name: "Background", uri: "ms-settings:personalization-background", words: ["wallpaper", "background", "fond d'écran", "fondo de pantalla", "hintergrund", "sfondo", "achtergrond"] },
+  { id: "apps", name: "Installed apps", uri: "ms-settings:appsfeatures", words: ["installed apps", "uninstall", "désinstaller", "desinstalar", "deinstallieren", "disinstalla"] },
+  { id: "update", name: "Windows Update", uri: "ms-settings:windowsupdate", words: ["update", "windows update", "mise à jour", "actualización", "aktualisierung", "aggiornamento"] },
+  { id: "settings", name: "Settings", uri: "ms-settings:", words: ["settings", "paramètres", "réglages", "configuración", "einstellungen", "impostazioni", "instellingen"] },
+];
+const IS_WINDOWS = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
+/** « open wifi » -> « wifi »: the same command words the app search ignores (src-tauri app_search.rs VERBS). */
+const VERBS = ["open", "launch", "start", "run", "ouvrir", "ouvre", "lancer", "lance", "abrir", "abre", "öffne", "öffnen", "apri", "openen"];
+export function withoutVerb(q: string): string {
+  const [first, ...rest] = q.trim().split(/\s+/);
+  return rest.length && VERBS.includes(fold(first)) ? rest.join(" ") : q.trim();
+}
+
 const KILL_WORDS = ["kill", "end task", "not responding", "unresponsive", "frozen", "ne répond pas", "tuer", "fin de tâche", "bloqué", "no responde", "taak beëindigen", "reageert niet", "vastgelopen"];
 
 /** A command word matches from 3 letters on, either way round (« redém » and « redémarrer maintenant »). */
@@ -70,6 +95,8 @@ const itemKey = (item: Item): string =>
           ? `h${item.app.pid}`
           : item.kind === "clip"
             ? `c${item.clip.id}`
+            : item.kind === "setting"
+            ? `s${item.id}`
             : item.kind;
 
 const URL_RE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i;
@@ -167,6 +194,7 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
         ...hits.map((hit) => ({ kind: "app" as const, hit })),
         ...windowItems,
         ...ACTIONS.filter((a) => matchesWord(q, [...a.words, t(a.label)])).map((a) => ({ kind: "action" as const, id: a.id })),
+        ...(IS_WINDOWS ? SETTINGS.filter((x) => matchesWord(withoutVerb(q), x.words)).slice(0, 3).map(({ id, name, uri }) => ({ kind: "setting" as const, id, name, uri })) : []),
         ...(killMode ? (hung && hung.length ? hung.map((app) => ({ kind: "hung" as const, app })) : hung ? [{ kind: "none-hung" as const }] : []) : []),
         ...clipItems,
         ...(q && looksLikeUrl(q) ? [{ kind: "url" as const, url: q.startsWith("http") ? q : `https://${q}` }] : []),
@@ -270,6 +298,8 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
                   ? ipc.clipboardPaste(item.clip.id)
                   : item.kind === "url"
                     ? ipc.openTarget(item.url)
+                    : item.kind === "setting"
+                    ? ipc.openTarget(item.uri)
                     : ipc.openTarget(`https://www.bing.com/search?q=${encodeURIComponent(item.query)}`);
     action.then(dismiss).catch((e) => setError(errorMessage(e)));
   };
@@ -460,6 +490,17 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
                   <span className="min-w-0 flex-1 truncate">{item.clip.text.replace(/\s+/g, " ")}</span>
                   <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
                     {t("palette.paste")}
+                  </span>
+                </button>
+              );
+            }
+            if (item.kind === "setting") {
+              return (
+                <button key={itemKey(item)} data-testid="search-setting" {...common}>
+                  <Settings2 size={18} className="mx-[3px] shrink-0" style={{ color: "var(--lb-accent)" }} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                  <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
+                    {t("sysmenu.windowsSettings")}
                   </span>
                 </button>
               );
