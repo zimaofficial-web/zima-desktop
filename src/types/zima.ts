@@ -140,6 +140,8 @@ export interface Settings {
   zimaWallpaper: "" | "flow" | "line" | "waves";
   /** The Zima wallpaper moves behind the desktop icons (Windows). */
   liveWallpaper: boolean;
+  /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */
+  musicRhythm: "off" | "pulse" | "bounce" | "bar";
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */
   glassBulge: boolean;
   /** « Visible dans les captures »: liquid glass over a still desktop snapshot so the dock shows in screenshots. */

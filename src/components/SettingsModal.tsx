@@ -789,6 +789,13 @@ function AppearanceTab({ s }: { s: Settings }) {
         <Row label={t("sysmenu.ambiance")} hint={t("settings.ambianceHintUi")}>
           <Toggle label={t("sysmenu.ambiance")} checked={s.musicAmbiance} onChange={(v) => update((x) => ({ ...x, musicAmbiance: v }))} />
         </Row>
+        <Row label={t("rhythm.title")} hint={t("rhythm.hint")}>
+          <Segmented
+            value={s.musicRhythm}
+            options={(["off", "pulse", "bounce", "bar"] as const).map((id) => ({ value: id, label: t(`rhythm.${id}`) }))}
+            onChange={(musicRhythm) => update((x) => ({ ...x, musicRhythm }))}
+          />
+        </Row>
         <Row label={t("sysmenu.clear")} hint={t("settings.clearHint")}>
           <Toggle label={t("sysmenu.clear")} checked={s.clearMode} onChange={(v) => update((x) => ({ ...x, clearMode: v }))} />
         </Row>
@@ -2071,6 +2078,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   glassFrostLevel: DEFAULT_FROST_LEVEL,
   clearMode: false,
   musicAmbiance: false,
+  musicRhythm: "pulse",
   iconStyle: "original",
   glassBulge: true,
   captureVisible: false,

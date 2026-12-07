@@ -8,6 +8,7 @@ mod link;
 mod live_wallpaper;
 mod lru;
 mod providers;
+mod rhythm;
 mod storage;
 mod updater;
 mod wallpaper;
@@ -194,6 +195,7 @@ pub fn run() {
             wallpaper::set_wallpaper,
             wallpaper::restore_wallpaper,
             live_wallpaper::live_wallpaper,
+            rhythm::music_rhythm,
             link::app::link_overview,
             link::app::link_show_code,
             link::app::link_hide_code,

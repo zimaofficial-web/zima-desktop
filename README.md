@@ -31,6 +31,11 @@ dot) or *Waves*, drawn in your theme's colours and set as your desktop wallpaper
 wallpaper is redrawn to match. *Your own* puts your previous picture back. On Windows, **Moving** plays the wallpaper
 slowly behind your desktop icons (off by default; a little more power).
 
+**New: music rhythm (Windows).** While a song plays, the dock moves with it, in the cover's colours (or your accent):
+**Pulse** (the glow breathes on the beat, the default), **Bounce** (the bar swells slightly) or **Light bar** (a thin
+line that follows the loudness). Settings › Appearance › Surface › *Music rhythm*. Zima only reads how loud your
+speakers are, about 30 times a second; nothing is recorded or stored. Slower in eco mode, off with reduced motion.
+
 ## Screenshots
 
 ![Zima moving the dock to the left, top, right and bottom of the screen, then searching for an app and opening the to-do list](docs/screenshots/demo.webp)

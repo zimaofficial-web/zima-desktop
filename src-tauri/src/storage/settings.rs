@@ -230,6 +230,9 @@ pub struct Settings {
     pub zima_wallpaper: String,
     /// The Zima wallpaper moves, behind the desktop icons (Windows; off by default).
     pub live_wallpaper: bool,
+    /// The dock moves with the music playing: "off" | "pulse" (the glow breathes, default) | "bounce" (the bar swells
+    /// on the beat) | "bar" (a light line along its edge). Windows.
+    pub music_rhythm: String,
     /// « Effet de bulle »: the capsule swells under the cursor (shader droplet + icon room).
     pub glass_bulge: bool,
     /// « Visible dans les captures »: liquid glass refracts a still snapshot of the desktop so the dock
@@ -325,6 +328,7 @@ impl Default for Settings {
             icon_style: "original".into(),
             zima_wallpaper: String::new(),
             live_wallpaper: false,
+            music_rhythm: "pulse".into(),
             glass_bulge: true,
             capture_visible: false,
             disabled_modules: Vec::new(),

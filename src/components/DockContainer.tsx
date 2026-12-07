@@ -38,6 +38,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { clamp } from "../lib/format";
 import { useAmbientColors } from "../lib/useAmbient";
 import { useWallpaperPalette } from "../lib/wallpaper";
+import { useMusicRhythm } from "../lib/rhythm";
 import { getWidget, sanitizeLayout, widgetName } from "../widgets/WidgetRegistry";
 import { SearchWidget } from "../widgets/SearchWidget";
 import type { LayoutItem, Span } from "../types/zima";
@@ -219,6 +220,10 @@ export function DockContainer() {
   const liveHere = !isExtraDock || ((settings?.glassAllMonitors ?? false) && !(settings?.captureVisible ?? false));
   const solid = theme.usesGlassShader && liveHere ? undefined : theme.surface;
   const music = useAmbientColors(settings?.musicAmbiance ?? false);
+  // « Music rhythm »: the bar moves with the song (Windows speakers' loudness; nothing is recorded).
+  const rhythm = settings?.musicRhythm ?? "pulse";
+  const media = useHub((s) => s.media);
+  useMusicRhythm(pillRef, rhythm, media?.status === "Playing", !isExtraDock, settings?.ecoMode ?? false);
   // Pure OLED Black and the app-icon themes: the shader keeps the bulge but paints the bar flat in theme.surface
   // (the icon's tile colour), with no tint, rim, glint or haze that would shift it.
   const flat = theme.id === "black" || theme.id === "wallpaper" || APP_ICON_THEMES.includes(theme.id);
@@ -627,6 +632,9 @@ export function DockContainer() {
   const ambientVars = Object.fromEntries([0, 1, 2].map((i) => [`--lb-amb-${i + 1}`, ambient[i] ?? ambient[0] ?? "transparent"]));
   const pillStyle: CSSProperties = {
     ...ambientVars,
+    // The rhythm's colours: the cover's while Ambiance Musique has them, the accent otherwise.
+    ["--lb-rh-1" as string]: music[0] ?? "var(--lb-accent)",
+    ["--lb-rh-2" as string]: music[1] ?? music[0] ?? "var(--lb-accent)",
     ["--lb-radius" as string]: `${dockRadius}px`,
     ["--lb-card-radius" as string]: `${concentric(dockRadius, size.padding)}px`,
     // Side dock: 25 % thicker than the preset (square tiles and icons grow with it; Large = 72.5 px, inside
@@ -685,6 +693,7 @@ export function DockContainer() {
         data-outline={settings?.barOutline === false ? "off" : undefined}
         data-ambient={ambient.length > 0 ? "on" : "off"}
         data-glass={glass && glassActive ? (solid ? "solid" : "live") : undefined}
+        data-rhythm={rhythm !== "off" && media?.status === "Playing" ? rhythm : undefined}
         style={pillStyle}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
@@ -707,6 +716,8 @@ export function DockContainer() {
         )}
         {/* Ambiance Musique: diffuse cover-tinted light inside the bar (fades out with no music). */}
         <div aria-hidden className="lb-ambient" />
+        {/* Music rhythm (pulse / light bar), driven by --lb-beat and --lb-level (lib/rhythm.ts). */}
+        <div aria-hidden className="lb-rhythm" />
         <div
           ref={headroomRef}
           aria-hidden

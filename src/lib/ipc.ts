@@ -99,6 +99,8 @@ export const ipc = {
   /** Puts back the user's own picture from before the first Zima wallpaper; false if there was none to restore. */
   restoreWallpaper: () => invoke<boolean>("restore_wallpaper"),
   /** Starts / stops the moving wallpaper behind the desktop icons (Windows); resolves to whether it runs. */
+  /** Starts / stops the speakers' loudness stream (`audio:level` events, Windows); resolves to whether it runs. */
+  musicRhythm: (on: boolean, fps?: number) => invoke<boolean>("music_rhythm", { on, fps }),
   liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
   wallpaperSample: () => invoke<{ stamp: string; side: number; rgba: number[] } | null>("wallpaper_sample"),
   /** `icon`: the dock icon's screen rect [l, t, r, b] in physical px, for the genie minimize / restore. */
