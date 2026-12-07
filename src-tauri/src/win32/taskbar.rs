@@ -180,6 +180,19 @@ pub fn repair_from_persisted() -> bool {
     }
 }
 
+/// `zima --restore-taskbar` (the uninstaller runs it after closing Zima): a closed or killed Zima can't restore the
+/// taskbar it hid, so this does it from outside: every taskbar shown again, and Windows' auto-hide put back as it
+/// was before Zima changed it (from the state file; left as it is when there is none).
+pub fn repair_standalone() {
+    show_all();
+    if let Some(previous) = read_persisted() {
+        change_state(previous, false);
+        if shell_running() {
+            clear_persisted();
+        }
+    }
+}
+
 /// Must run before any modification. If a previous session crashed without restoring,
 /// repair the taskbar using the persisted original and keep that as the true original.
 pub fn init() {

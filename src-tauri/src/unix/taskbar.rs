@@ -43,6 +43,9 @@ pub fn quitting() -> bool { Default::default() }
 pub fn reapply() {}
 
 /// Unconditional, idempotent restoration of the native taskbar (and of the full work area: « Réserver l'espace »).
+/// Nothing to repair: Zima never hides a taskbar on macOS / Linux.
+pub fn repair_standalone() {}
+
 pub fn restore() {}
 
 /// Restore for good: the process is exiting.

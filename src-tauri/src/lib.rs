@@ -32,6 +32,13 @@ pub use win32::win_key::WINKEY_FLAG;
 
 const TRAY_ID: &str = "zima-tray";
 
+/// `zima --restore-taskbar`: put the Windows taskbar back as it was, then exit (no window, no single-instance check).
+pub const RESTORE_TASKBAR_FLAG: &str = "--restore-taskbar";
+
+pub fn restore_taskbar() {
+    taskbar::repair_standalone();
+}
+
 /// Entry point of the out-of-process taskbar guardian (see win32/guardian.rs).
 pub fn run_guardian(pid: u32) {
     win32::guardian::run(pid);

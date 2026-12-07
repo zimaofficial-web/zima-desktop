@@ -13,5 +13,9 @@ fn main() {
         zima_lib::run_win_key_helper(&args[pos + 1..]);
         return;
     }
+    if args.iter().any(|a| a == zima_lib::RESTORE_TASKBAR_FLAG) {
+        zima_lib::restore_taskbar();
+        return;
+    }
     zima_lib::run()
 }
