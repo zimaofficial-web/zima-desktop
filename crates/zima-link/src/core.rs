@@ -403,11 +403,11 @@ impl Link {
         if !pairing && !self.devices.lock().iter().any(|d| d.public_key == hex::encode(s.remote_key)) {
             return Err(io::Error::other("refused: not a paired device"));
         }
-        let device = self.exchange_hello(&mut s, pairing)?;
         if pairing {
-            // One code, one pairing.
+            // One code, one pairing: spent as soon as the handshake with it succeeds, before anyone hears of it.
             self.hide_code();
         }
+        let device = self.exchange_hello(&mut s, pairing)?;
         loop {
             let msg = match s.recv() {
                 Ok(Msg::Json(v)) => v,
