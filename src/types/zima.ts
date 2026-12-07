@@ -10,7 +10,9 @@ export type ThemeId =
   | "liquid-glass" | "matte-glass" | "white" | "beige" | "black"
   | "obsidian" | "cobalt" | "purple" | "teal" | "frost" | "rose" | "orange" | "cerulean"
   /** Fully transparent: no fill on the bar or its pills, only a hairline; icons and text sit on the wallpaper. */
-  | "transparent";
+  | "transparent"
+  /** « Your wallpaper »: a matte bar in the desktop picture's main colour, re-read when the picture changes. */
+  | "wallpaper";
 /** Extra small · Small (`compact`, its historic id) · Medium · Large. */
 export type SizePreset = "xs" | "compact" | "medium" | "large";
 export type DockPosition = "bottom" | "top" | "left" | "right";
@@ -20,7 +22,8 @@ export type Language = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "
 export type WindowAnimationStyle = "genie" | "pop" | "glide" | "windows" | "none";
 /** Genie length preset: fast 190 ms, normal 260 ms, smooth 340 ms (other styles scale with it). */
 export type WindowAnimationSpeed = "fast" | "normal" | "smooth";
-export type GlassTint = "clear" | "azure" | "violet" | "mint" | "smoke" | "rose" | "amber" | "ocean";
+/** `wallpaper`: the desktop picture's own colours. */
+export type GlassTint = "clear" | "azure" | "violet" | "mint" | "smoke" | "rose" | "amber" | "ocean" | "wallpaper";
 
 export interface ThemeTokens {
   id: ThemeId;
@@ -131,6 +134,8 @@ export interface Settings {
   clearMode: boolean;
   /** « Ambiance Musique »: soft glow tinted by the playing track's cover art. */
   musicAmbiance: boolean;
+  /** Dock and Start menu app icons: the apps' own colours, or « Tinted » in the accent colour. */
+  iconStyle: "original" | "tinted";
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */
   glassBulge: boolean;
   /** « Visible dans les captures »: liquid glass over a still desktop snapshot so the dock shows in screenshots. */

@@ -21,6 +21,11 @@ the Zima Link app for iPhone ([`ios/`](ios/README.md)) pair the same way, and a 
 the computer (*Ring*, same Wi-Fi). Notifications and screen sharing come next
 ([roadmap](#roadmap)).
 
+**New: your wallpaper's colours.** Settings › Appearance › **Your wallpaper**: the dock takes its colour and accent
+from your desktop picture and follows it when you change it (the same picture never leaves your PC). Glass themes
+get a *wallpaper* tint too. **App icons › Tinted** draws the dock and Start menu icons in the accent colour, and a
+change of colours spreads out from where you clicked, the icons popping one after another.
+
 ## Screenshots
 
 ![Zima moving the dock to the left, top, right and bottom of the screen, then searching for an app and opening the to-do list](docs/screenshots/demo.webp)

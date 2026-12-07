@@ -130,8 +130,10 @@ function AppButton(props: {
   drag: DragHandlers;
   /** `translate` while an icon is dragged (this one follows the pointer, neighbours make room). */
   dragStyle?: React.CSSProperties;
+  /** Place on the dock: tinted icons change colour one after another, in a wave from the first. */
+  index: number;
 }) {
-  const { app, onError, onHoverStart, onHoverEnd, onDismissPreview, onChanged, dropTarget, dropCount, drag, dragStyle } = props;
+  const { app, onError, onHoverStart, onHoverEnd, onDismissPreview, onChanged, dropTarget, dropCount, drag, dragStyle, index } = props;
   const { t } = useI18n();
   const icon = useIcon(app.iconKey);
   const [menu, setMenu] = useState(false);
@@ -168,7 +170,7 @@ function AppButton(props: {
       })
       .finally(() => (launching.current = false));
   };
-  const imgClass = `lb-dock-img ${dropTarget ? "lb-drop-target" : ""} ${bouncing ? "lb-dock-launch" : ""}`;
+  const imgClass = `lb-dock-img lb-tintable ${dropTarget ? "lb-drop-target" : ""} ${bouncing ? "lb-dock-launch" : ""}`;
   const away = getHub().position === "top" ? 1 : -1;
 
   /** The icon on screen (physical px): where the genie minimizes to and restores from. */
@@ -341,7 +343,7 @@ function AppButton(props: {
               alt=""
               draggable={false}
               className={imgClass}
-              style={{ width: "var(--lb-icon)", height: "var(--lb-icon)", opacity: allMinimized ? 0.72 : 1, imageRendering: "auto" }}
+              style={{ width: "var(--lb-icon)", height: "var(--lb-icon)", opacity: allMinimized ? 0.72 : 1, imageRendering: "auto", ["--lb-i" as string]: index }}
             />
           ) : (
             <AppWindowIcon style={{ width: "var(--lb-icon)", height: "var(--lb-icon)" }} className={`lb-muted ${imgClass}`} />
@@ -644,7 +646,7 @@ export function PinnedRunningApps({ preview: previewProp }: WidgetProps) {
     <div className={`flex shrink-0 items-center ${vertical ? "w-full flex-col" : "h-full"}`} title={error ?? undefined}>
       <div ref={stripRef} data-mag-group="apps" className={`flex items-center gap-[2px] ${vertical ? "w-full flex-col" : "h-full"}`}>
         {shown.map((app, i) => (
-          <AppButton key={app.id} app={app} onError={setError} onHoverStart={hoverStart} onHoverEnd={scheduleClose} onDismissPreview={dismissPreview} onChanged={reload} dropTarget={dropId === app.id} dropCount={drops[app.id] ?? 0} drag={handlers} dragStyle={dragStyle(i, app.id)} />
+          <AppButton key={app.id} app={app} onError={setError} onHoverStart={hoverStart} onHoverEnd={scheduleClose} onDismissPreview={dismissPreview} onChanged={reload} dropTarget={dropId === app.id} dropCount={drops[app.id] ?? 0} drag={handlers} dragStyle={dragStyle(i, app.id)} index={i} />
         ))}
         {apps.length === 0 &&
           (vertical ? (

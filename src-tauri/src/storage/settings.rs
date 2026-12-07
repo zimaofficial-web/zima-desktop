@@ -205,7 +205,7 @@ pub struct Settings {
     pub window_animation_style: String,
     /// Genie length preset: "fast" (190 ms) | "normal" (260 ms) | "smooth" (340 ms).
     pub window_animation_speed: String,
-    /// Dock glass tint swatch: "clear" | "azure" | "violet" | "mint" | "smoke" | "rose" | "amber" | "ocean".
+    /// Dock glass tint swatch: "clear" | "azure" | "violet" | "mint" | "smoke" | "rose" | "amber" | "ocean" | "wallpaper".
     pub glass_tint: String,
     /// The first-launch Setup Wizard was finished (false only for a fresh install).
     pub has_completed_setup: bool,
@@ -224,6 +224,8 @@ pub struct Settings {
     pub clear_mode: bool,
     /// « Ambiance Musique »: soft glow tinted by the playing track's cover art.
     pub music_ambiance: bool,
+    /// Dock and Start menu app icons: "original" (the apps' own colours) | "tinted" (in the accent colour).
+    pub icon_style: String,
     /// « Effet de bulle »: the capsule swells under the cursor (shader droplet + icon room).
     pub glass_bulge: bool,
     /// « Visible dans les captures »: liquid glass refracts a still snapshot of the desktop so the dock
@@ -316,6 +318,7 @@ impl Default for Settings {
             glass_frost_level: DEFAULT_FROST_LEVEL,
             clear_mode: false,
             music_ambiance: false,
+            icon_style: "original".into(),
             glass_bulge: true,
             capture_visible: false,
             disabled_modules: Vec::new(),

@@ -48,7 +48,7 @@ function hueGap(a: number, b: number): number {
  * Up to `max` dominant colors of an RGBA buffer, most prominent first. Vivid pixels weigh more than
  * dull ones; an empty array means the cover has no usable color (fall back to the neutral look).
  */
-export function dominantColors(rgba: ArrayLike<number>, max = 3): Oklch[] {
+export function dominantColors(rgba: ArrayLike<number>, max = 3, raw = false): Oklch[] {
   const bins = Array.from({ length: BINS }, () => ({ w: 0, l: 0, c: 0, x: 0, y: 0 }));
   let total = 0;
   for (let i = 0; i + 3 < rgba.length; i += 4) {
@@ -78,9 +78,96 @@ export function dominantColors(rgba: ArrayLike<number>, max = 3): Oklch[] {
     if (picked.length >= max) break;
     if (picked.every((p) => hueGap(p.h, color.h) >= MIN_HUE_GAP)) picked.push(color);
   }
-  return picked.map((p) => ({ l: OUT_L, c: Math.min(p.c * 1.1, MAX_OUT_C), h: p.h }));
+  // `raw`: the colours as they are in the picture (the wallpaper theme calibrates them itself).
+  return raw ? picked : picked.map((p) => ({ l: OUT_L, c: Math.min(p.c * 1.1, MAX_OUT_C), h: p.h }));
 }
 
 export function oklchCss(color: Oklch): string {
   return `oklch(${(color.l * 100).toFixed(1)}% ${color.c.toFixed(3)} ${color.h.toFixed(1)})`;
+}
+
+function gamma(v: number): number {
+  const c = Math.min(1, Math.max(0, v));
+  return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+}
+
+function linearRgb(l: number, c: number, h: number): [number, number, number] {
+  const rad = (h * Math.PI) / 180;
+  const a = c * Math.cos(rad);
+  const b = c * Math.sin(rad);
+  const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+    -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+    -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+  ];
+}
+
+/**
+ * OKLCH -> sRGB (0–255). A colour the screen can't show keeps its lightness and hue and loses chroma until it fits
+ * (clipping each channel instead would shift the hue: a deep amber turned brick red).
+ */
+export function fromOklch({ l, c, h }: Oklch): [number, number, number] {
+  const fits = (rgb: number[]) => rgb.every((v) => v >= -0.0001 && v <= 1.0001);
+  let rgb = linearRgb(l, c, h);
+  if (!fits(rgb)) {
+    let lo = 0;
+    let hi = c;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(linearRgb(l, mid, h))) lo = mid;
+      else hi = mid;
+    }
+    rgb = linearRgb(l, lo, h);
+  }
+  return rgb.map((v) => Math.round(gamma(v) * 255)) as [number, number, number];
+}
+
+export function toHex([r, g, b]: [number, number, number]): string {
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+}
+
+/** `#RRGGBB` (or `#RGB`) -> sRGB 0–255; null for anything else. */
+export function parseHex(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const v = m[1].length === 3 ? m[1].replace(/./g, (x) => x + x) : m[1];
+  return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16)) as [number, number, number];
+}
+
+// ---------------------------------------------------------------- « Your wallpaper »
+
+export interface WallpaperPalette {
+  /** The bar colour: the picture's main colour, deep (or pale on a bright picture) so text reads on it. */
+  surface: string;
+  /** The surface is light: dark ink on it. */
+  light: boolean;
+  /** Accent from the main colour; null for a black-and-white picture (the user's own accent stays). */
+  accent: string | null;
+  /** Glass tint (the shader's ambient palette), the same calibration as Ambiance Musique. */
+  tints: string[];
+}
+
+/** The wallpaper colours from its RGBA thumbnail (src/lib/wallpaper.ts reads it from the backend). */
+export function paletteFrom(rgba: ArrayLike<number>): WallpaperPalette {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    sum += toOklch(rgba[i], rgba[i + 1], rgba[i + 2]).l;
+    n++;
+  }
+  const average = n ? sum / n : 0.3;
+  const light = average > 0.72;
+  const [main] = dominantColors(rgba, 1, true);
+  const surface = main
+    ? { l: light ? 0.9 : 0.34, c: Math.min(main.c, light ? 0.045 : 0.11), h: main.h }
+    : { l: light ? 0.92 : 0.3, c: 0, h: 0 };
+  return {
+    surface: toHex(fromOklch(surface)),
+    light,
+    accent: main ? toHex(fromOklch({ l: 0.66, c: Math.min(0.18, Math.max(0.09, main.c * 1.2)), h: main.h })) : null,
+    tints: dominantColors(rgba, 3).map(oklchCss),
+  };
 }

@@ -56,6 +56,7 @@ import { clamp, formatPercent } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOverview } from "../lib/ipc";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAmbientColors } from "../lib/useAmbient";
+import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "../lib/wallpaper";
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
@@ -600,6 +601,9 @@ function GeneralTab({ s }: { s: Settings }) {
 
 function AppearanceTab({ s }: { s: Settings }) {
   const { t } = useI18n();
+  // The « Your wallpaper » tile and tint drop show the picture's real colours while this tab is open.
+  useWallpaperSync(true);
+  useWallpaperPalette();
   const glassTheme = THEMES[s.theme]?.usesGlassShader ?? false;
   const frostLevel = Math.round((s.glassFrostLevel ?? DEFAULT_FROST_LEVEL) * 100);
   const frostKey = frostLevel < 34 ? "frost.clear" : frostLevel < 67 ? "frost.balanced" : "frost.frosted";
@@ -750,8 +754,18 @@ function AppearanceTab({ s }: { s: Settings }) {
             ))}
           </div>
         </Row>
-        <Row label={t("settings.accent")}>
-          <input type="color" aria-label={t("settings.accent")} value={s.accent} onChange={(e) => update((x) => ({ ...x, accent: e.target.value }))} className="h-7 w-10 cursor-pointer rounded border-none bg-transparent" />
+        <Row label={t("settings.accent")} hint={usesWallpaper(s) ? t("settings.accentWallpaper") : undefined}>
+          <input type="color" aria-label={t("settings.accent")} value={s.accent} disabled={usesWallpaper(s)} onChange={(e) => update((x) => ({ ...x, accent: e.target.value }))} className="h-7 w-10 cursor-pointer rounded border-none bg-transparent disabled:opacity-40" />
+        </Row>
+        <Row label={t("settings.iconStyle")} hint={t("settings.iconStyleHint")}>
+          <Segmented
+            value={s.iconStyle ?? "original"}
+            options={[
+              { value: "original", label: t("icons.original") },
+              { value: "tinted", label: t("icons.tinted") },
+            ]}
+            onChange={(iconStyle) => update((x) => ({ ...x, iconStyle }))}
+          />
         </Row>
       </Section>
     </Bento>
@@ -1998,6 +2012,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   glassFrostLevel: DEFAULT_FROST_LEVEL,
   clearMode: false,
   musicAmbiance: false,
+  iconStyle: "original",
   glassBulge: true,
   captureVisible: false,
   barOutline: true,

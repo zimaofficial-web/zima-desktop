@@ -411,6 +411,29 @@ html[data-eco="true"] .lb-sweep {
   }
 }
 
+/* « Tinted » app icons (Settings › Appearance): every icon in tones of the accent (SVG filter #lb-tint, built by
+   ThemeEngine.setIconTint), so its drawing stays readable. When the style or accent changes the icons pop one after
+   another (--lb-i = place in the row), a wave across the dock. */
+html[data-icons="tinted"] .lb-tintable {
+  filter: url(#lb-tint);
+}
+html[data-icons="tinted"] .lb-drop-target {
+  filter: url(#lb-tint) brightness(0.78);
+}
+html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
+  animation: lb-icon-wave 520ms cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--lb-i, 0) * 45ms) both;
+}
+@keyframes lb-icon-wave {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-icon-wave] .lb-tintable {
+    animation: none !important;
+  }
+}
+
 /* Hairline inside every widget card (visible on matte liquid glass, transparent elsewhere).
    An inset shadow rather than a real border so card content keeps its exact geometry. */
 .lb-card {

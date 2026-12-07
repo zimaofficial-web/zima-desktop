@@ -9,6 +9,7 @@ import { applyTheme } from "./engine/ThemeEngine";
 import { I18nProvider, normalizeLang } from "./i18n";
 import { isMiniPlayerDetached, MiniPlayer } from "./widgets/MediaController";
 import { useSettings } from "./lib/hooks";
+import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "./lib/wallpaper";
 import { broadcast, ipc, subscribe } from "./lib/ipc";
 import { installTooltips } from "./lib/tooltips";
 import { installActivityTrail, installErrorReporter } from "./lib/reportErrors";
@@ -35,11 +36,16 @@ export function currentWindow(): WindowKind {
 
 function useThemeSync(): void {
   const settings = useSettings();
+  // « Your wallpaper » theme or tint: its colours, and the accent from the picture.
+  const wallpaper = usesWallpaper(settings);
+  useWallpaperSync(wallpaper);
+  const palette = useWallpaperPalette();
+  const accent = (wallpaper && palette?.accent) || settings?.accent;
   useEffect(() => {
-    if (settings) applyTheme(settings.theme, settings.size, settings.accent);
+    if (settings && accent) applyTheme(settings.theme, settings.size, accent, settings.iconStyle ?? "original");
     // « Mode économie »: CSS holds looping decorations still (index.css `html[data-eco]`).
     if (settings) document.documentElement.dataset.eco = String(settings.ecoMode);
-  }, [settings]);
+  }, [settings, accent, palette]);
 }
 
 function DockWindow() {

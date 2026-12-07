@@ -37,6 +37,7 @@ import { setMiniPlayerSpot } from "../widgets/MediaController";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { clamp } from "../lib/format";
 import { useAmbientColors } from "../lib/useAmbient";
+import { useWallpaperPalette } from "../lib/wallpaper";
 import { getWidget, sanitizeLayout, widgetName } from "../widgets/WidgetRegistry";
 import { SearchWidget } from "../widgets/SearchWidget";
 import type { LayoutItem, Span } from "../types/zima";
@@ -202,6 +203,8 @@ export function DockContainer() {
   useHitRegion(pillRef, !fullscreen);
   useHitRegion(headroomRef, !fullscreen && magnifying);
 
+  // Re-render when the wallpaper colours change (« Your wallpaper » theme and tint read them from THEMES / GLASS_TINTS).
+  useWallpaperPalette();
   const theme = THEMES[settings?.theme ?? "liquid-glass"] ?? THEMES["liquid-glass"];
   const size = SIZES[settings?.size ?? "medium"];
   // Mode Clear: no bar surface (and no glass capture), every widget floats in its own capsule.
@@ -218,7 +221,7 @@ export function DockContainer() {
   const music = useAmbientColors(settings?.musicAmbiance ?? false);
   // Pure OLED Black and the app-icon themes: the shader keeps the bulge but paints the bar flat in theme.surface
   // (the icon's tile colour), with no tint, rim, glint or haze that would shift it.
-  const flat = theme.id === "black" || APP_ICON_THEMES.includes(theme.id);
+  const flat = theme.id === "black" || theme.id === "wallpaper" || APP_ICON_THEMES.includes(theme.id);
   // Cover-art colours while music plays (Ambiance Musique), the chosen glass tint otherwise.
   // Flat themes take no glass tint; with Ambiance Musique the cover colours glow over their tile (CSS .lb-ambient),
   // the shader still paints the tile flat.

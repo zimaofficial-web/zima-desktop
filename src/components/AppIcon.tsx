@@ -31,10 +31,11 @@ export function useIcon(path: string): string | null {
   return url;
 }
 
-export function AppIcon({ iconKey, size = 24 }: { iconKey: string; size?: number }) {
+/** `wave`: place in a grid, so tinted icons change colour one after another. */
+export function AppIcon({ iconKey, size = 24, wave = 0 }: { iconKey: string; size?: number; wave?: number }) {
   const url = useIcon(iconKey);
   return url ? (
-    <img src={url} alt="" className="shrink-0 object-contain" style={{ width: size, height: size }} draggable={false} />
+    <img src={url} alt="" className="lb-tintable shrink-0 object-contain" style={{ width: size, height: size, ["--lb-i" as string]: wave }} draggable={false} />
   ) : (
     <AppWindow size={Math.round(size * 0.82)} className="shrink-0 lb-muted" />
   );

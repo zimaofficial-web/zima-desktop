@@ -1,6 +1,7 @@
 // Surface themes + size presets, applied as CSS custom properties on <html>.
 
 import type { GlassTint, SizePreset, SizeTokens, ThemeId, ThemeTokens } from "../types/zima";
+import { fromOklch, parseHex, toOklch } from "../lib/ambient";
 
 /**
  * A matte bar in the tile colour of one app-icon render (printed by scripts/gen-app-icons.py), built like Beige:
@@ -153,6 +154,8 @@ export const THEMES: Record<ThemeId, ThemeTokens> = {
     shadow: "none",
     usesGlassShader: false,
   },
+  // « Your wallpaper »: replaced by `setWallpaperPalette` once the picture is read; a neutral graphite until then.
+  wallpaper: matte("wallpaper", "#3A3936", false),
 };
 
 /** Glass tint swatches, fed to the shader as its ambient palette (dominant, mid, far end). Clear = none. */
@@ -165,8 +168,16 @@ export const GLASS_TINTS: Record<GlassTint, string[]> = {
   rose: ["oklch(66% 0.17 2)", "oklch(58% 0.19 355)", "oklch(72% 0.13 15)"],
   amber: ["oklch(74% 0.15 75)", "oklch(64% 0.16 60)", "oklch(80% 0.12 90)"],
   ocean: ["oklch(52% 0.12 215)", "oklch(42% 0.11 230)", "oklch(62% 0.10 200)"],
+  // Filled from the desktop picture by `setWallpaperPalette` (src/lib/wallpaper.ts).
+  wallpaper: [],
 };
-export const GLASS_TINT_ORDER: GlassTint[] = ["clear", "azure", "violet", "mint", "smoke", "rose", "amber", "ocean"];
+export const GLASS_TINT_ORDER: GlassTint[] = ["clear", "azure", "violet", "mint", "smoke", "rose", "amber", "ocean", "wallpaper"];
+
+/** The wallpaper colours just read (null: none): the « Your wallpaper » theme and tint follow them. */
+export function setWallpaperPalette(p: { surface: string; light: boolean; tints: string[] } | null): void {
+  THEMES.wallpaper = matte("wallpaper", p?.surface ?? "#3A3936", p?.light ?? false);
+  GLASS_TINTS.wallpaper = p?.tints ?? [];
+}
 
 /** One-click glass styles (Settings › Liquid Glass): each sets the four optics settings at once. */
 export interface GlassStyle {
@@ -198,7 +209,7 @@ export function activeGlassStyle(s: { theme: ThemeId; glassFrostLevel?: number; 
 }
 
 export const THEME_ORDER: ThemeId[] = [
-  "liquid-glass", "matte-glass", "white", "beige",
+  "liquid-glass", "matte-glass", "wallpaper", "white", "beige",
   "obsidian", "cobalt", "purple", "teal", "frost", "rose", "orange", "cerulean", "black", "transparent",
 ];
 
@@ -238,7 +249,69 @@ export function spanWidth(span: "1x1" | "2x1" | "3x1", size: SizeTokens): number
   return units * size.unit + (units - 1) * size.gap;
 }
 
-export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string): void {
+/** Where the last click in this window landed: the new colours spread out from there. */
+let lastPress: { x: number; y: number; at: number } | null = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", (e) => (lastPress = { x: e.clientX, y: e.clientY, at: Date.now() }), { capture: true, passive: true });
+}
+let applied = "";
+let iconLook = "";
+let waveTimer = 0;
+
+/**
+ * Applies the theme. A change of colours (theme, accent or icon style, not the first paint) spreads over the window
+ * in a growing circle from the click that made it, or from the middle when it came from another window; reduced
+ * motion and web views without view transitions switch at once.
+ */
+export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string, iconStyle: "original" | "tinted" = "original"): void {
+  const key = `${themeId}|${accent}|${iconStyle}|${THEMES[themeId]?.surface}`;
+  const changed = applied !== "" && applied !== key;
+  applied = key;
+  const set = () => setTheme(themeId, sizeId, accent, iconStyle);
+  type Transition = { ready: Promise<void> };
+  const start = (document as Document & { startViewTransition?: (cb: () => Promise<void> | void) => Transition }).startViewTransition;
+  if (!changed || !start || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return set();
+  const press = lastPress && Date.now() - lastPress.at < 4000 ? lastPress : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const far = Math.hypot(Math.max(press.x, window.innerWidth - press.x), Math.max(press.y, window.innerHeight - press.y));
+  // Give React one short beat to repaint what reads the new settings before the new look is captured.
+  const transition = start.call(document, () => {
+    set();
+    return new Promise<void>((r) => window.setTimeout(r, 40));
+  });
+  void transition.ready
+    .then(() =>
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${press.x}px ${press.y}px)`, `circle(${far}px at ${press.x}px ${press.y}px)`] },
+        { duration: 620, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" },
+      ),
+    )
+    .catch(() => undefined);
+}
+
+/**
+ * « Tinted » app icons: an SVG filter that turns an icon into tones of the accent (dark shadows, the accent itself in
+ * the mid-tones, a pale highlight), so its drawing stays readable. Used by `.lb-tintable` in index.css.
+ */
+function setIconTint(accent: string): void {
+  const rgb = parseHex(accent) ?? [10, 132, 255];
+  const base = toOklch(...rgb);
+  const tone = (l: number) => fromOklch({ l, c: Math.min(base.c, l > 0.85 ? 0.05 : 0.2), h: base.h }).map((v) => (v / 255).toFixed(3));
+  const [dark, mid, pale] = [tone(0.24), rgb.map((v) => (v / 255).toFixed(3)), tone(0.95)];
+  const id = "lb-tint-defs";
+  let svg: Element | null = document.getElementById(id);
+  if (!svg) {
+    const made = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    made.id = id;
+    made.setAttribute("aria-hidden", "true");
+    made.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden");
+    document.body.appendChild(made);
+    svg = made;
+  }
+  const table = (i: number) => `${dark[i]} ${mid[i]} ${pale[i]}`;
+  svg.innerHTML = `<filter id="lb-tint" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="table" tableValues="${table(0)}"/><feFuncG type="table" tableValues="${table(1)}"/><feFuncB type="table" tableValues="${table(2)}"/></feComponentTransfer></filter>`;
+}
+
+function setTheme(themeId: ThemeId, sizeId: SizePreset, accent: string, iconStyle: "original" | "tinted"): void {
   const theme = THEMES[themeId] ?? THEMES["liquid-glass"];
   const size = SIZES[sizeId] ?? SIZES.medium;
   const root = document.documentElement;
@@ -272,6 +345,16 @@ export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string)
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.theme = theme.id;
+  // The icons' wave runs when their look changes: tinted on or off, or a new accent while tinted.
+  const look = iconStyle === "tinted" ? `tinted|${accent}` : "original";
+  if (root.dataset.icons !== undefined && iconLook !== look) {
+    root.dataset.iconWave = "";
+    window.clearTimeout(waveTimer);
+    waveTimer = window.setTimeout(() => delete root.dataset.iconWave, 1600);
+  }
+  iconLook = look;
+  root.dataset.icons = iconStyle;
+  setIconTint(accent);
   root.dataset.scheme = theme.scheme;
   root.style.colorScheme = theme.scheme;
 }

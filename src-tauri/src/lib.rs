@@ -9,6 +9,7 @@ mod lru;
 mod providers;
 mod storage;
 mod updater;
+mod wallpaper;
 #[cfg_attr(not(windows), path = "unix/mod.rs")]
 mod win32;
 
@@ -188,6 +189,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            wallpaper::wallpaper_sample,
             link::app::link_overview,
             link::app::link_show_code,
             link::app::link_hide_code,
