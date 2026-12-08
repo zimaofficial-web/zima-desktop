@@ -11,7 +11,7 @@ and clock in one liquid-glass bar. Part of Zima, with the Zima launcher on Andro
 · [MSI](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64_en-US.msi)
 · [all versions and systems](https://github.com/zimaofficial-web/zima-desktop/releases/latest) · [how to install](#download)
 
-**✉ [Join the Zima waiting list](https://docs.google.com/forms/d/e/1FAIpQLSfw_3DMtoiAkMwfQo166DOq1ucu4gbFP79tsLi9Jn_VYweEwA/viewform)**: be among the first to try Zima 1.0 (14 December 2026), or sign up
+**✉ [Join the Zima waiting list](https://forms.gle/w9U9NefZxMAjWBdCA)**: be among the first to try Zima 1.0 (14 December 2026), or sign up
 to test it before release.
 
 On macOS and Linux the dock opens, draws and searches your apps, and some features are still Windows-only
