@@ -31,6 +31,33 @@ impl Lang {
     }
 }
 
+/// The settings code for a language tag such as "en-US", "pt_BR.UTF-8" or "zh-Hans": English when Zima doesn't
+/// speak it.
+pub fn code_for_tag(tag: &str) -> &'static str {
+    let base = tag.split(['-', '_', '.']).next().unwrap_or_default();
+    CODES.iter().copied().find(|c| c.eq_ignore_ascii_case(base)).unwrap_or("en")
+}
+
+/// A fresh install speaks the system's language (Windows display language; `LANG` elsewhere), English otherwise.
+pub fn system_language() -> &'static str {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
+        let lang = unsafe { GetUserDefaultUILanguage() };
+        let mut buf = [0u16; 85];
+        let n = unsafe { LCIDToLocaleName(lang as u32, Some(&mut buf), 0) };
+        if n > 1 {
+            return code_for_tag(&String::from_utf16_lossy(&buf[..(n as usize - 1)]));
+        }
+        "en"
+    }
+    #[cfg(not(windows))]
+    {
+        let tag = std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default();
+        code_for_tag(&tag)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Text {
     TraySettings,
@@ -268,6 +295,17 @@ pub fn tr(lang: Lang, text: Text) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn system_tags_map_to_zima_languages_or_english() {
+        assert_eq!(super::code_for_tag("en-US"), "en");
+        assert_eq!(super::code_for_tag("fr-FR"), "fr");
+        assert_eq!(super::code_for_tag("pt_BR.UTF-8"), "pt");
+        assert_eq!(super::code_for_tag("zh-Hans-CN"), "zh");
+        assert_eq!(super::code_for_tag("yo-NG"), "en");
+        assert_eq!(super::code_for_tag(""), "en");
+        assert_eq!(super::code_for_tag("C.UTF-8"), "en");
+    }
+
     use super::*;
 
     const TEXTS: [Text; 12] = [

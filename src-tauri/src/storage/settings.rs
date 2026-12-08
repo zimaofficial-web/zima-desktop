@@ -216,7 +216,7 @@ pub struct Settings {
     /// value (fresh install or an older settings document) starts on when the PC is low-end.
     pub eco_mode: bool,
     pub accent: String,
-    /// UI language: "fr" (default) | "en" | "es" | "de" | "pt" | "it" | "ru" | "tr" | "ar" | "ja" | "ko" | "zh" | "nl" | "fa".
+    /// UI language (a fresh install takes the system's, English otherwise): "fr" | "en" | "es" | "de" | "pt" | "it" | "ru" | "tr" | "ar" | "ja" | "ko" | "zh" | "nl" | "fa".
     pub language: String,
     /// « Clair ↔ Givré »: 0.0 ultra-clear optical glass .. 1.0 deep matte frost (0.2 default).
     pub glass_frost_level: f64,
@@ -321,7 +321,7 @@ impl Default for Settings {
             launch_at_login: true,
             eco_mode: crate::win32::os::low_end_pc(),
             accent: "#0A84FF".into(),
-            language: "fr".into(),
+            language: crate::i18n::system_language().into(),
             glass_frost_level: DEFAULT_FROST_LEVEL,
             clear_mode: false,
             music_ambiance: false,
@@ -547,9 +547,9 @@ mod tests {
     }
 
     #[test]
-    fn first_launch_is_french_zima_beige_with_hidden_taskbar() {
+    fn first_launch_speaks_the_system_language_zima_beige_with_hidden_taskbar() {
         let s = Settings::default();
-        assert_eq!(s.language, "fr");
+        assert_eq!(s.language, crate::i18n::system_language());
         assert_eq!(s.theme, "beige");
         assert!(s.win_key_menu);
         assert!(Settings::parse(r#"{"theme":"black"}"#).0.win_key_menu, "a WinGlass settings file without the key gets it on");
@@ -565,7 +565,7 @@ mod tests {
         let s: Settings = serde_json::from_str(v1).expect("v1 settings parse");
         assert_eq!(s.theme, "midnight");
         assert_eq!(s.dock_height(), 58.0);
-        assert_eq!(s.language, "fr");
+        assert_eq!(s.language, crate::i18n::system_language());
         assert_eq!(s.glass_frost_level, DEFAULT_FROST_LEVEL);
     }
 

@@ -19,7 +19,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { WindowsButton } from "./SystemMenu";
@@ -39,6 +39,7 @@ import { clamp } from "../lib/format";
 import { useAmbientColors } from "../lib/useAmbient";
 import { useWallpaperPalette } from "../lib/wallpaper";
 import { useMusicRhythm } from "../lib/rhythm";
+import { nextToCompact, shownSpan } from "../lib/dockFit";
 import { getWidget, sanitizeLayout, widgetName } from "../widgets/WidgetRegistry";
 import { SearchWidget } from "../widgets/SearchWidget";
 import type { LayoutItem, Span } from "../types/zima";
@@ -322,6 +323,40 @@ export function DockContainer() {
       window.clearInterval(t);
     };
   }, [glass, liveHere, position, settings?.size]);
+
+  // ------------------------------------------------------------ fit the screen
+
+  // Wide widgets shown at 1x1, one more each time the bar overflows (lib/dockFit.ts): every widget stays on screen
+  // instead of running off the end of a 1366 px laptop's bar. Starts over when anything that sets the width changes.
+  const [compact, setCompact] = useState<ReadonlySet<string>>(() => new Set());
+  const [viewWidth, setViewWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setViewWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const fitKey = JSON.stringify([layout?.map((i) => [i.instanceId, i.span]), viewWidth, settings?.size, settings?.language, vertical, full, settings?.disabledModules]);
+  useLayoutEffect(() => setCompact(new Set()), [fitKey]);
+  const fitRef = useRef<() => void>(() => undefined);
+  fitRef.current = () => {
+    const el = scrollRef.current;
+    if (!el || vertical || !layout) return;
+    if (el.scrollWidth - el.clientWidth <= 1) return;
+    const shown = layout.filter((i) => !settings?.disabledModules?.includes(i.widgetId));
+    const next = nextToCompact(shown, compact, (id) => getWidget(id)?.sizes);
+    if (next) setCompact((prev) => new Set(prev).add(next));
+  };
+  // Before paint, after every render: shrinking one widget re-renders, and this runs again until the bar fits.
+  useLayoutEffect(() => fitRef.current());
+  // A widget that widens by itself (a long song title) can push the bar over later.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => fitRef.current());
+    ro.observe(el);
+    for (const child of el.children) ro.observe(child);
+    return () => ro.disconnect();
+  }, [layout, compact]);
 
   // ------------------------------------------------------------ strip edge fade
 
@@ -751,7 +786,7 @@ export function DockContainer() {
             const def = getWidget(item.widgetId);
             if (!def || settings?.disabledModules?.includes(def.id)) return null;
             // Side dock: every tile at 1x1; widgets that only exist wide stay in the layout but are not shown.
-            const span = !vertical || item.span === "auto" ? item.span : def.sizes.includes("1x1") ? "1x1" : null;
+            const span = !vertical || item.span === "auto" ? shownSpan(item, compact) : def.sizes.includes("1x1") ? "1x1" : null;
             if (!span) return null;
             const Component = def.component;
             return (
