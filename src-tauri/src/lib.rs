@@ -7,6 +7,7 @@ mod i18n;
 mod link;
 mod live_wallpaper;
 mod lru;
+mod page_watchdog;
 mod providers;
 mod rhythm;
 mod storage;
@@ -35,8 +36,11 @@ const TRAY_ID: &str = "zima-tray";
 /// `zima --restore-taskbar`: put the Windows taskbar back as it was, then exit (no window, no single-instance check).
 pub const RESTORE_TASKBAR_FLAG: &str = "--restore-taskbar";
 
+/// `zima --restore-taskbar` (the uninstaller runs it after closing Zima): the taskbar back as it was before Zima, and
+/// the desktop keeps its picture once Zima's files are gone.
 pub fn restore_taskbar() {
     taskbar::repair_standalone();
+    wallpaper::keep_after_zima();
 }
 
 /// Entry point of the out-of-process taskbar guardian (see win32/guardian.rs).
@@ -215,6 +219,7 @@ pub fn run() {
             commands::update_settings,
             commands::get_dock_layout,
             commands::set_hit_regions,
+            page_watchdog::dock_heartbeat,
             commands::overlay_ready,
             commands::snap_dock_to_cursor,
             commands::set_dock_position,
@@ -435,6 +440,7 @@ pub fn run() {
             win32::genie::set_title_bar_hook(settings.macos_window_animation);
             win32::os::set_eco_setting(settings.eco_mode);
             window_manager::start_hit_testing();
+            page_watchdog::start(handle.clone());
             window_manager::start_fullscreen_watch(handle.clone());
             graphics::start(handle.clone());
             // `ZIMA_PROBE_DOCK` (the Windows smoke test, below) needs the dock in its screenshots: snapshot mode, not saved.

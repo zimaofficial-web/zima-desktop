@@ -164,6 +164,77 @@ fn file_uri(path: &std::path::Path) -> String {
     out
 }
 
+/// Zima is leaving (uninstaller, `zima --restore-taskbar`, the crash guardian) or its moving wallpaper stopped: the
+/// desktop keeps its picture. A Zima picture lives in Zima's data folder, which can go with the app, so it is copied to
+/// Pictures\Zima first and applied from there. Applying (even the same picture) also makes Explorer repaint the
+/// desktop layer the moving wallpaper was drawn in: killed with Zima, it left a black or frozen desktop.
+pub fn keep_after_zima() {
+    #[cfg(windows)]
+    {
+        let Some(current) = current_path() else { return };
+        let target = if current.starts_with(folder()) {
+            let Some(pictures) = pictures_dir() else { return };
+            let dir = pictures.join("Zima");
+            if std::fs::create_dir_all(&dir).is_err() {
+                return;
+            }
+            let stamp = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            let kept = dir.join(kept_name(stamp));
+            if std::fs::copy(&current, &kept).is_err() {
+                return;
+            }
+            // Earlier copies are no longer on screen.
+            if let Ok(read) = std::fs::read_dir(&dir) {
+                for item in read.flatten() {
+                    let p = item.path();
+                    if p != kept && p.file_name().and_then(|n| n.to_str()).is_some_and(is_kept_name) {
+                        let _ = std::fs::remove_file(p);
+                    }
+                }
+            }
+            kept
+        } else {
+            current
+        };
+        let _ = apply(&target);
+    }
+}
+
+/// The moving wallpaper's window is gone: repaint the desktop with the picture it already has.
+pub fn repaint_desktop() {
+    #[cfg(windows)]
+    if let Some(current) = current_path() {
+        let _ = apply(&current);
+    }
+}
+
+/// A new name each time (Windows shows a cached picture for a path it already knows).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn kept_name(stamp: u128) -> String {
+    format!("Zima wallpaper {stamp}.jpg")
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_kept_name(name: &str) -> bool {
+    name.strip_prefix("Zima wallpaper ").and_then(|r| r.strip_suffix(".jpg")).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[cfg(windows)]
+fn pictures_dir() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Pictures, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    // SAFETY: the returned string is freed once copied.
+    let known = unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None).ok();
+        p.and_then(|p| {
+            let s = p.to_string().ok();
+            CoTaskMemFree(Some(p.0 as *const core::ffi::c_void));
+            s
+        })
+    };
+    known.map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Pictures"))).filter(|p| p.is_dir())
+}
+
 #[cfg(windows)]
 fn current_path() -> Option<PathBuf> {
     use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
@@ -227,6 +298,16 @@ fn file_path(uri: &str) -> PathBuf {
 
 #[cfg(all(test, unix, not(target_os = "macos")))]
 mod tests {
+    use super::{is_kept_name, kept_name};
+
+    #[test]
+    fn kept_copies_are_recognised_and_nothing_else() {
+        assert!(is_kept_name(&kept_name(1765000000000)));
+        assert!(!is_kept_name("Zima wallpaper .jpg"));
+        assert!(!is_kept_name("Zima wallpaper holiday.jpg"));
+        assert!(!is_kept_name("my photo.jpg"));
+    }
+
     #[test]
     fn file_uris_decode() {
         assert_eq!(super::file_path("file:///home/me/My%20Pictures/a.jpg").to_str(), Some("/home/me/My Pictures/a.jpg"));

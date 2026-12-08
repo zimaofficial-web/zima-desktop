@@ -22,6 +22,11 @@ pub fn live_wallpaper(app: AppHandle, on: bool) -> Result<bool, String> {
         if !on {
             if let Some(w) = app.get_webview_window(LABEL) {
                 let _ = w.destroy();
+                // Explorer does not repaint the layer the window was drawn in by itself.
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    crate::wallpaper::repaint_desktop();
+                });
             }
             return Ok(false);
         }

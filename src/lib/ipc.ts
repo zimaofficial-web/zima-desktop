@@ -61,6 +61,8 @@ export const ipc = {
   /** `rects` in CSS px; `cssWidth` = window.innerWidth (the backend derives the real scale from it). */
   setHitRegions: (rects: HitRect[], captureAll: boolean, hold: boolean, cssWidth: number) =>
     invoke<void>("set_hit_regions", { rects, captureAll, hold, cssWidth }),
+  /** Every 10 s from each dock page: the backend reloads a shown dock whose page went silent (page_watchdog.rs). */
+  dockHeartbeat: () => invoke<void>("dock_heartbeat"),
   snapDockToCursor: () => invoke<DockPosition>("snap_dock_to_cursor"),
   setDockPosition: (position: DockPosition) => invoke<void>("set_dock_position", { position }),
   setTaskbarMode: (mode: TaskbarMode) => invoke<void>("set_taskbar_mode", { mode }),

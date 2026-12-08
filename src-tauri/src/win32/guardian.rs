@@ -49,6 +49,8 @@ pub fn run(pid: u32) {
             taskbar::repair_from_persisted();
             // A killed Zima never removed its appbars: Explorer would keep their bands off the work area.
             super::appbar::repair_from_persisted();
+            // The moving wallpaper died with Zima (quit, crash or kill): Explorer left its layer black or frozen.
+            crate::wallpaper::repaint_desktop();
         }
     }
 }

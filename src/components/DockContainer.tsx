@@ -258,6 +258,14 @@ export function DockContainer() {
     return () => window.clearTimeout(t);
   }, [glass, solid]);
 
+  // Heartbeat for the backend watchdog (page_watchdog.rs): a shown dock whose page stops beating is reloaded.
+  useEffect(() => {
+    const beat = () => void ipc.dockHeartbeat().catch(() => undefined);
+    beat();
+    const t = window.setInterval(beat, 10_000);
+    return () => window.clearInterval(t);
+  }, []);
+
   // ------------------------------------------------------------ layout load / sync / persist
 
   useEffect(() => {
