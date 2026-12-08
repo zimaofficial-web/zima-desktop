@@ -94,3 +94,37 @@ jobs:
           Xvfb :91 -screen 0 1600x1000x24 & sleep 2
           DISPLAY=:91 xcompmgr & sleep 1
           DISPLAY=:91 node scripts/check-dock-edges.mjs src-tauri/target/debug/zima
+
+  # Zima on a real Windows desktop, fresh profile: the dock must come up whole and stay so (scripts/windows-smoke.ps1).
+  # Screenshots and diagnostics are kept as the "windows-smoke" artifact.
+  windows-smoke:
+    name: windows smoke test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, key: windows-smoke }
+      - run: npm ci
+      - run: npx tauri build --debug --no-bundle
+      - name: Run Zima and check the dock
+        shell: pwsh
+        run: pwsh scripts/windows-smoke.ps1 src-tauri/target/debug/zima.exe smoke-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: smoke-out
+      # Artifacts cannot be fetched from every place the results are read; a draft release (never published) can.
+      - if: always() && github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path smoke-out/* -DestinationPath smoke.zip -Force
+          gh release delete smoke-tmp --yes --cleanup-tag 2>$null; $global:LASTEXITCODE = 0
+          gh release create smoke-tmp smoke.zip --draft --title "Windows smoke test (temporary)" --notes "Screenshots and diagnostics from ${{ github.sha }}" --target ${{ github.sha }}

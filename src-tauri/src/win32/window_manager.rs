@@ -1861,7 +1861,7 @@ pub fn diagnostics(app: &AppHandle) -> serde_json::Value {
         // NULLREGION 1, SIMPLEREGION 2, COMPLEXREGION 3; 0 = no region (the whole window).
         let region_kind = unsafe { GetWindowRgnBox(hwnd, &mut region) }.0;
         let hit = hits.get(&label).map(|e| {
-            json!({ "rects": e.rects.len(), "captureAll": e.capture_all, "hold": e.hold, "interactive": e.interactive, "cssWidth": e.css_width })
+            json!({ "rects": e.rects.len(), "rectsCss": e.rects.iter().map(|r| r.map(|v| v.round())).collect::<Vec<_>>(), "shape": e.shape.map(|s| s.map(rect_json)), "captureAll": e.capture_all, "hold": e.hold, "interactive": e.interactive, "cssWidth": e.css_width })
         });
         windows.push(json!({
             "label": label,

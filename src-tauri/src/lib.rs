@@ -437,7 +437,9 @@ pub fn run() {
             window_manager::start_hit_testing();
             window_manager::start_fullscreen_watch(handle.clone());
             graphics::start(handle.clone());
-            graphics::configure(&handle, settings.uses_glass_capture(), settings.capture_visible, settings.glass_all_monitors);
+            // `ZIMA_PROBE_DOCK` (the Windows smoke test, below) needs the dock in its screenshots: snapshot mode, not saved.
+            let probe_dock = cfg!(debug_assertions) && std::env::var_os("ZIMA_PROBE_DOCK").is_some();
+            graphics::configure(&handle, settings.uses_glass_capture(), settings.capture_visible || probe_dock, settings.glass_all_monitors);
             win32::memory::start();
             win32::media_smtc::start(handle.clone());
             win32::audio::start(handle.clone());
@@ -488,6 +490,26 @@ pub fn run() {
                                 p.x, p.y, sz.width, sz.height, m.position().x, m.position().y, m.size().width, m.size().height
                             );
                         }
+                    }
+                    probe.exit(0);
+                });
+            }
+            // Development builds: `ZIMA_PROBE_DOCK=<folder>` writes the diagnostics snapshot (windows, their region,
+            // the dock's interactive rects, layout) there at 20, 45 and 90 s, then quits. CI's Windows smoke test
+            // screenshots the screen at the same moments, so a cut, black or empty dock shows up before a release.
+            #[cfg(debug_assertions)]
+            if let Some(dir) = std::env::var_os("ZIMA_PROBE_DOCK") {
+                let probe = handle.clone();
+                std::thread::spawn(move || {
+                    let dir = std::path::PathBuf::from(dir);
+                    let _ = std::fs::create_dir_all(&dir);
+                    let mut waited = 0;
+                    for at in [20u64, 45, 90] {
+                        std::thread::sleep(std::time::Duration::from_secs(at - waited));
+                        waited = at;
+                        let snapshot = diagnostics::capture(&probe, "probe");
+                        let text = serde_json::to_string_pretty(&snapshot).unwrap_or_default();
+                        let _ = std::fs::write(dir.join(format!("diag-{at}s.json")), text);
                     }
                     probe.exit(0);
                 });

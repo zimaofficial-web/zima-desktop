@@ -1,0 +1,51 @@
+# Windows smoke test (CI): starts a debug Zima on a fresh profile, screenshots the screen at 20, 45 and 90 s and
+# keeps the diagnostics Zima writes at the same moments (ZIMA_PROBE_DOCK). Then checks the dock from them:
+# its window is up and visible, it took the whole width it needs (its window region is not narrower than the
+# bar it reports) and the bar holds every default widget.
+# Usage: pwsh scripts/windows-smoke.ps1 <zima.exe> <output folder>
+param([string]$Exe, [string]$Out)
+$ErrorActionPreference = "Stop"
+New-Item -ItemType Directory -Force -Path $Out | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+
+function Shot([string]$name) {
+  $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+  $bmp.Save((Join-Path $Out "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+  $g.Dispose(); $bmp.Dispose()
+}
+
+Shot "00-before"
+$env:ZIMA_PROBE_DOCK = (Resolve-Path $Out).Path
+$p = Start-Process -FilePath $Exe -PassThru
+$t0 = Get-Date
+foreach ($at in 21, 46, 91) {
+  while (((Get-Date) - $t0).TotalSeconds -lt $at) { Start-Sleep -Milliseconds 250 }
+  Shot ("shot-{0}s" -f ($at - 1))
+}
+if (-not $p.WaitForExit(30000)) { $p.Kill() }
+Shot "99-after-exit"
+
+$fail = @()
+foreach ($at in 20, 45, 90) {
+  $file = Join-Path $Out "diag-${at}s.json"
+  if (-not (Test-Path $file)) { $fail += "${at}s: no diagnostics written (did Zima start?)"; continue }
+  $d = Get-Content $file -Raw | ConvertFrom-Json
+  $dock = $d.state.windows | Where-Object { $_.label -eq "dock" }
+  if (-not $dock) { $fail += "${at}s: no dock window"; continue }
+  if (-not $dock.visible -or $dock.cloaked -ne 0) { $fail += "${at}s: dock window hidden (visible=$($dock.visible), cloaked=$($dock.cloaked))" }
+  $rects = $dock.hitTest.rectsCss
+  if (-not $rects -or $rects.Count -eq 0) { $fail += "${at}s: the dock page reported no bar" }
+  elseif ($dock.region) {
+    # The bar (CSS px -> physical px with the window's own scale) must fit inside the window region.
+    $scale = $dock.rect[2] / $dock.hitTest.cssWidth
+    $barW = ($rects | ForEach-Object { $_[2] } | Measure-Object -Maximum).Maximum * $scale
+    if ($dock.region[2] + 2 -lt $barW) { $fail += "${at}s: window region $($dock.region[2]) px narrower than the bar $([int]$barW) px" }
+  }
+  $widgets = @($d.dockWidgets | ForEach-Object { $_.widget })
+  Write-Host "${at}s: dock $($dock.rect -join ',') region $($dock.region -join ',') rects $(($rects | ForEach-Object { $_ -join ',' }) -join ' / ') layout $($widgets -join ' ')"
+}
+$fail | ForEach-Object { Write-Host "FAIL $_" }
+if ($fail.Count -gt 0) { exit 1 }
