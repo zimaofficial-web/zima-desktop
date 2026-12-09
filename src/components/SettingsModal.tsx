@@ -41,6 +41,7 @@ import { availableMonitors, primaryMonitor } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { BrandGlyph } from "./ui";
 import { AppIcon } from "./AppIcon";
+import { DockAppsEditor } from "./DockAppsEditor";
 import { LiquidGlassToggle } from "./LiquidGlassToggle";
 import { PanelBackdrop, type BackdropState } from "./PanelBackdrop";
 import { MotionPresets, TintDrop } from "./SetupWizard";
@@ -896,6 +897,9 @@ function WidgetsTab({ s }: { s: Settings }) {
   const methodLabel = PRAYER_METHODS.find((m) => m.id === s.prayer.method)?.label ?? String(s.prayer.method);
   return (
     <Bento>
+      <Section title={t("dockApps.title")} description={t("dockApps.hint")}>
+        <DockAppsEditor />
+      </Section>
       <Section
         title={t("settings.addWidgets")}
         description={t("settings.addWidgetsDesc")}

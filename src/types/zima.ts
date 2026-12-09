@@ -546,6 +546,14 @@ export interface BrightnessDisplay {
 }
 
 /** Integrated launcher result (Start Menu / Desktop / packaged Store apps / App Paths). */
+/** One app pinned to the dock (backend `apps_enum::Pin`). */
+export interface DockPin {
+  target: string;
+  name: string;
+  iconKey: string;
+  exe: string | null;
+}
+
 export interface AppHit {
   name: string;
   /** .lnk / .url / .exe / `shell:AppsFolder\<AUMID>`, also the icon key. */

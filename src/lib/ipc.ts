@@ -8,6 +8,7 @@ import type {
   AppEntry,
   AppAudio,
   AppHit,
+  DockPin,
   BrightnessDisplay,
   ClipItem,
   KeyboardLayoutEntry,
@@ -133,6 +134,9 @@ export const ipc = {
   openFilesWith: (path: string, files: string[]) => invoke<void>("open_files_with", { path, files }),
   pinApp: (target: string, name: string, iconKey: string) => invoke<void>("pin_app", { target, name, iconKey }),
   unpinApp: (target: string) => invoke<void>("unpin_app", { target }),
+  /** The dock's pinned apps, in order. */
+  listPins: () => invoke<DockPin[]>("list_pins"),
+  movePin: (target: string, index: number) => invoke<void>("move_pin", { target, index }),
   openTarget: (target: string) => invoke<void>("open_target", { target }),
   searchInstalledApps: (query: string) => invoke<AppHit[]>("search_installed_apps", { query }),
 

@@ -486,6 +486,13 @@ const en = {
   "apps.closeWindows": "Close all windows",
   "apps.pin": "Pin to Zima",
   "apps.unpin": "Unpin from Zima",
+  "dockApps.title": "Dock apps",
+  "dockApps.hint": "The apps pinned to your dock. Remove one with ×, move it with ‹ ›, or type a name to add any installed app.",
+  "dockApps.empty": "No apps pinned yet. Type a name below to add one.",
+  "dockApps.add": "Add an app…",
+  "dockApps.left": "Move left",
+  "dockApps.right": "Move right",
+  "dockApps.pinned": "On the dock",
 
   // ------------------------------------------------------------ utilities
   "pomodoro.focus": "Focus {round}/4",
@@ -1582,6 +1589,13 @@ const fr: Dictionary = {
   "apps.closeWindows": "Fermer toutes les fenêtres",
   "apps.pin": "Épingler à Zima",
   "apps.unpin": "Désépingler de Zima",
+  "dockApps.title": "Apps du dock",
+  "dockApps.hint": "Les apps épinglées à votre dock. Retirez-en une avec ×, déplacez-la avec ‹ ›, ou tapez un nom pour ajouter une app installée.",
+  "dockApps.empty": "Aucune app épinglée. Tapez un nom ci-dessous pour en ajouter une.",
+  "dockApps.add": "Ajouter une app…",
+  "dockApps.left": "Déplacer à gauche",
+  "dockApps.right": "Déplacer à droite",
+  "dockApps.pinned": "Déjà sur le dock",
 
   // ------------------------------------------------------------ utilities
   "pomodoro.focus": "Focus {round}/4",

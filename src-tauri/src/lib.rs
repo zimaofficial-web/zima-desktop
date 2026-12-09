@@ -248,6 +248,8 @@ pub fn run() {
             commands::list_apps,
             commands::pin_app,
             commands::unpin_app,
+            commands::list_pins,
+            commands::move_pin,
             commands::get_app_icon,
             commands::activate_window,
             commands::genie_prepare,

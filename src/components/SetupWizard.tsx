@@ -8,19 +8,21 @@
 import { AppWindow, Gamepad2, Menu } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { LiquidGlassToggle } from "./LiquidGlassToggle";
+import { DockAppsEditor } from "./DockAppsEditor";
 import { APP_ICON_THEMES, appIconUrl, SIZES, SIZE_ORDER, THEMES } from "../engine/ThemeEngine";
 import { I18nProvider, LANGUAGES, useI18n, type TranslationKey } from "../i18n";
 import { patchSettings, useSettings } from "../lib/hooks";
 import { ipc } from "../lib/ipc";
 import type { Language, Settings, WindowAnimationStyle } from "../types/zima";
 
-const STEPS = 4;
+const STEPS = 5;
 const LANGUAGE_ORDER: Language[] = ["en", "fr", "es", "pt", "de", "nl", "it", "ru", "tr", "ar", "fa", "ja", "ko", "zh"];
 const MOTIONS: Exclude<WindowAnimationStyle, "none">[] = ["genie", "pop", "glide", "windows"];
 const HEADS: Array<[TranslationKey, TranslationKey]> = [
   ["setup.lang.title", "setup.lang.subtitle"],
   ["setup.style.title", "setup.style.subtitle"],
   ["setup.dock.title", "setup.dock.subtitle"],
+  ["dockApps.title", "dockApps.hint"],
   ["setup.motion.title", "setup.motion.subtitle"],
 ];
 
@@ -96,7 +98,7 @@ function Wizard({ s, onLanguage }: { s: Settings; onLanguage: (id: Language) => 
           <h1 className="m-0 text-[26px] font-bold tracking-tight">{t(HEADS[step][0])}</h1>
           <p className="m-0 mt-1 text-[13.5px] lb-muted">{t(HEADS[step][1])}</p>
           <div className="mt-5 min-h-0 flex-1">
-            {step === 0 ? <LanguageSlide current={s.language} onPick={onLanguage} /> : step === 1 ? <StyleSlide s={s} /> : step === 2 ? <DockSlide s={s} /> : <MotionSlide s={s} />}
+            {step === 0 ? <LanguageSlide current={s.language} onPick={onLanguage} /> : step === 1 ? <StyleSlide s={s} /> : step === 2 ? <DockSlide s={s} /> : step === 3 ? <DockAppsEditor /> : <MotionSlide s={s} />}
           </div>
         </section>
 

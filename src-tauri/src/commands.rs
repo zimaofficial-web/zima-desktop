@@ -351,6 +351,22 @@ pub async fn pin_app(state: State<'_, AppState>, target: String, name: String, i
     save_pins(&state, pins)
 }
 
+/// The dock's pins, in order (Settings › Dock apps and the setup wizard list them).
+#[tauri::command]
+pub fn list_pins() -> Vec<apps_enum::Pin> {
+    apps_enum::pins()
+}
+
+/// Moves one pin to `index` (clamped). Unknown targets change nothing.
+#[tauri::command]
+pub fn move_pin(state: State<'_, AppState>, target: String, index: usize) -> Result<(), String> {
+    let mut pins = apps_enum::pins();
+    let Some(from) = pins.iter().position(|p| p.target == target) else { return Ok(()) };
+    let pin = pins.remove(from);
+    pins.insert(index.min(pins.len()), pin);
+    save_pins(&state, pins)
+}
+
 #[tauri::command]
 pub fn unpin_app(state: State<'_, AppState>, target: String) -> Result<(), String> {
     let mut pins = apps_enum::pins();
