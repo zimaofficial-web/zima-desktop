@@ -9,6 +9,7 @@ mod live_wallpaper;
 mod lru;
 mod page_watchdog;
 mod providers;
+mod resilient;
 mod rhythm;
 mod storage;
 mod updater;
@@ -175,7 +176,10 @@ pub fn run() {
         .expect("build the async runtime");
     tauri::async_runtime::set(runtime.handle().clone());
 
-    let db = Db::open().expect(r"open %APPDATA%\zima\zima.db");
+    let db = Db::open().unwrap_or_else(|err| {
+        eprintln!("[zima] could not open the data folder ({err}); settings will not be kept this time");
+        Db::in_memory().expect("in-memory database")
+    });
     let settings = Settings::load(&db);
     // Autostart follows the setting (on for a fresh install) and is re-pointed at this exe on every
     // start, so a moved or renamed copy (zima.exe -> Zima.exe) keeps launching with Windows.
@@ -489,12 +493,16 @@ pub fn run() {
                             window_manager::relayout_and_broadcast(&h);
                         });
                         std::thread::sleep(std::time::Duration::from_secs(3));
-                        let Some(dock) = probe.get_webview_window("dock") else { continue };
-                        if let (Ok(p), Ok(sz), Ok(Some(m))) = (dock.outer_position(), dock.outer_size(), dock.current_monitor()) {
-                            println!(
+                        let Some(dock) = probe.get_webview_window("dock") else {
+                            eprintln!("PROBE {edge}: no dock window");
+                            continue;
+                        };
+                        match (dock.outer_position(), dock.outer_size(), dock.current_monitor()) {
+                            (Ok(p), Ok(sz), Ok(Some(m))) => println!(
                                 "PROBE {edge} {} {} {} {} | monitor {} {} {} {}",
                                 p.x, p.y, sz.width, sz.height, m.position().x, m.position().y, m.size().width, m.size().height
-                            );
+                            ),
+                            other => eprintln!("PROBE {edge}: frame not readable ({:?})", (other.0.is_ok(), other.1.is_ok(), other.2.map(|m| m.is_some()))),
                         }
                     }
                     probe.exit(0);

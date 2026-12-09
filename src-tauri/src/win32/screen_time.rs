@@ -71,9 +71,8 @@ fn app_label(exe: &str) -> String {
 }
 
 pub fn start(app: AppHandle) {
-    std::thread::Builder::new()
-        .name("zima-screentime".into())
-        .spawn(move || {
+    crate::resilient::spawn_supervised("zima-screentime", move || {
+            let app = app.clone();
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }

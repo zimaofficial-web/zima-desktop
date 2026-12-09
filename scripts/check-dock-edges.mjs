@@ -1,7 +1,7 @@
 // Puts the dock on each screen edge (debug build, ZIMA_PROBE_EDGES) and checks the window frame the OS really
 // gave it: inside the monitor, flush with its edge, a column on the sides and a row on top / bottom.
 // Usage: node scripts/check-dock-edges.mjs src-tauri/target/debug/zima
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const bin = process.argv[2];
 if (!bin) {
@@ -9,17 +9,33 @@ if (!bin) {
   process.exit(2);
 }
 
-const out = await new Promise((resolve, reject) => {
-  const child = spawn(bin, [], { env: { ...process.env, ZIMA_PROBE_EDGES: "1" }, stdio: ["ignore", "pipe", "inherit"] });
-  let text = "";
-  child.stdout.on("data", (d) => (text += d));
-  const timer = setTimeout(() => child.kill(), 90_000);
-  child.on("error", reject);
-  child.on("exit", () => {
-    clearTimeout(timer);
-    resolve(text);
+// Run the probe once; on a hang (no exit within 90 s) print where every thread of Zima is stuck, when gdb is there
+// (CI installs it), before killing it: a startup hang then shows its cause instead of only "no probe line".
+function probe() {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, [], { env: { ...process.env, ZIMA_PROBE_EDGES: "1" }, stdio: ["ignore", "pipe", "inherit"] });
+    let text = "";
+    child.stdout.on("data", (d) => (text += d));
+    const timer = setTimeout(() => {
+      console.error(`zima did not finish within 90 s; threads (pid ${child.pid}):`);
+      const dump = spawnSync("sudo", ["-n", "gdb", "-p", String(child.pid), "-batch", "-ex", "thread apply all bt 25"], { encoding: "utf8", timeout: 60_000 });
+      console.error((dump.stdout || "").split("\n").filter((l) => /^(Thread|#)/.test(l)).join("\n") || "(no gdb backtrace)");
+      child.kill("SIGKILL");
+    }, 90_000);
+    child.on("error", reject);
+    child.on("exit", () => {
+      clearTimeout(timer);
+      resolve(text);
+    });
   });
-});
+}
+
+let out = await probe();
+if (!/^PROBE /m.test(out)) {
+  // A CI virtual screen sometimes starts WebKit too slowly; one more try before failing, and say so.
+  console.error("no probe line on the first start; starting zima once more");
+  out = await probe();
+}
 
 const frames = {};
 for (const line of out.split("\n")) {

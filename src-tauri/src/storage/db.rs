@@ -233,6 +233,28 @@ impl Db {
             }
             conn = Connection::open(path)?;
         }
+        if let Err(err) = conn.execute_batch(SCHEMA) {
+            // Nothing could be read back (not a database at all, e.g. overwritten or truncated): set it aside and
+            // start fresh, so Zima still opens instead of failing on every start.
+            eprintln!("[zima] the database could not be used ({err}); starting a fresh one");
+            drop(conn);
+            let mut aside = path.as_os_str().to_owned();
+            aside.push(format!(".damaged-{}", now_ts()));
+            let _ = std::fs::rename(path, &aside);
+            for suffix in ["-wal", "-shm"] {
+                let mut side = path.as_os_str().to_owned();
+                side.push(suffix);
+                let _ = std::fs::remove_file(side);
+            }
+            conn = Connection::open(path)?;
+            conn.execute_batch(SCHEMA)?;
+        }
+        Ok(Db { conn: Mutex::new(conn) })
+    }
+
+    /// Last resort when the data folder cannot be written at all: Zima runs, it just forgets on quit.
+    pub fn in_memory() -> rusqlite::Result<Db> {
+        let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
         Ok(Db { conn: Mutex::new(conn) })
     }
@@ -428,6 +450,21 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::{Db, legacy_source, migrate_dir};
+
+    #[test]
+    fn a_file_that_is_not_a_database_is_set_aside_and_replaced() {
+        let root = std::env::temp_dir().join(format!("zima-garbage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("zima.db");
+        std::fs::write(&path, vec![0x5au8; 8192]).unwrap();
+        let db = Db::open_file(&path).expect("Zima must still start");
+        db.kv_set("settings", "{}").unwrap();
+        assert_eq!(db.kv_get("settings").as_deref(), Some("{}"));
+        assert!(std::fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("zima.db.damaged-")));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_damaged_db_is_rebuilt_and_keeps_its_readable_rows() {

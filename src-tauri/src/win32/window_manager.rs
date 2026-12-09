@@ -890,13 +890,11 @@ pub fn start_hit_testing() {
     if HIT_THREAD_STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    std::thread::Builder::new()
-        .name("zima-hittest".into())
-        .spawn(|| loop {
-            let near = hit_test_tick();
-            std::thread::sleep(if near { HIT_TEST_EVERY } else { HIT_TEST_IDLE_EVERY });
-        })
-        .expect("spawn hit-test thread");
+    crate::resilient::spawn_supervised("zima-hittest", || loop {
+        let near = hit_test_tick();
+        std::thread::sleep(if near { HIT_TEST_EVERY } else { HIT_TEST_IDLE_EVERY });
+    })
+    .expect("spawn hit-test thread");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1580,9 +1578,8 @@ fn show_overlays(dock: &WebviewWindow, toast: Option<&WebviewWindow>) {
 /// Fullscreen watcher: event-driven foreground rule (+150 ms fallback poll), hidden-taskbar
 /// enforcement and display-change relayout.
 pub fn start_fullscreen_watch(app: AppHandle) {
-    std::thread::Builder::new()
-        .name("zima-fullscreen".into())
-        .spawn(move || {
+    crate::resilient::spawn_supervised("zima-fullscreen", move || {
+            let app = app.clone();
             let mut hidden = false;
             let mut last_monitor: Option<(i32, i32, u32, u32, u64)> = None;
             let mut cached_hwnd: isize = 0;

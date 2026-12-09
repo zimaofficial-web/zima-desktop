@@ -45,7 +45,8 @@ fn is_dead(page: &Page, now: Instant) -> bool {
 }
 
 pub fn start(app: AppHandle) {
-    let _ = std::thread::Builder::new().name("zima-page-watchdog".into()).spawn(move || {
+    let _ = crate::resilient::spawn_supervised("zima-page-watchdog", move || {
+        let app = app.clone();
         let mut last_tick = Instant::now();
         loop {
             std::thread::sleep(TICK);

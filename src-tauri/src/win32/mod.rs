@@ -84,7 +84,10 @@ pub fn install_crash_guards() {
     std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current();
         exit_log(&format!("panic on thread {}: {info}", thread.name().unwrap_or("?")));
-        taskbar::restore();
+        // A supervised worker is restarted (crate::resilient): Zima keeps running, so the taskbar stays as set.
+        if !crate::resilient::recoverable() {
+            taskbar::restore();
+        }
         previous(info);
     }));
     unsafe {

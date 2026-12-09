@@ -471,9 +471,8 @@ pub fn set_dock_hidden(hidden: bool) {
 }
 
 pub fn start(app: AppHandle) {
-    std::thread::Builder::new()
-        .name("zima-telemetry".into())
-        .spawn(move || {
+    crate::resilient::spawn_supervised("zima-telemetry", move || {
+            let app = app.clone();
             let _ = THREAD.set(std::thread::current());
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
