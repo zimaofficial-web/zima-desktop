@@ -121,6 +121,9 @@ jobs:
       - name: Run Zima and check the dock
         shell: pwsh
         run: pwsh scripts/windows-smoke.ps1 src-tauri/target/debug/zima.exe smoke-out
+      - name: Run Zima with the Windows taskbar kept, and check the dock sits above it
+        shell: pwsh
+        run: pwsh scripts/windows-smoke.ps1 src-tauri/target/debug/zima.exe smoke-out/taskbar-kept native
       - if: always()
         uses: actions/upload-artifact@v4
         with:

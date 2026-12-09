@@ -99,6 +99,40 @@ pub struct MonitorRect {
     pub height: u32,
 }
 
+/// The part of `monitor` a visible Windows taskbar `bar` (left, top, right, bottom) leaves free: a bar along one
+/// edge of this monitor is cut off that edge. Anything else (another monitor, a floating window) changes nothing.
+pub fn carve_taskbar(monitor: MonitorRect, bar: (i32, i32, i32, i32)) -> MonitorRect {
+    let (l, t, r, b) = bar;
+    let (ml, mt) = (monitor.x, monitor.y);
+    let (mr, mb) = (ml + monitor.width as i32, mt + monitor.height as i32);
+    const SLACK: i32 = 2;
+    let spans_width = l <= ml + SLACK && r >= mr - SLACK;
+    let spans_height = t <= mt + SLACK && b >= mb - SLACK;
+    let mut out = monitor;
+    if spans_width && b >= mb - SLACK && t > mt && t < mb {
+        out.height = (t - mt) as u32;
+    } else if spans_width && t <= mt + SLACK && b > mt && b < mb {
+        out.y = b;
+        out.height = (mb - b) as u32;
+    } else if spans_height && r >= mr - SLACK && l > ml && l < mr {
+        out.width = (l - ml) as u32;
+    } else if spans_height && l <= ml + SLACK && r > ml && r < mr {
+        out.x = r;
+        out.width = (mr - r) as u32;
+    }
+    out
+}
+
+/// `monitor` without the Windows taskbars, when the setting keeps them on screen (« native »): the dock sits next
+/// to them, not under them. Read from the setting, not the screen: at start the taskbar is still up for a moment
+/// before Zima hides it, and the dock must not be placed above it then.
+fn free_area(monitor: MonitorRect, taskbar_mode: &str) -> MonitorRect {
+    if taskbar_mode != "native" {
+        return monitor;
+    }
+    taskbar::visible_rects().into_iter().fold(monitor, carve_taskbar)
+}
+
 /// Dock window placement: centered, 96% of the work-area width, flush with the chosen edge and
 /// tall enough for the pill plus its popover space. `margin` is the pill's distance from the edge (logical px).
 pub fn dock_geometry(monitor: MonitorRect, work_width: u32, scale: f64, dock_height: f64, margin: f64, edge: DockEdge) -> MonitorRect {
@@ -180,7 +214,9 @@ pub fn layout_windows(app: &AppHandle) -> Option<DockLayout> {
     let dock_h = settings.dock_height();
     let margin = settings.edge_offset();
 
-    let monitor_rect = MonitorRect { x: mon_pos.x, y: mon_pos.y, width: mon_size.width, height: mon_size.height };
+    // With « keep the Windows taskbar », the dock goes next to it: under it, Windows drew its taskbar over the
+    // dock and only a slice of it showed through.
+    let monitor_rect = free_area(MonitorRect { x: mon_pos.x, y: mon_pos.y, width: mon_size.width, height: mon_size.height }, &settings.taskbar_mode);
 
     if let Some(dock) = app.get_webview_window("dock") {
         place(&dock, full_span(dock_geometry(monitor_rect, work.size.width, scale, dock_h, margin, edge), monitor_rect, settings.full_bar()));
@@ -243,7 +279,7 @@ fn sync_extra_docks(app: &AppHandle, settings: &crate::storage::settings::Settin
     let mut bands = Vec::new();
     for (i, monitor) in others.iter().enumerate() {
         let label = format!("dock-{}", i + 1);
-        let rect = MonitorRect { x: monitor.position().x, y: monitor.position().y, width: monitor.size().width, height: monitor.size().height };
+        let rect = free_area(MonitorRect { x: monitor.position().x, y: monitor.position().y, width: monitor.size().width, height: monitor.size().height }, &settings.taskbar_mode);
         let margin = settings.edge_offset();
         let g = full_span(dock_geometry(rect, monitor.work_area().size.width, monitor.scale_factor(), dock_h, margin, edge), rect, settings.full_bar());
         bands.push(appbar::Band::new(rect, edge, reserved_thickness(dock_h, margin, edge), monitor.scale_factor()));
@@ -1890,6 +1926,33 @@ pub fn diagnostics(app: &AppHandle) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_visible_taskbar_is_cut_off_its_edge_only() {
+        use super::{MonitorRect, carve_taskbar};
+        let m = MonitorRect { x: 0, y: 0, width: 1920, height: 1080 };
+        // Bottom taskbar, 48 px: the dock area ends above it.
+        let r = carve_taskbar(m, (0, 1032, 1920, 1080));
+        assert_eq!((r.x, r.y, r.width, r.height), (0, 0, 1920, 1032));
+        // Top, left and right taskbars.
+        let r = carve_taskbar(m, (0, 0, 1920, 48));
+        assert_eq!((r.y, r.height), (48, 1032));
+        let r = carve_taskbar(m, (0, 0, 62, 1080));
+        assert_eq!((r.x, r.width), (62, 1858));
+        let r = carve_taskbar(m, (1858, 0, 1920, 1080));
+        assert_eq!((r.x, r.width), (0, 1858));
+        // Another monitor's taskbar, or one hidden off screen, changes nothing.
+        let r = carve_taskbar(m, (1920, 1032, 3840, 1080));
+        assert_eq!((r.x, r.y, r.width, r.height), (0, 0, 1920, 1080));
+        let r = carve_taskbar(m, (0, 1078, 1920, 1126));
+        assert_eq!((r.y, r.height), (0, 1078));
+        let r = carve_taskbar(m, (0, 1080, 1920, 1128));
+        assert_eq!((r.x, r.y, r.width, r.height), (0, 0, 1920, 1080));
+        // A second monitor at an offset.
+        let m2 = MonitorRect { x: -1280, y: 200, width: 1280, height: 1024 };
+        let r = carve_taskbar(m2, (-1280, 1184, 0, 1224));
+        assert_eq!((r.y, r.height), (200, 984));
+    }
 
     #[test]
     fn stale_hold_fires_after_a_full_idle_period_then_rearms() {

@@ -180,7 +180,13 @@ pub fn run() {
         eprintln!("[zima] could not open the data folder ({err}); settings will not be kept this time");
         Db::in_memory().expect("in-memory database")
     });
-    let settings = Settings::load(&db);
+    #[cfg_attr(not(debug_assertions), allow(unused_mut))]
+    let mut settings = Settings::load(&db);
+    // Development builds: `ZIMA_PROBE_TASKBAR=native` (CI's smoke test) runs with that taskbar mode, not saved.
+    #[cfg(debug_assertions)]
+    if let Ok(mode) = std::env::var("ZIMA_PROBE_TASKBAR") {
+        settings.taskbar_mode = mode;
+    }
     // Autostart follows the setting (on for a fresh install) and is re-pointed at this exe on every
     // start, so a moved or renamed copy (zima.exe -> Zima.exe) keeps launching with Windows.
     // Builds run from cargo's `target\` (dev, e2e) never register implicitly; the Settings toggle still does.

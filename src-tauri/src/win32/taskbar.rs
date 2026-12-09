@@ -15,7 +15,7 @@ use windows::Win32::UI::Shell::{
     ABM_GETSTATE, ABM_SETSTATE, ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, FindWindowW, IsWindowVisible, SW_HIDE, SW_SHOWNA, ShowWindow,
+    FindWindowExW, FindWindowW, GetWindowRect, IsWindowVisible, SW_HIDE, SW_SHOWNA, ShowWindow,
 };
 use windows::core::w;
 
@@ -241,6 +241,17 @@ pub fn apply(mode: TaskbarMode) {
             hide_all();
         }
     }
+}
+
+/// Where the visible Windows taskbars are: (left, top, right, bottom) in physical pixels.
+pub fn visible_rects() -> Vec<(i32, i32, i32, i32)> {
+    find_taskbars()
+        .into_iter()
+        .filter_map(|hwnd| unsafe {
+            let mut r = RECT::default();
+            (IsWindowVisible(hwnd).as_bool() && GetWindowRect(hwnd, &mut r).is_ok()).then_some((r.left, r.top, r.right, r.bottom))
+        })
+        .collect()
 }
 
 /// Re-apply the current mode (Explorer restarted, or the shell re-showed a hidden tray).

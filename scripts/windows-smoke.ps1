@@ -3,7 +3,7 @@
 # its window is up and visible, it took the whole width it needs (its window region is not narrower than the
 # bar it reports) and the bar holds every default widget.
 # Usage: pwsh scripts/windows-smoke.ps1 <zima.exe> <output folder>
-param([string]$Exe, [string]$Out)
+param([string]$Exe, [string]$Out, [string]$Taskbar = "")
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -19,6 +19,8 @@ function Shot([string]$name) {
 
 Shot "00-before"
 $env:ZIMA_PROBE_DOCK = (Resolve-Path $Out).Path
+# "native": the Windows taskbar stays on screen (« Keep »); the dock must sit above it, not under it.
+if ($Taskbar) { $env:ZIMA_PROBE_TASKBAR = $Taskbar }
 $p = Start-Process -FilePath $Exe -PassThru
 $t0 = Get-Date
 foreach ($at in 21, 46, 91) {
@@ -43,6 +45,15 @@ foreach ($at in 20, 45, 90) {
     $scale = $dock.rect[2] / $dock.hitTest.cssWidth
     $barW = ($rects | ForEach-Object { $_[2] } | Measure-Object -Maximum).Maximum * $scale
     if ($dock.region[2] + 2 -lt $barW) { $fail += "${at}s: window region $($dock.region[2]) px narrower than the bar $([int]$barW) px" }
+  }
+  if ($Taskbar -eq "native") {
+    # The dock window must end above the Windows taskbar (its top edge), not overlap it.
+    Add-Type -Namespace Zima -Name Tb -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string w); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
+    $r = New-Object int[] 4
+    if ([Zima.Tb]::GetWindowRect([Zima.Tb]::FindWindow("Shell_TrayWnd", $null), $r)) {
+      $dockBottom = $dock.rect[1] + $dock.rect[3]
+      if ($dockBottom -gt $r[1] + 2) { $fail += "${at}s: dock bottom $dockBottom overlaps the Windows taskbar (top $($r[1]))" }
+    }
   }
   $widgets = @($d.dockWidgets | ForEach-Object { $_.widget })
   Write-Host "${at}s: dock $($dock.rect -join ',') region $($dock.region -join ',') rects $(($rects | ForEach-Object { $_ -join ',' }) -join ' / ') layout $($widgets -join ' ')"

@@ -195,6 +195,8 @@ pub fn set_taskbar_mode(app: AppHandle, state: State<'_, AppState>, mode: String
         settings.clone()
     };
     taskbar::apply(parsed);
+    // Kept on screen, the taskbar takes its edge back from the dock; hidden, the dock returns to the edge.
+    window_manager::relayout_and_broadcast(&app);
     app.emit("settings:changed", &settings).map_err(|e| e.to_string())
 }
 
