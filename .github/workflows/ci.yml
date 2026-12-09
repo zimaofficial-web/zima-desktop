@@ -93,6 +93,10 @@ jobs:
         if: runner.os == 'Linux'
         env:
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+          # The runner's session bus lists a desktop portal it cannot start: the windowing library asks it for the
+          # dark-mode setting on every window and waits 5 s each time, past the 90 s limit. A real desktop answers
+          # at once; here there is simply no session bus.
+          DBUS_SESSION_BUS_ADDRESS: "disabled:"
         run: |
           Xvfb :91 -screen 0 1600x1000x24 & sleep 2
           DISPLAY=:91 xcompmgr & sleep 1
@@ -124,6 +128,7 @@ jobs:
           path: smoke-out
       # Artifacts cannot be fetched from every place the results are read; a draft release (never published) can.
       - if: always() && github.event_name == 'push'
+        continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
