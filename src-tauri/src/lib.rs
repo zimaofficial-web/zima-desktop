@@ -517,8 +517,17 @@ pub fn run() {
                 std::thread::spawn(move || {
                     let dir = std::path::PathBuf::from(dir);
                     let _ = std::fs::create_dir_all(&dir);
+                    // `ZIMA_PROBE_AT=600,1200,...` (seconds) for the long nightly run; 20, 45 and 90 s by default.
+                    let mut times: Vec<u64> = std::env::var("ZIMA_PROBE_AT")
+                        .ok()
+                        .map(|v| v.split(',').filter_map(|t| t.trim().parse().ok()).collect())
+                        .unwrap_or_default();
+                    if times.is_empty() {
+                        times = vec![20, 45, 90];
+                    }
+                    times.sort_unstable();
                     let mut waited = 0;
-                    for at in [20u64, 45, 90] {
+                    for at in times {
                         std::thread::sleep(std::time::Duration::from_secs(at - waited));
                         waited = at;
                         let snapshot = diagnostics::capture(&probe, "probe");

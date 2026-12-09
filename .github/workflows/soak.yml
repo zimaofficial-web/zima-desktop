@@ -1,0 +1,37 @@
+name: long run
+
+# Zima on a real Windows desktop for 3 hours (scripts/windows-soak.ps1): every night, and by hand from the Actions tab.
+# Catches what only shows after a while: a crash, a dock that dies or empties, a worker that keeps failing, memory
+# that keeps growing.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to run Zima (minutes)
+        default: "180"
+
+jobs:
+  windows-soak:
+    name: windows long run
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, key: windows-smoke }
+      - run: npm ci
+      - run: npx tauri build --debug --no-bundle
+      - name: Run Zima for hours and check it
+        shell: pwsh
+        run: pwsh scripts/windows-soak.ps1 src-tauri/target/debug/zima.exe soak-out ${{ github.event.inputs.minutes || '180' }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-long-run
+          path: soak-out
+          retention-days: 14
