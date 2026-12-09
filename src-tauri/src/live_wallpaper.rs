@@ -64,6 +64,8 @@ fn build(app: &AppHandle) {
     };
     let Ok(hwnd) = window.hwnd() else { return };
     let (pos, size) = (monitor.position(), monitor.size());
+    // The picture never takes the mouse (see `desktop::attach`).
+    let _ = window.set_ignore_cursor_events(true);
     if desktop::attach(hwnd, pos.x, pos.y, size.width as i32, size.height as i32) {
         let _ = window.show();
     } else {
@@ -75,10 +77,11 @@ fn build(app: &AppHandle) {
 #[cfg(windows)]
 mod desktop {
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, FindWindowExW, FindWindowW, GWL_EXSTYLE, GWL_STYLE, GetSystemMetrics, GetWindowLongPtrW, LWA_ALPHA, SM_XVIRTUALSCREEN,
         SM_YVIRTUALSCREEN, SMTO_NORMAL, SWP_NOACTIVATE, SWP_SHOWWINDOW, SendMessageTimeoutW, SetLayeredWindowAttributes, SetParent, SetWindowLongPtrW,
-        SetWindowPos, WS_CAPTION, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_THICKFRAME,
+        SetWindowPos, WS_CAPTION, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
     };
     use windows::core::{BOOL, w};
 
@@ -93,7 +96,11 @@ mod desktop {
             let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
             let style = (style & !(WS_POPUP.0 | WS_CAPTION.0 | WS_THICKFRAME.0)) | WS_CHILD.0;
             SetWindowLongPtrW(hwnd, GWL_STYLE, style as isize);
-            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0;
+            // Click-through and disabled: every click, right-click, drag-select and double-click on the empty desktop
+            // must reach Explorer's icon layer, never the picture (24H2's icon layer lets clicks on its transparent
+            // parts fall through to whatever lies beneath, and that was us: the desktop stopped answering).
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0;
+            let _ = EnableWindow(hwnd, false);
             // Child coordinates start at the virtual screen's corner (a monitor left of the main one is negative).
             let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
             let (cx, cy) = (x - vx, y - vy);

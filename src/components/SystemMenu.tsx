@@ -82,31 +82,17 @@ const SURFACE: CSSProperties = {
 
 type PowerKind = "lock" | "sleep" | "restart" | "shutdown";
 
-/** Zima "Liquid-Glass Capsule" mark (same design as the app icon, public/favicon.svg): one floating
- *  horizontal glass pill with a bright top rim, a soft inner highlight and a faint warm prism along its lower
- *  edge. Follows the text color, so it turns graphite on the light theme. */
+/** The Zima mark (design/logo/new): the slanted Z, the link line and the blue device dot. The Z and the line follow
+ *  the text colour, so the mark reads on every theme; the dot stays Zima blue. */
 export function BrandGlyph() {
   return (
-    <svg viewBox="0 0 24 12" aria-hidden style={{ width: "70%", height: "auto", overflow: "visible" }}>
-      <defs>
-        <linearGradient id="lb-cap-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.24 }} />
-          <stop offset="100%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.07 }} />
-        </linearGradient>
-        <linearGradient id="lb-cap-rim" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.95 }} />
-          <stop offset="55%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.32 }} />
-          <stop offset="100%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.6 }} />
-        </linearGradient>
-        <linearGradient id="lb-cap-prism" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="15%" stopColor="#ffb86b" stopOpacity="0" />
-          <stop offset="50%" stopColor="#ffd9a0" stopOpacity="0.85" />
-          <stop offset="85%" stopColor="#9fdcff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <rect x="0.6" y="0.6" width="22.8" height="10.8" rx="5.4" fill="url(#lb-cap-body)" stroke="url(#lb-cap-rim)" strokeWidth="1.1" />
-      <rect x="3" y="2.3" width="18" height="3.6" rx="1.8" fill="#fff" fillOpacity="0.26" />
-      <path d="M6.5 11.15H17.5" stroke="url(#lb-cap-prism)" strokeWidth="0.9" strokeLinecap="round" />
+    <svg viewBox="28 92 436 346" aria-hidden style={{ width: "62%", height: "auto", overflow: "visible" }}>
+      <g transform="translate(70 0) skewX(-16)">
+        <path d="M150 122 H340 L160 290 H352" fill="none" style={{ stroke: "var(--lb-text)" }} strokeWidth="46" strokeLinejoin="miter" strokeMiterlimit="10" strokeLinecap="square" />
+        <path d="M151 267 L58 313 L200 313 Z" style={{ fill: "var(--lb-text)" }} />
+      </g>
+      <path d="M60 408 Q258 362 452 318 Q258 376 60 412 Z" style={{ fill: "var(--lb-text)" }} />
+      <circle cx="256" cy="398" r="32" fill="#3D9BFF" />
     </svg>
   );
 }
@@ -819,7 +805,7 @@ export function WindowsButton() {
   const url = image ? convertFileSrc(image, "wgmedia") : null;
   const sideDock = position === "left" || position === "right";
   // No custom picture: on an app-icon theme (beige, obsidian … cerulean) the icon of that colour, its tile matching the
-  // bar; on the other themes the monochrome BrandGlyph that follows the text colour.
+  // bar; on the other themes the Zima mark (BrandGlyph) in the text colour.
   const iconTheme = APP_ICON_THEMES.includes(settings?.theme as ThemeId) ? settings?.theme : null;
   const shown = url ?? (iconTheme ? appIconUrl(iconTheme) : null);
   const fit = settings?.startButtonFit === "contain" ? "contain" : "cover";
