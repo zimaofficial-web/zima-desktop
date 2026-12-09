@@ -802,6 +802,7 @@ export const ja: Dictionary = {
   "settings.search": "設定を検索",
   "update.check": "アップデートを確認",
   "update.upToDate": "最新です",
+  "update.available": "{version} に更新",
   "update.installing": "{version} をインストール中…",
   "update.failed": "確認できませんでした",
   "settings.noMatch": "一致する項目はありません",

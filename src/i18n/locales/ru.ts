@@ -802,6 +802,7 @@ export const ru: Dictionary = {
   "settings.search": "Поиск в параметрах",
   "update.check": "Проверить обновления",
   "update.upToDate": "Актуальная версия",
+  "update.available": "Обновить до {version}",
   "update.installing": "Установка {version}…",
   "update.failed": "Не удалось проверить",
   "settings.noMatch": "Подходящих разделов нет",

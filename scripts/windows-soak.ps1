@@ -37,7 +37,8 @@ function MemoryMB([int]$ZimaPid) {
 $every = 600
 $checks = @(); for ($t = $every; $t -le $Minutes * 60; $t += $every) { $checks += $t }
 $env:ZIMA_PROBE_DOCK = (Resolve-Path $Out).Path
-$env:ZIMA_PROBE_AT = ($checks + @($Minutes * 60 + 30)) -join ","
+# The last time listed is when Zima quits: well after the last check, whose mouse loop runs past it.
+$env:ZIMA_PROBE_AT = ($checks + @($Minutes * 60 + 300)) -join ","
 $p = Start-Process -FilePath $Exe -PassThru
 $t0 = Get-Date
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -59,7 +60,7 @@ foreach ($at in $checks) {
   Write-Host ("{0,4} min: running, {1} MB" -f ($at / 60), $mb)
 }
 $memory | Export-Csv (Join-Path $Out "memory.csv") -NoTypeInformation
-if (-not $p.HasExited) { if (-not $p.WaitForExit(90000)) { $p.Kill() } }
+if (-not $p.HasExited) { if (-not $p.WaitForExit(360000)) { $p.Kill() } }
 
 $fail = @()
 if ($died) { $fail += $died }

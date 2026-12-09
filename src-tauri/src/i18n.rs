@@ -73,10 +73,13 @@ pub enum Text {
     LinkFileFrom,
     LinkPaired,
     LinkRing,
+    /// `{version}`: a newer Zima the automatic check found.
+    UpdateTitle,
+    UpdateBody,
 }
 
 /// One row per `Lang`, one column per `Text`, in declaration order.
-const TABLE: [[&str; 12]; 14] = [
+const TABLE: [[&str; 14]; 14] = [
     // fr
     [
         "Paramètres…",
@@ -91,6 +94,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} a envoyé un fichier",
         "{name} est associé",
         "{name} cherche cet ordinateur",
+        "Zima {version} est disponible",
+        "Ouvrez les Paramètres et cliquez sur le bouton de mise à jour à côté de la version.",
     ],
     // en
     [
@@ -106,6 +111,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} sent a file",
         "{name} is paired",
         "{name} is looking for this computer",
+        "Zima {version} is available",
+        "Open Settings and click the update button next to the version to install it.",
     ],
     // es
     [
@@ -121,6 +128,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} envió un archivo",
         "{name} está vinculado",
         "{name} está buscando este ordenador",
+        "Zima {version} está disponible",
+        "Abre Ajustes y pulsa el botón de actualizar junto a la versión para instalarla.",
     ],
     // de
     [
@@ -136,6 +145,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} hat eine Datei gesendet",
         "{name} ist gekoppelt",
         "{name} sucht diesen Computer",
+        "Zima {version} ist verfügbar",
+        "Öffne die Einstellungen und klicke neben der Version auf die Aktualisieren-Taste.",
     ],
     // tr
     [
@@ -151,6 +162,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} bir dosya gönderdi",
         "{name} eşlendi",
         "{name} bu bilgisayarı arıyor",
+        "Zima {version} hazır",
+        "Ayarlar'ı açın ve yüklemek için sürümün yanındaki güncelle düğmesine tıklayın.",
     ],
     // ar
     [
@@ -166,6 +179,8 @@ const TABLE: [[&str; 12]; 14] = [
         "أرسل {name} ملفًا",
         "تم ربط {name}",
         "{name} يبحث عن هذا الحاسوب",
+        "Zima {version} متاح",
+        "افتح الإعدادات وانقر زر التحديث بجانب الإصدار لتثبيته.",
     ],
     // ja
     [
@@ -181,6 +196,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} がファイルを送信しました",
         "{name} をペアリングしました",
         "{name} がこのコンピューターを探しています",
+        "Zima {version} が利用可能です",
+        "設定を開き、バージョンの横にある更新ボタンを押してインストールしてください。",
     ],
     // pt (Brasil)
     [
@@ -196,6 +213,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} enviou um arquivo",
         "{name} está emparelhado",
         "{name} está procurando este computador",
+        "Zima {version} está disponível",
+        "Abra as Configurações e clique no botão de atualizar ao lado da versão para instalar.",
     ],
     // it
     [
@@ -211,6 +230,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} ha inviato un file",
         "{name} è abbinato",
         "{name} sta cercando questo computer",
+        "Zima {version} è disponibile",
+        "Apri le Impostazioni e fai clic sul pulsante di aggiornamento accanto alla versione.",
     ],
     // ru
     [
@@ -226,6 +247,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} отправил файл",
         "{name} связано",
         "{name} ищет этот компьютер",
+        "Доступна Zima {version}",
+        "Откройте Настройки и нажмите кнопку обновления рядом с версией, чтобы установить.",
     ],
     // ko
     [
@@ -241,6 +264,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name}에서 파일을 보냈습니다",
         "{name} 페어링됨",
         "{name}에서 이 컴퓨터를 찾고 있습니다",
+        "Zima {version} 사용 가능",
+        "설정을 열고 버전 옆의 업데이트 버튼을 눌러 설치하세요.",
     ],
     // zh (简体)
     [
@@ -256,6 +281,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} 发送了一个文件",
         "{name} 已配对",
         "{name} 正在查找这台电脑",
+        "Zima {version} 已可用",
+        "打开设置，点击版本号旁的更新按钮即可安装。",
     ],
     // nl
     [
@@ -271,6 +298,8 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} heeft een bestand gestuurd",
         "{name} is gekoppeld",
         "{name} zoekt deze computer",
+        "Zima {version} is beschikbaar",
+        "Open Instellingen en klik op de updateknop naast de versie om te installeren.",
     ],
     // fa
     [
@@ -286,11 +315,18 @@ const TABLE: [[&str; 12]; 14] = [
         "{name} یک فایل فرستاد",
         "{name} جفت شد",
         "{name} دنبال این رایانه است",
+        "Zima {version} در دسترس است",
+        "تنظیمات را باز کنید و برای نصب، دکمهٔ به‌روزرسانی کنار نسخه را بزنید.",
     ],
 ];
 
 pub fn tr(lang: Lang, text: Text) -> &'static str {
     TABLE[lang as usize][text as usize]
+}
+
+/// The notification for a newer version: (title, body).
+pub fn update_available(lang: Lang, version: &str) -> (String, String) {
+    (tr(lang, Text::UpdateTitle).replace("{version}", version), tr(lang, Text::UpdateBody).to_string())
 }
 
 #[cfg(test)]

@@ -43,21 +43,13 @@ If something still goes wrong on your computer, Ctrl + Alt + Shift + B and a Git
 | Zima_0.2.0_x64_en-US.msi | ... |
 ```
 
-## Signed automatic updates (one-time setup)
+## Signed automatic updates
 
-Settings › "Check for updates" downloads the newest release, but only once updates are signed. To set that up:
+The key pair exists. Its public half is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`); the private
+half and its password are kept only in the owner's private Google Drive folder ("Private - Zima update key") and,
+once added, in the repository's Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Never commit either. If the private key is lost, installed copies can no longer update by themselves.
 
-1. On your own computer, in this repository, generate the key pair (pick a password, or press Enter for none):
-
-   ```bash
-   npx tauri signer generate -w ~/.tauri/zima.key
-   ```
-
-2. Keep `~/.tauri/zima.key` safe and backed up. Without it, installed copies can never update again.
-3. Paste the public key (the contents of `~/.tauri/zima.key.pub`) into `src-tauri/tauri.conf.json` at
-   `plugins.updater.pubkey`, and commit.
-4. In GitHub: **Settings › Secrets and variables › Actions › New repository secret**:
-   - `TAURI_SIGNING_PRIVATE_KEY`: the contents of `~/.tauri/zima.key`
-   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password (leave it out if you chose none)
-
-From the next tag on, the release also carries `latest.json` and the `.sig` signatures, and Zima updates itself.
+With the secrets in place, `release` signs every installer and publishes `latest.json`. Installed copies of Zima
+look for it 3 minutes after starting and every 6 hours (`src-tauri/src/updater.rs`); a newer version is announced
+with a notification and on Settings' version badge, and installs when the user clicks it (or the ↻ button).

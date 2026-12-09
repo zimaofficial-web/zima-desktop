@@ -1,8 +1,12 @@
 //! Silent self-update from GitHub Releases (`latest.json`, signed with the Tauri updater key).
 //!
-//! Only on demand, from the button in Settings (`check_for_update`): never on its own. A newer release is
-//! downloaded, the native taskbar is restored (invariant 2), then the passive NSIS installer replaces the exe and
-//! relaunches zima. A dev / cargo build (`debug_assertions`) never installs.
+//! Installing is only on demand, from the button in Settings (`check_for_update`): a newer release is downloaded,
+//! the native taskbar is restored (invariant 2), then the passive NSIS installer replaces the exe and relaunches
+//! zima. A dev / cargo build (`debug_assertions`) never installs.
+//!
+//! Looking is automatic (`start_auto_check`): 3 minutes after start, then every 6 hours. A newer version is only
+//! announced (a notification, the `update:available` event and Settings' version badge), never installed on its
+//! own: Zima does not restart under someone's work.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -15,6 +19,47 @@ use crate::win32::window_manager;
 
 /// One check (and install) at a time: the loop and the Settings button share it.
 static BUSY: AtomicBool = AtomicBool::new(false);
+
+/// The newer version the automatic check found, for Settings' badge.
+static AVAILABLE: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
+
+const FIRST_LOOK: std::time::Duration = std::time::Duration::from_secs(180);
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+
+pub fn available() -> Option<String> {
+    AVAILABLE.lock().clone()
+}
+
+/// Look for a newer release now and then; announce it once per version. Release builds only.
+pub fn start_auto_check(app: AppHandle) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(FIRST_LOOK).await;
+        loop {
+            if !BUSY.swap(true, Ordering::SeqCst) {
+                let found = match app.updater() {
+                    Ok(updater) => updater.check().await.ok().flatten().map(|u| u.version),
+                    Err(_) => None,
+                };
+                BUSY.store(false, Ordering::SeqCst);
+                if let Some(version) = found {
+                    let new = AVAILABLE.lock().replace(version.clone()).as_deref() != Some(version.as_str());
+                    if new {
+                        use tauri::Emitter;
+                        let _ = app.emit("update:available", version.clone());
+                        let lang = crate::i18n::Lang::parse(&app.state::<AppState>().settings.read().language);
+                        let (title, body) = crate::i18n::update_available(lang, &version);
+                        use tauri_plugin_notification::NotificationExt;
+                        let _ = app.notification().builder().title(title).body(body).show();
+                    }
+                }
+            }
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+    });
+}
 
 /// `None`: this is the latest version. `Some(version)`: that release is downloading and installs on its own.
 pub async fn check(app: &AppHandle) -> Result<Option<String>, String> {

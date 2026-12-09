@@ -802,6 +802,7 @@ export const ar: Dictionary = {
   "settings.search": "البحث في الإعدادات",
   "update.check": "البحث عن تحديثات",
   "update.upToDate": "محدّث",
+  "update.available": "التحديث إلى {version}",
   "update.installing": "جارٍ تثبيت {version}…",
   "update.failed": "تعذّر التحقق",
   "settings.noMatch": "لا يوجد قسم مطابق",

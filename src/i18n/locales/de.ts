@@ -802,6 +802,7 @@ export const de: Dictionary = {
   "settings.search": "Einstellungen durchsuchen",
   "update.check": "Nach Updates suchen",
   "update.upToDate": "Aktuell",
+  "update.available": "Auf {version} aktualisieren",
   "update.installing": "{version} wird installiert…",
   "update.failed": "Prüfung fehlgeschlagen",
   "settings.noMatch": "Kein passender Bereich",

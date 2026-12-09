@@ -802,6 +802,7 @@ export const fa: Dictionary = {
   "settings.search": "جستجوی تنظیمات",
   "update.check": "بررسی به‌روزرسانی",
   "update.upToDate": "به‌روز است",
+  "update.available": "به‌روزرسانی به {version}",
   "update.installing": "در حال نصب {version}…",
   "update.failed": "بررسی ناموفق بود",
   "settings.noMatch": "بخشی مطابقت ندارد",

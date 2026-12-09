@@ -781,6 +781,12 @@ pub async fn check_for_update(app: AppHandle) -> Result<Option<String>, String> 
     crate::updater::check(&app).await
 }
 
+/// A newer version the automatic check found (Settings shows « Update to … » on the version badge).
+#[tauri::command]
+pub fn update_available() -> Option<String> {
+    crate::updater::available()
+}
+
 #[tauri::command]
 pub fn keyboard_layouts() -> Vec<telemetry::KeyboardLayoutEntry> {
     telemetry::keyboard_layouts()

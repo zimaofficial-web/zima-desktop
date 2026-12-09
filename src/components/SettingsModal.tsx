@@ -2115,6 +2115,8 @@ export function SettingsModal() {
   /** Label of the setting a search result jumped to: scrolled into view and flashed once rendered. */
   const [focusSetting, setFocusSetting] = useState<string | null>(null);
   const [version, setVersion] = useState("");
+  /** A newer version the automatic check found: the badge offers it, the update button installs it. */
+  const [available, setAvailable] = useState<string | null>(null);
   /** « Check for updates »: running, or what it found (shown in place of the version for a few seconds). */
   const [updateCheck, setUpdateCheck] = useState<{ checking: true } | { checking: false; text: string; failed: boolean; installing: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -2128,6 +2130,8 @@ export function SettingsModal() {
 
   useEffect(() => {
     void getVersion().then(setVersion).catch(() => undefined);
+    void ipc.updateAvailable().then(setAvailable).catch(() => undefined);
+    const offUpdate = subscribe("update:available", setAvailable);
     const off = subscribe("settings:navigate", (t) => {
       if (TABS.some((x) => x.id === t)) setTab(t as Tab);
     });
@@ -2141,6 +2145,7 @@ export function SettingsModal() {
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      offUpdate();
       off();
       window.removeEventListener("keydown", onKey);
     };
@@ -2256,9 +2261,14 @@ export function SettingsModal() {
                 title={updateCheck && !updateCheck.checking ? updateCheck.text : undefined}
                 data-testid="version-badge"
                 className="min-w-0 truncate rounded-full px-1.5 py-[1px] text-[10px] font-semibold tabular-nums lb-muted"
-                style={{ background: "var(--g-hair)", color: updateCheck && !updateCheck.checking && updateCheck.failed ? "var(--lb-red)" : undefined }}
+                style={{
+                  background: available && !updateCheck ? "var(--lb-accent, #3d9bff)" : "var(--g-hair)",
+                  color: updateCheck && !updateCheck.checking && updateCheck.failed ? "var(--lb-red)" : available && !updateCheck ? "#fff" : undefined,
+                  cursor: available && !updateCheck ? "pointer" : undefined,
+                }}
+                onClick={available && !updateCheck ? checkUpdate : undefined}
               >
-                {updateCheck && !updateCheck.checking ? (updateCheck.failed ? t("update.failed") : updateCheck.text) : `v${version}`}
+                {updateCheck && !updateCheck.checking ? (updateCheck.failed ? t("update.failed") : updateCheck.text) : available ? t("update.available", { version: available }) : `v${version}`}
               </span>
             )}
           </div>

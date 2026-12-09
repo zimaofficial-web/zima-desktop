@@ -802,6 +802,7 @@ export const ko: Dictionary = {
   "settings.search": "설정 검색",
   "update.check": "업데이트 확인",
   "update.upToDate": "최신 버전",
+  "update.available": "{version}(으)로 업데이트",
   "update.installing": "{version} 설치 중…",
   "update.failed": "확인 실패",
   "settings.noMatch": "일치하는 항목 없음",

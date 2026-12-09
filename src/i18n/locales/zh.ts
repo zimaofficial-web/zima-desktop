@@ -802,6 +802,7 @@ export const zh: Dictionary = {
   "settings.search": "搜索设置",
   "update.check": "检查更新",
   "update.upToDate": "已是最新",
+  "update.available": "更新到 {version}",
   "update.installing": "正在安装 {version}…",
   "update.failed": "检查失败",
   "settings.noMatch": "没有匹配的部分",

@@ -282,6 +282,7 @@ pub fn run() {
             commands::set_win_key_search,
             commands::winkey_ack,
             commands::check_for_update,
+            commands::update_available,
             commands::keyboard_layouts,
             commands::set_keyboard_layout,
             commands::get_providers,
@@ -445,6 +446,7 @@ pub fn run() {
             win32::os::set_eco_setting(settings.eco_mode);
             window_manager::start_hit_testing();
             page_watchdog::start(handle.clone());
+            updater::start_auto_check(handle.clone());
             window_manager::start_fullscreen_watch(handle.clone());
             graphics::start(handle.clone());
             // `ZIMA_PROBE_DOCK` (the Windows smoke test, below) needs the dock in its screenshots: snapshot mode, not saved.

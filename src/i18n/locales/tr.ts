@@ -802,6 +802,7 @@ export const tr: Dictionary = {
   "settings.search": "Ayarlarda ara",
   "update.check": "Güncellemeleri denetle",
   "update.upToDate": "Güncel",
+  "update.available": "{version} sürümüne güncelle",
   "update.installing": "{version} yükleniyor…",
   "update.failed": "Denetlenemedi",
   "settings.noMatch": "Eşleşen bölüm yok",

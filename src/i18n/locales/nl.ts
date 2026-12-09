@@ -815,6 +815,7 @@ export const nl: Dictionary = {
   "settings.search": "Instellingen zoeken",
   "update.check": "Controleren op updates",
   "update.upToDate": "Up-to-date",
+  "update.available": "Bijwerken naar {version}",
   "update.installing": "{version} wordt geïnstalleerd…",
   "update.failed": "Controle mislukt",
   "settings.noMatch": "Geen overeenkomende sectie",

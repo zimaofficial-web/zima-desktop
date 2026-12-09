@@ -38,7 +38,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE5MUMyMzYyREU4RkFENTgKUldSWXJZL2VZaU1jR1FEUUNuNExCaFEyUTQ4dUR5Z1g0MFFQMXY4K3ZpRURMSHhZVkhvM0w3ck0K",
       "endpoints": ["https://github.com/zimaofficial-web/zima-desktop/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }

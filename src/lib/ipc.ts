@@ -123,6 +123,8 @@ export const ipc = {
   winKeyAck: (press: number) => invoke<void>("winkey_ack", { press }),
   /** `null`: this is the latest version; else the version now downloading (it installs and relaunches Zima). */
   checkForUpdate: () => invoke<string | null>("check_for_update"),
+  /** A newer version the automatic check found, or null. */
+  updateAvailable: () => invoke<string | null>("update_available"),
   launchApp: (path: string) => invoke<void>("launch_app", { path }),
   /** « Nouvelle fenêtre »: starts the app again (a browser with its new-window switch), never focuses the open one. */
   launchNewWindow: (path: string) => invoke<void>("launch_new_window", { path }),
@@ -309,6 +311,8 @@ export type LinkEvent =
 
 /** Events crossing window boundaries. */
 export interface AppEvents {
+  /** A newer Zima version the automatic check found. */
+  "update:available": string;
   "settings:changed": Settings;
   "dock:position-changed": DockPosition;
   "dock:layout": DockLayout;
