@@ -6,13 +6,14 @@
 // completions instead: Enter opens it in Explorer (files are revealed, never executed).
 // Command palette on top of the launcher: math and unit conversions (« 12*7 », « 5 km to mi », Enter copies),
 // open windows by title, clipboard texts (only when the Clipboard widget is on the dock: it is what keeps
-// that history), Lock / Sleep / Restart / Shut down / New desktop, and « kill » lists apps that stopped
+// that history), Lock / Sleep / Restart / Shut down / New desktop, switches (« hotspot », « wifi off », « bluetooth on »,
+// « mute »: src/lib/searchToggles.ts), and « kill » lists apps that stopped
 // responding. Restart, Shut down and ending an app need a second Enter (the row turns red first).
 //   ↑ / ↓ select · Enter launches and dismisses · Ctrl+Shift+Enter runs an app as administrator · Esc / click outside closes.
 // 1x1: only the magnifying glass; a click (or the Windows key, `winKeySearch`) opens the flyout with the input.
 // With `winKeySearch` on, the main dock's widget asks the backend for the lone-Win hook while it is mounted.
 
-import { AppWindow, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, RotateCcw, Search, Settings2, ShieldCheck, type LucideIcon } from "lucide-react";
+import { AppWindow, Bluetooth, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppIcon } from "../components/AppIcon";
@@ -22,12 +23,13 @@ import { Popover, WidgetCard } from "../components/ui";
 import { useI18n, type TranslationKey } from "../i18n";
 import { evaluate } from "../lib/calc";
 import { fold } from "../lib/smartSearch";
+import { toggleMatches, type ToggleId } from "../lib/searchToggles";
 import { useSettings } from "../lib/hooks";
 import { canElevate, errorMessage, ipc, isExtraDock, subscribe, acquireWinKey } from "../lib/ipc";
 import { uninstallItem } from "../lib/uninstall";
 import type { AppEntry, AppHit, ClipItem, HungApp, PathHit, WidgetProps } from "../types/zima";
 
-type ActionId = "lock" | "sleep" | "restart" | "shutdown" | "new-desktop";
+type ActionId = "lock" | "sleep" | "restart" | "shutdown" | "new-desktop" | ToggleId;
 
 type Item =
   | { kind: "path"; hit: PathHit }
@@ -42,13 +44,41 @@ type Item =
   | { kind: "setting"; id: string; name: string; uri: string }
   | { kind: "web"; query: string };
 
-const ACTIONS: { id: ActionId; label: TranslationKey; icon: LucideIcon; words: string[]; confirm?: boolean }[] = [
+type ActionDef = { id: ActionId; label: TranslationKey; name?: TranslationKey; icon: LucideIcon; words: string[]; confirm?: boolean };
+const ACTIONS: ActionDef[] = [
   { id: "lock", label: "sysmenu.lock", icon: Lock, words: ["lock", "verrouiller", "bloquear", "sperren", "kilitle", "blocca", "vergrendelen"] },
   { id: "sleep", label: "sysmenu.sleep", icon: MoonStar, words: ["sleep", "veille", "suspend", "suspendre", "energiesparen", "uyku", "slaapstand"] },
   { id: "restart", label: "sysmenu.restart", icon: RotateCcw, words: ["restart", "reboot", "redémarrer", "reiniciar", "neu starten", "riavvia", "opnieuw opstarten", "herstarten"], confirm: true },
   { id: "shutdown", label: "sysmenu.shutdown", icon: Power, words: ["shutdown", "shut down", "power off", "éteindre", "arrêter", "apagar", "herunterfahren", "spegni", "afsluiten", "uitschakelen"], confirm: true },
   { id: "new-desktop", label: "palette.newDesktop", icon: Layers, words: ["new desktop", "nouveau bureau", "virtual desktop", "bureau virtuel", "nuevo escritorio", "nieuw bureaublad"] },
+  // Switches, found by `toggleMatches` (« hotspot », « turn off wifi », « bluetooth on », « mute »), never by `words`.
+  { id: "hotspot-on", label: "palette.turnOn", name: "palette.hotspot", icon: Radio, words: [] },
+  { id: "hotspot-off", label: "palette.turnOff", name: "palette.hotspot", icon: Radio, words: [] },
+  { id: "wifi-on", label: "palette.turnOn", name: "sysmenu.wifi", icon: Wifi, words: [] },
+  { id: "wifi-off", label: "palette.turnOff", name: "sysmenu.wifi", icon: WifiOff, words: [] },
+  { id: "bluetooth-on", label: "palette.turnOn", name: "sysmenu.bluetooth", icon: Bluetooth, words: [] },
+  { id: "bluetooth-off", label: "palette.turnOff", name: "sysmenu.bluetooth", icon: BluetoothOff, words: [] },
+  { id: "mute", label: "palette.mute", icon: VolumeX, words: [] },
+  { id: "unmute", label: "palette.unmute", icon: Volume2, words: [] },
 ];
+
+function runToggle(id: ToggleId): Promise<unknown> {
+  switch (id) {
+    case "hotspot-on":
+    case "hotspot-off":
+      return ipc.setHotspot(id === "hotspot-on");
+    case "wifi-on":
+    case "wifi-off":
+      return ipc.setRadio("wifi", id === "wifi-on");
+    case "bluetooth-on":
+    case "bluetooth-off":
+      return ipc.setRadio("bluetooth", id === "bluetooth-on");
+    case "mute":
+    case "unmute":
+      return ipc.audioSetMute(id === "mute");
+  }
+}
+const isToggle = (id: ActionId): id is ToggleId => ACTIONS.some((a) => a.id === id && a.words.length === 0);
 /**
  * Windows Settings pages reachable from the search bar: « wifi », « open bluetooth », « fond d'écran »… Only on
  * Windows (the backend opens `ms-settings:` links there and nowhere else). `name` is what the row shows.
@@ -115,6 +145,7 @@ export type SearchPalette = { anchor: RefObject<HTMLElement | null>; onClose: ()
 
 export function SearchWidget({ span, preview, palette }: WidgetProps & { palette?: SearchPalette }) {
   const { t } = useI18n();
+  const actionLabel = (def: ActionDef) => (def.name ? t(def.label, { name: t(def.name) }) : t(def.label));
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<AppHit[]>([]);
   const [paths, setPaths] = useState<PathHit[]>([]);
@@ -193,7 +224,8 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
         ...(calc ? [{ kind: "calc" as const, ...calc }] : []),
         ...hits.map((hit) => ({ kind: "app" as const, hit })),
         ...windowItems,
-        ...ACTIONS.filter((a) => matchesWord(q, [...a.words, t(a.label)])).map((a) => ({ kind: "action" as const, id: a.id })),
+        ...toggleMatches(q).map((id) => ({ kind: "action" as const, id })),
+        ...ACTIONS.filter((a) => a.words.length && matchesWord(q, [...a.words, t(a.label)])).map((a) => ({ kind: "action" as const, id: a.id })),
         ...(IS_WINDOWS ? SETTINGS.filter((x) => matchesWord(withoutVerb(q), x.words)).slice(0, 3).map(({ id, name, uri }) => ({ kind: "setting" as const, id, name, uri })) : []),
         ...(killMode ? (hung && hung.length ? hung.map((app) => ({ kind: "hung" as const, app })) : hung ? [{ kind: "none-hung" as const }] : []) : []),
         ...clipItems,
@@ -291,7 +323,9 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
             : item.kind === "action"
               ? item.id === "new-desktop"
                 ? ipc.switchDesktop({})
-                : ipc.powerAction(item.id)
+                : isToggle(item.id)
+                  ? runToggle(item.id)
+                  : ipc.powerAction(item.id)
               : item.kind === "hung"
                 ? ipc.endHungApp(item.app.pid)
                 : item.kind === "clip"
@@ -462,7 +496,7 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
               return (
                 <button key={item.id} data-testid="search-action" {...common} style={{ ...common.style, ...armedStyle }}>
                   <Icon size={18} className="mx-[3px] shrink-0" style={{ color: isArmed ? "var(--lb-red)" : "var(--lb-accent)" }} />
-                  <span className="min-w-0 flex-1 truncate font-medium">{isArmed ? t("palette.confirm", { action: t(def.label) }) : t(def.label)}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{isArmed ? t("palette.confirm", { action: actionLabel(def) }) : actionLabel(def)}</span>
                   <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
                     {t("palette.command")}
                   </span>
