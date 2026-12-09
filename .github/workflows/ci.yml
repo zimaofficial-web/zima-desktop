@@ -47,6 +47,9 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npm run build
+      - name: Frontend self-checks (search, calculator, recipes, dock apps, dock fit, glass, colours)
+        shell: bash
+        run: for c in search calc recipes dock-apps dock-fit glass ambient; do node --import ./scripts/ts-resolve.mjs scripts/check-$c.mjs; done
       # control_panel_is_in_the_index needs a desktop Windows (GitHub's runners are Windows Server, whose
       # AppsFolder has no Control Panel): run it on a PC with `cargo test --lib control_panel`.
       - run: cargo test --lib -- --skip control_panel_is_in_the_index
