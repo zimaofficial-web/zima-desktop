@@ -110,6 +110,19 @@ fn a_paired_device_can_be_rung_and_stopped() {
 }
 
 #[test]
+fn a_paired_device_reports_its_battery() {
+    let pc = node("PC");
+    let phone = node("Phone");
+    let code = phone.link.show_code();
+    let paired = pc.link.pair(&phone.addr.to_string(), &code).unwrap();
+    assert_eq!(pc.link.status(&paired.id).unwrap(), serde_json::json!({}));
+    phone.link.set_status(serde_json::json!({ "battery": 81, "charging": true }));
+    assert_eq!(pc.link.status(&paired.id).unwrap(), serde_json::json!({ "battery": 81, "charging": true }));
+    let stranger = node("Stranger");
+    assert!(stranger.link.status(&phone.link.me().id).is_err());
+}
+
+#[test]
 fn a_wrong_code_or_no_code_does_not_pair() {
     let a = node("A");
     let b = node("B");

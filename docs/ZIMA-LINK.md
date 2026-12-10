@@ -5,7 +5,9 @@ Zima Link connects a person's devices: Windows, macOS and Linux (Zima Desktop), 
 they are not on the same network.
 
 Status: **first version built** in Zima Desktop (Windows, macOS, Linux), the Zima launcher for Android and the Zima
-Link app for iOS: pairing, files and the clipboard on the local network. Notifications, screens and the Zima OS
+Link app for iOS: pairing, files and the clipboard on the local network, ringing a phone, and the phone's battery
+(feature `status`: the computer sends `{"type":"status"}`, the phone answers `{"type":"status","status":{"battery":81,"charging":false}}`
+before the computer's `bye`; devices without the feature are never asked). Notifications, screens and the Zima OS
 relay come next (see the table at the end).
 
 ## The two rules

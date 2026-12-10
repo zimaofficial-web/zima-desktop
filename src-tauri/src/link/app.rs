@@ -198,6 +198,82 @@ pub async fn link_ring(id: String, stop: bool) -> Result<(), String> {
     blocking(move |l| l.ring(&id, stop)).await
 }
 
+/// A paired phone's battery: `{ "battery": 81, "charging": true }`, `{}` before it has reported one.
+#[tauri::command]
+pub async fn link_status(id: String) -> Result<serde_json::Value, String> {
+    blocking(move |l| l.status(&id)).await
+}
+
+/// A file that lives only for one send (screenshot, or one picked in the browser's file chooser).
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn temp_file(name: &str) -> Result<TempFile, String> {
+    let dir = std::env::temp_dir().join(format!("zima-send-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // The name the phone shows: no folders, nothing the file system rejects.
+    let clean: String = name.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control()).collect();
+    let clean = clean.trim().trim_start_matches('.');
+    Ok(TempFile(dir.join(if clean.is_empty() { "file" } else { clean })))
+}
+
+/// Takes a picture of the screen and sends it to a paired device.
+#[tauri::command]
+pub async fn link_send_screenshot(id: String) -> Result<(), String> {
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
+    let file = temp_file(&format!("Screenshot {stamp}.png"))?;
+    blocking(move |l| {
+        crate::screenshot::capture(&file.0)?;
+        l.send_files(&id, std::slice::from_ref(&file.0))
+    })
+    .await
+}
+
+/// A file picked in the page (which has its bytes, not its path): body = the bytes,
+/// headers `x-zima-device` and `x-zima-name` (URI-encoded).
+#[tauri::command]
+pub async fn link_send_upload(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("no file data".into()) };
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(|v| percent_decode(v)).unwrap_or_default();
+    let (id, name) = (header("x-zima-device"), header("x-zima-name"));
+    let file = temp_file(&name)?;
+    std::fs::write(&file.0, bytes).map_err(|e| e.to_string())?;
+    blocking(move |l| l.send_files(&id, std::slice::from_ref(&file.0))).await
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn upload_names_are_decoded() {
+        assert_eq!(super::percent_decode("Photo%20%C3%A9t%C3%A9.jpg"), "Photo été.jpg");
+        assert_eq!(super::percent_decode("100%"), "100%");
+        assert_eq!(super::percent_decode("a%zzb"), "a%zzb");
+    }
+}
+
 #[tauri::command]
 pub fn link_open_inbox() -> Result<(), String> {
     let dir = inbox();

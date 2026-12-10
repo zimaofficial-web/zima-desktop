@@ -270,6 +270,11 @@ export const ipc = {
   linkSendFiles: (id: string, paths: string[]) => invoke<void>("link_send_files", { id, paths }),
   linkSendClipboard: (id: string) => invoke<void>("link_send_clipboard", { id }),
   linkRing: (id: string, stop: boolean) => invoke<void>("link_ring", { id, stop }),
+  linkSendScreenshot: (id: string) => invoke<void>("link_send_screenshot", { id }),
+  /** A file chosen in the page: its bytes go as the raw body, the name in a header. */
+  linkSendUpload: (id: string, name: string, bytes: Uint8Array) =>
+    invoke<void>("link_send_upload", bytes, { headers: { "x-zima-device": encodeURIComponent(id), "x-zima-name": encodeURIComponent(name) } }),
+  linkStatus: (id: string) => invoke<{ battery?: number; charging?: boolean }>("link_status", { id }),
   linkOpenInbox: () => invoke<void>("link_open_inbox"),
 };
 

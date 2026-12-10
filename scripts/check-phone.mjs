@@ -1,0 +1,36 @@
+// Search bar: phone commands and the focus timer.
+import assert from "node:assert/strict";
+import { focusMatch, phoneMatches } from "../src/lib/phoneCommands.ts";
+import { formatLeft } from "../src/lib/focusTime.ts";
+
+const eq = (q, want) => assert.deepEqual(phoneMatches(q), want, q);
+eq("find my phone", ["ring"]);
+eq("find m", ["ring"]);
+eq("Where is my phone", ["ring"]);
+eq("screenshot to phone", ["screenshot"]);
+eq("send to phone", ["files"]);
+eq("send screenshot", ["screenshot"]);
+eq("send clipboard", ["clipboard"]);
+eq("phone", []);
+eq("spotify", []);
+eq("fin", []);
+const f = (q, want) => assert.equal(focusMatch(q), want, q);
+f("focus", 25);
+f("Focus 45", 45);
+f("focus 45 min", 45);
+f("focus for 1 hour", 60);
+f("focus 1.5h", 90);
+f("do not disturb 30", 30);
+f("dnd", 25);
+f("stop focus", "stop");
+f("focus off", "stop");
+f("end focus", "stop");
+f("focus 0", null);
+f("focus 9999", null);
+f("focusrite", null);
+f("focus music", null);
+assert.equal(formatLeft(25 * 60_000), "25:00");
+assert.equal(formatLeft(61_500), "1:02");
+assert.equal(formatLeft(3_723_000), "1:02:03");
+assert.equal(formatLeft(-5), "0:00");
+console.log("phone + focus: ok");

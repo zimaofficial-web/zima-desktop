@@ -7,6 +7,7 @@ import {
   History,
   Image,
   ListTodo,
+  Moon,
   Pause,
   Play,
   Plus,
@@ -24,6 +25,7 @@ import { useI18n, type TranslationKey } from "../i18n";
 import { clamp, formatClock, formatDateTime, formatFullDate, formatMediumDate, formatNumericDate, formatTime, formatTimeSeconds } from "../lib/format";
 import { errorMessage, ipc } from "../lib/ipc";
 import { useLocalState, useNow, useSettings } from "../lib/hooks";
+import { formatLeft, useFocus } from "../lib/focus";
 import type { Todo, WidgetProps } from "../types/zima";
 
 // ---------------------------------------------------------------- Pomodoro
@@ -442,7 +444,8 @@ export function ClockWidget({ span, instance, preview }: WidgetProps) {
   const [timer, setTimer] = useLocalState<QuickTimer>(`winglass.clock.timer.${instance.instanceId}`, null);
   // The tile shows minutes: one aligned tick a minute. A countdown needs seconds and is essential: its end
   // must be noticed even behind a fullscreen app.
-  const counting = timer?.kind === "countdown";
+  const focus = useFocus();
+  const counting = timer?.kind === "countdown" || !!focus;
   const nowMs = useNow(counting ? 1000 : 60_000, counting);
   const now = new Date(nowMs);
 
@@ -459,7 +462,7 @@ export function ClockWidget({ span, instance, preview }: WidgetProps) {
 
   return (
     <>
-      <WidgetCard span={span} cardRef={ref} padded={false} title={formatDateTime(now)}>
+      <WidgetCard span={span} cardRef={ref} padded={false} title={focus ? t("focus.left", { left: formatLeft(focus.endsAt - nowMs) }) : formatDateTime(now)}>
         <button
           type="button"
           className="lb-focus flex h-full w-full flex-col items-center justify-center border-none bg-transparent px-2.5 leading-tight"
@@ -470,9 +473,17 @@ export function ClockWidget({ span, instance, preview }: WidgetProps) {
           <span className="whitespace-nowrap font-semibold tabular-nums" style={{ fontSize: span === "1x1" ? "var(--lb-font)" : "var(--lb-large)" }}>
             {formatTime(now)}
           </span>
-          <span className="whitespace-nowrap lb-muted" style={{ fontSize: "var(--lb-small)" }}>
-            {span === "1x1" ? formatNumericDate(now) : formatMediumDate(now)}
-          </span>
+          {focus ? (
+            // « focus 25 »: the date gives way to the countdown while Do not disturb is on.
+            <span data-testid="clock-focus" className="flex items-center gap-1 whitespace-nowrap tabular-nums" style={{ fontSize: "var(--lb-small)", color: "var(--lb-accent)" }}>
+              <Moon size={11} strokeWidth={2.4} />
+              {formatLeft(focus.endsAt - nowMs)}
+            </span>
+          ) : (
+            <span className="whitespace-nowrap lb-muted" style={{ fontSize: "var(--lb-small)" }}>
+              {span === "1x1" ? formatNumericDate(now) : formatMediumDate(now)}
+            </span>
+          )}
         </button>
       </WidgetCard>
       <Popover anchor={ref} open={open} onClose={() => setOpen(false)} width={316}>

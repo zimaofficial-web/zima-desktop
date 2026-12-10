@@ -272,15 +272,20 @@ export function DockContainer() {
   useEffect(() => {
     void ipc.getLayout().then((stored) => {
       let clean = sanitizeLayout(stored);
-      // Docks set up before the Wi-Fi tile existed get it once, next to the volume or before the clock.
-      if (stored && !isExtraDock && !localStorage.getItem("zima.wifiTileAdded")) {
-        localStorage.setItem("zima.wifiTileAdded", "1");
-        if (!clean.some((i) => i.widgetId === "wifi")) {
+      // Docks set up before the Phone and Wi-Fi tiles existed get each once, before the volume / tray / clock.
+      if (stored && !isExtraDock) {
+        let added = false;
+        for (const widgetId of ["phone", "wifi"]) {
+          const flag = `zima.${widgetId}TileAdded`;
+          if (localStorage.getItem(flag)) continue;
+          localStorage.setItem(flag, "1");
+          if (clean.some((i) => i.widgetId === widgetId)) continue;
           const at = clean.findIndex((i) => i.widgetId === "volume" || i.widgetId === "hidden-tray" || i.widgetId === "clock");
-          const item = { instanceId: "wifi-default", widgetId: "wifi", span: "1x1" as const };
+          const item = { instanceId: `${widgetId}-default`, widgetId, span: "1x1" as const };
           clean = at < 0 ? [...clean, item] : [...clean.slice(0, at), item, ...clean.slice(at)];
-          void ipc.saveLayout(clean);
+          added = true;
         }
+        if (added) void ipc.saveLayout(clean);
       }
       setLayout(clean);
       if (!stored) void ipc.saveLayout(clean);

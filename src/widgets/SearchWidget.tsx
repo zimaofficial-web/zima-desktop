@@ -13,7 +13,7 @@
 // 1x1: only the magnifying glass; a click (or the Windows key, `winKeySearch`) opens the flyout with the input.
 // With `winKeySearch` on, the main dock's widget asks the backend for the lone-Win hook while it is mounted.
 
-import { AppWindow, Bluetooth, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { AppWindow, BellRing, Bluetooth, ClipboardCopy, FileUp, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppIcon } from "../components/AppIcon";
@@ -24,6 +24,9 @@ import { useI18n, type TranslationKey } from "../i18n";
 import { evaluate } from "../lib/calc";
 import { fold } from "../lib/smartSearch";
 import { toggleMatches, type ToggleId } from "../lib/searchToggles";
+import { focusMatch, phoneMatches, type PhoneCmd } from "../lib/phoneCommands";
+import { startFocus, stopFocus } from "../lib/focus";
+import { currentPhone, pickAndSend } from "../lib/phone";
 import { useSettings } from "../lib/hooks";
 import { canElevate, errorMessage, ipc, isExtraDock, subscribe, acquireWinKey } from "../lib/ipc";
 import { uninstallItem } from "../lib/uninstall";
@@ -42,7 +45,9 @@ type Item =
   | { kind: "clip"; clip: ClipItem }
   | { kind: "url"; url: string }
   | { kind: "setting"; id: string; name: string; uri: string }
-  | { kind: "web"; query: string };
+  | { kind: "web"; query: string }
+  | { kind: "phone"; cmd: PhoneCmd }
+  | { kind: "focus"; minutes: number | "stop" };
 
 type ActionDef = { id: ActionId; label: TranslationKey; name?: TranslationKey; icon: LucideIcon; words: string[]; confirm?: boolean };
 const ACTIONS: ActionDef[] = [
@@ -78,6 +83,28 @@ function runToggle(id: ToggleId): Promise<unknown> {
       return ipc.audioSetMute(id === "mute");
   }
 }
+const PHONE: Record<PhoneCmd, { label: TranslationKey; icon: LucideIcon }> = {
+  ring: { label: "phone.ring", icon: BellRing },
+  screenshot: { label: "phone.screenshot", icon: MonitorUp },
+  files: { label: "phone.files", icon: FileUp },
+  clipboard: { label: "phone.clipboard", icon: ClipboardCopy },
+};
+
+/** Runs a phone command on the paired phone; resolves with its name (for the « Sent to … » toast). */
+async function runPhone(cmd: PhoneCmd): Promise<string> {
+  const phone = await currentPhone();
+  if (cmd === "ring") await ipc.linkRing(phone.id, false);
+  else if (cmd === "clipboard") await ipc.linkSendClipboard(phone.id);
+  else if (cmd === "files") {
+    if ((await pickAndSend(phone.id)) === 0) throw new Error("cancelled");
+  } else {
+    // The search popover has closed by now: give it a moment to fade before the picture.
+    await new Promise((r) => window.setTimeout(r, 450));
+    await ipc.linkSendScreenshot(phone.id);
+  }
+  return phone.name;
+}
+
 const isToggle = (id: ActionId): id is ToggleId => ACTIONS.some((a) => a.id === id && a.words.length === 0);
 /**
  * Windows Settings pages reachable from the search bar: « wifi », « open bluetooth », « fond d'écran »… Only on
@@ -127,7 +154,9 @@ const itemKey = (item: Item): string =>
             ? `c${item.clip.id}`
             : item.kind === "setting"
             ? `s${item.id}`
-            : item.kind;
+            : item.kind === "phone"
+              ? `p${item.cmd}`
+              : item.kind;
 
 const URL_RE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i;
 
@@ -225,6 +254,8 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
         ...hits.map((hit) => ({ kind: "app" as const, hit })),
         ...windowItems,
         ...toggleMatches(q).map((id) => ({ kind: "action" as const, id })),
+        ...phoneMatches(q).map((cmd) => ({ kind: "phone" as const, cmd })),
+        ...((m) => (m === null ? [] : [{ kind: "focus" as const, minutes: m }]))(focusMatch(q)),
         ...ACTIONS.filter((a) => a.words.length && matchesWord(q, [...a.words, t(a.label)])).map((a) => ({ kind: "action" as const, id: a.id })),
         ...(IS_WINDOWS ? SETTINGS.filter((x) => matchesWord(withoutVerb(q), x.words)).slice(0, 3).map(({ id, name, uri }) => ({ kind: "setting" as const, id, name, uri })) : []),
         ...(killMode ? (hung && hung.length ? hung.map((app) => ({ kind: "hung" as const, app })) : hung ? [{ kind: "none-hung" as const }] : []) : []),
@@ -301,6 +332,19 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
     setError(null);
     if (needsConfirm(item) && armed !== itemKey(item)) {
       setArmed(itemKey(item));
+      return;
+    }
+    if (item.kind === "phone") {
+      const cmd = item.cmd;
+      dismiss();
+      void runPhone(cmd).then(
+        (name) => ipc.pushToast({ id: `phone-${cmd}`, kind: "system", title: t(cmd === "ring" ? "phone.ringing" : "phone.sent", { name }), durationMs: 3000 }),
+        (e) => void (errorMessage(e) !== "cancelled" && ipc.pushToast({ id: `phone-${cmd}`, kind: "system", title: t("phone.failed", { name: t("widget.phone.name") }), subtitle: errorMessage(e) })),
+      );
+      return;
+    }
+    if (item.kind === "focus") {
+      (item.minutes === "stop" ? stopFocus() : startFocus(item.minutes)).then(dismiss).catch((e) => setError(errorMessage(e)));
       return;
     }
     if (item.kind === "calc") {
@@ -497,6 +541,19 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
                 <button key={item.id} data-testid="search-action" {...common} style={{ ...common.style, ...armedStyle }}>
                   <Icon size={18} className="mx-[3px] shrink-0" style={{ color: isArmed ? "var(--lb-red)" : "var(--lb-accent)" }} />
                   <span className="min-w-0 flex-1 truncate font-medium">{isArmed ? t("palette.confirm", { action: actionLabel(def) }) : actionLabel(def)}</span>
+                  <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
+                    {t("palette.command")}
+                  </span>
+                </button>
+              );
+            }
+            if (item.kind === "phone" || item.kind === "focus") {
+              const Icon = item.kind === "phone" ? PHONE[item.cmd].icon : Moon;
+              const label = item.kind === "phone" ? t(PHONE[item.cmd].label) : item.minutes === "stop" ? t("palette.focusStop") : t("palette.focus", { minutes: item.minutes });
+              return (
+                <button key={itemKey(item)} data-testid={`search-${item.kind}`} {...common}>
+                  <Icon size={18} className="mx-[3px] shrink-0" style={{ color: "var(--lb-accent)" }} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
                   <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
                     {t("palette.command")}
                   </span>

@@ -12,6 +12,7 @@ mod page_watchdog;
 mod providers;
 mod resilient;
 mod rhythm;
+mod screenshot;
 mod storage;
 mod updater;
 mod wallpaper;
@@ -208,6 +209,9 @@ pub fn run() {
             link::app::link_send_files,
             link::app::link_send_clipboard,
             link::app::link_ring,
+            link::app::link_status,
+            link::app::link_send_screenshot,
+            link::app::link_send_upload,
             link::app::link_open_inbox,
             commands::update_settings,
             commands::get_dock_layout,

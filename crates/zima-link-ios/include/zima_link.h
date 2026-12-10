@@ -11,6 +11,7 @@ char *zl_pair(const char *target, const char *code);
 char *zl_remove(const char *id);
 char *zl_send_text(const char *id, const char *text);
 char *zl_send_files(const char *id, const char *paths_json);
+char *zl_set_status(const char *status_json);
 void zl_nearby_found(const char *id, const char *name, const char *kind, const char *addresses_json);
 void zl_nearby_lost(const char *id);
 char *zl_next_event(uint32_t timeout_ms);

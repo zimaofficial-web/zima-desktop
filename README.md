@@ -24,6 +24,12 @@ the Zima Link app for iPhone ([`ios/`](ios/README.md)) pair the same way, and a 
 the computer (*Ring*, same Wi-Fi). Notifications and screen sharing come next
 ([roadmap](#roadmap)).
 
+**New on the dock:** a **Phone** tile shows your paired phone's battery next to the PC's; click it to find the
+phone, send it a screenshot, files or the clipboard, or drop files on it. A **Wi-Fi** tile shows the connection and
+signal, and briefly lights up with a short alert when the connection changes. In the search bar, type
+*find my phone*, *screenshot to phone*, *send to phone*, or *focus 25* (Do not disturb for 25 minutes, with a
+countdown on the clock; *stop focus* ends it).
+
 **New: your wallpaper's colours.** Settings › Appearance › **Your wallpaper**: the dock takes its colour and accent
 from your desktop picture and follows it when you change it (the same picture never leaves your PC). Glass themes
 get a *wallpaper* tint too. **App icons › Tinted** draws the dock and Start menu icons in the accent colour, and a
@@ -148,6 +154,9 @@ shasum -a 256 Zima_*
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
 | Zima Link: pair devices, send files and the clipboard | Yes | Yes | Yes |
 | Zima Link: ring a lost Android phone | Yes | Yes | Yes |
+| Phone tile: phone battery, screenshot to phone | Yes | Yes | Yes (needs grim or gnome-screenshot) |
+| Wi-Fi tile with connection alerts | Yes | Not yet | Not yet |
+| Focus timer from the search bar (*focus 25*) | Yes | Yes | Yes |
 
 ## Good to know
 

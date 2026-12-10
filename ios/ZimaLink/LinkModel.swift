@@ -17,6 +17,7 @@ enum LinkCore {
     static func remove(_ id: String) -> String? { take(zl_remove(id)) }
     static func sendText(_ id: String, _ text: String) -> String? { take(zl_send_text(id, text)) }
     static func sendFiles(_ id: String, _ pathsJSON: String) -> String? { take(zl_send_files(id, pathsJSON)) }
+    static func setStatus(_ json: String) -> String? { take(zl_set_status(json)) }
     static func nearbyFound(_ id: String, _ name: String, _ kind: String, _ addressesJSON: String) { zl_nearby_found(id, name, kind, addressesJSON) }
     static func nearbyLost(_ id: String) { zl_nearby_lost(id) }
     static func nextEvent(timeoutMs: UInt32) -> String? { take(zl_next_event(timeoutMs)) }
@@ -97,9 +98,27 @@ final class LinkModel: NSObject, ObservableObject {
                 self.myId = me["id"] as? String ?? ""
                 shownName = me["name"] as? String ?? name
             }
-            DispatchQueue.main.async { self.startBonjour(port: port, name: shownName) }
+            DispatchQueue.main.async {
+                self.startBonjour(port: port, name: shownName)
+                self.startBatteryReports()
+            }
             self.eventLoop()
         }
+    }
+
+    /// Keeps the battery a paired computer sees up to date (the dock's « phone battery »).
+    private func startBatteryReports() {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let report: (Notification?) -> Void = { _ in
+            let d = UIDevice.current
+            guard d.batteryLevel >= 0 else { return }
+            let charging = d.batteryState == .charging || d.batteryState == .full
+            let json = "{\"battery\":\(Int((d.batteryLevel * 100).rounded())),\"charging\":\(charging)}"
+            DispatchQueue.global(qos: .utility).async { _ = LinkCore.setStatus(json) }
+        }
+        report(nil)
+        NotificationCenter.default.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main, using: report)
+        NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main, using: report)
     }
 
     func refresh() {

@@ -65,6 +65,13 @@ pub extern "C" fn zl_send_files(id: *const c_char, paths_json: *const c_char) ->
     guarded(|| Some(api::send_files(&id, &paths)))
 }
 
+/// What this phone reports when a paired computer asks (`{"battery":81,"charging":true}`).
+#[unsafe(no_mangle)]
+pub extern "C" fn zl_set_status(status_json: *const c_char) -> *mut c_char {
+    let status = arg(status_json);
+    guarded(|| Some(api::set_status(&status)))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn zl_nearby_found(id: *const c_char, name: *const c_char, kind: *const c_char, addresses_json: *const c_char) {
     let (id, name, kind, addrs) = (arg(id), arg(name), arg(kind), arg(addresses_json));

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use super::wire::{self, CHUNK, Mode, Msg, Session};
 
 /// What this build can do; other devices only offer what both sides list.
-pub const FEATURES: &[&str] = &["files", "clipboard", "ring"];
+pub const FEATURES: &[&str] = &["files", "clipboard", "ring", "status"];
 /// A pairing code is shown this long (the pairing it makes never expires).
 pub const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
 const MAX_CLIPBOARD: usize = 1 << 20;
@@ -106,6 +106,8 @@ pub struct Link {
     inbox: PathBuf,
     on_event: Box<dyn Fn(Event) + Send + Sync>,
     port: Mutex<u16>,
+    /// What this device reports when asked (`status`): battery level and charging, set by the app.
+    status: Mutex<Value>,
 }
 
 const KEY_IDENTITY: &str = "link_identity";
@@ -142,6 +144,7 @@ impl Link {
             inbox,
             on_event: Box::new(on_event),
             port: Mutex::new(0),
+            status: Mutex::new(json!({})),
         }))
     }
 
@@ -365,6 +368,27 @@ impl Link {
         s.send_json(&json!({ "type": "bye" })).map_err(|e| e.to_string())
     }
 
+    /// What this device answers when another asks for its status (battery and charging).
+    pub fn set_status(&self, status: Value) {
+        *self.status.lock() = status;
+    }
+
+    /// Asks a paired device for its status, e.g. `{ "battery": 82, "charging": false }`.
+    pub fn status(&self, id: &str) -> Result<Value, String> {
+        let mut s = self.open_session(id)?;
+        self.require_feature(id, "status")?;
+        s.send_json(&json!({ "type": "status" })).map_err(|e| e.to_string())?;
+        // Skips anything a newer device sends first; the answer comes before its own bye.
+        for _ in 0..8 {
+            let msg = s.recv_json().map_err(|e| e.to_string())?;
+            if msg["type"] == "status" {
+                let _ = s.send_json(&json!({ "type": "bye" }));
+                return Ok(msg["status"].clone());
+            }
+        }
+        Err("no answer".into())
+    }
+
     pub fn send_files(&self, id: &str, paths: &[PathBuf]) -> Result<(), String> {
         self.require_feature(id, "files")?;
         let mut s = self.open_session(id)?;
@@ -422,6 +446,10 @@ impl Link {
                     if text.len() <= MAX_CLIPBOARD {
                         (self.on_event)(Event::ClipboardReceived { from: device.name.clone(), text });
                     }
+                }
+                "status" => {
+                    let status = self.status.lock().clone();
+                    s.send_json(&json!({ "type": "status", "status": status }))?;
                 }
                 "ring" => (self.on_event)(Event::Ring { from: device.id.clone(), stop: msg["stop"].as_bool().unwrap_or(false) }),
                 "file" => {

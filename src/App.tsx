@@ -14,6 +14,7 @@ import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "./lib/wall
 import { broadcast, ipc, isExtraDock, subscribe } from "./lib/ipc";
 import { settingsWallColors, useLockScreenSync, useMovingWallpaper, useZimaWallpaperSync } from "./lib/zimaWallpapers";
 import { installTooltips } from "./lib/tooltips";
+import { useFocusWatcher } from "./lib/focus";
 import { installActivityTrail, installErrorReporter } from "./lib/reportErrors";
 
 // One chunk per window: each WebView2 renderer parses and keeps only the code it shows (the toast
@@ -57,6 +58,8 @@ function DockWindow() {
   useZimaWallpaperSync(settings, !isExtraDock, (msg) => void ipc.pushToast({ id: "zima-wallpaper", kind: "system", title: t("wall.failed"), subtitle: msg }).catch(() => undefined));
   // The Windows lock screen picture in the same design (Windows keeps the lock screen and the sign-in).
   useLockScreenSync(settings, !isExtraDock && /windows/i.test(navigator.userAgent), (msg) => void ipc.pushToast({ id: "zima-lockscreen", kind: "system", title: t("lock.failed"), subtitle: msg }).catch(() => undefined));
+  // « focus 25 » from the search bar: one place ends it on time, for every window.
+  useFocusWatcher(!isExtraDock, (minutes) => void ipc.pushToast({ id: "focus-done", kind: "system", title: t("focus.done"), subtitle: t("focus.doneSub", { minutes }) }).catch(() => undefined));
   // Explorer's desktop layer wasn't found: say so and leave the still picture.
   useEffect(() => {
     if (isExtraDock) return;

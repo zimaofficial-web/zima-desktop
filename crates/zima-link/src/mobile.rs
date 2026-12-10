@@ -102,6 +102,15 @@ pub fn ring(id: &str, stop: bool) -> String {
     answer(link().and_then(|l| l.ring(id, stop)).map(|_| json!({})))
 }
 
+/// What this phone reports when a paired computer asks: `{"battery":81,"charging":true}`.
+pub fn set_status(status_json: &str) -> String {
+    let status: Value = match serde_json::from_str(status_json) {
+        Ok(v) => v,
+        Err(e) => return answer(Err(e.to_string())),
+    };
+    answer(link().map(|l| l.set_status(status)).map(|_| json!({})))
+}
+
 /// `paths_json`: a JSON array of file paths (the app copies shared content into its cache first).
 pub fn send_files(id: &str, paths_json: &str) -> String {
     let paths: Vec<PathBuf> = match serde_json::from_str::<Vec<String>>(paths_json) {
