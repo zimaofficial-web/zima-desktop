@@ -119,10 +119,10 @@ mod winrt {
     pub fn set_image(path: &Path) -> Result<(), String> {
         on_mta(|| {
             let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))
-                .and_then(|op| op.get())
+                .and_then(|op| op.join())
                 .map_err(|e| format!("Windows couldn't open the picture: {e}"))?;
             LockScreen::SetImageFileAsync(&file)
-                .and_then(|op| op.get())
+                .and_then(|op| op.join())
                 .map_err(|e| format!("Windows didn't accept the lock screen picture: {e}"))
         })
     }
@@ -132,10 +132,32 @@ mod winrt {
         on_mta(|| {
             let uri = LockScreen::OriginalImageFile().ok()?;
             let raw = uri.RawUri().ok()?.to_string();
-            let path = crate::wallpaper::file_path(&raw);
+            let path = super::uri_to_path(&raw)?;
             path.is_file().then_some(path)
         })
     }
+}
+
+/// `file:///C:/Users/Me/Lock%20Screen.jpg` -> `C:\Users\Me\Lock Screen.jpg`. Only local files (no web or app URIs).
+fn uri_to_path(uri: &str) -> Option<PathBuf> {
+    let rest = uri.strip_prefix("file:///")?;
+    let bytes = rest.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(if bytes[i] == b'/' { std::path::MAIN_SEPARATOR as u8 } else { bytes[i] });
+            i += 1;
+        }
+    }
+    Some(PathBuf::from(String::from_utf8(out).ok()?))
 }
 
 #[cfg(not(windows))]
@@ -224,6 +246,15 @@ mod clean {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_uri_becomes_a_path() {
+        let sep = std::path::MAIN_SEPARATOR;
+        let p = super::uri_to_path("file:///C:/Users/Me/Lock%20Screen%C3%A9.jpg").unwrap();
+        assert_eq!(p.to_string_lossy(), format!("C:{sep}Users{sep}Me{sep}Lock Screené.jpg"));
+        assert!(super::uri_to_path("https://example.com/a.jpg").is_none());
+        assert!(super::uri_to_path("file:///C:/bad%2").is_none());
+    }
+
     #[test]
     fn only_the_tips_switches_are_touched() {
         assert_eq!(super::clean::KEY, r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager");
