@@ -271,7 +271,17 @@ export function DockContainer() {
 
   useEffect(() => {
     void ipc.getLayout().then((stored) => {
-      const clean = sanitizeLayout(stored);
+      let clean = sanitizeLayout(stored);
+      // Docks set up before the Wi-Fi tile existed get it once, next to the volume or before the clock.
+      if (stored && !isExtraDock && !localStorage.getItem("zima.wifiTileAdded")) {
+        localStorage.setItem("zima.wifiTileAdded", "1");
+        if (!clean.some((i) => i.widgetId === "wifi")) {
+          const at = clean.findIndex((i) => i.widgetId === "volume" || i.widgetId === "hidden-tray" || i.widgetId === "clock");
+          const item = { instanceId: "wifi-default", widgetId: "wifi", span: "1x1" as const };
+          clean = at < 0 ? [...clean, item] : [...clean.slice(0, at), item, ...clean.slice(at)];
+          void ipc.saveLayout(clean);
+        }
+      }
       setLayout(clean);
       if (!stored) void ipc.saveLayout(clean);
     });

@@ -44,6 +44,7 @@ import {
   Usb,
   Layers,
   Inbox,
+  Wifi,
 } from "lucide-react";
 import type { I18n } from "../i18n";
 import { smartFilter } from "../lib/smartSearch";
@@ -69,6 +70,7 @@ import {
   StorageWidget,
   TempWidget,
 } from "./SystemWidgets";
+import { WifiWidget } from "./WifiWidget";
 import {
   ClockWidget,
   PomodoroWidget,
@@ -165,6 +167,7 @@ const BASE_WIDGETS: Omit<WidgetDefinition, "capabilities">[] = [
   { id: "leetcode", name: "LeetCode", description: "Problems solved and daily streak", category: "Developer", sizes: S12, defaultSize: "2x1", icon: Code, keywords: ["algorithms", "streak"], providerId: "leetcode", component: LeetcodeWidget },
   { id: "api-counter", name: "API Counter", description: "Any JSON endpoint metric", category: "Developer", sizes: S12, defaultSize: "1x1", icon: Activity, keywords: ["webhook", "metric", "json"], providerId: "api_counter", component: ApiCounterWidget },
 
+  { id: "wifi", name: "Wi-Fi", description: "Connection and signal at a glance; alerts when it changes", category: "System", sizes: S12, defaultSize: "1x1", icon: Wifi, keywords: ["wifi", "wi-fi", "network", "internet", "signal", "réseau"], component: WifiWidget },
   { id: "quick-toggles", name: "Quick Toggles", description: "Wi-Fi, Bluetooth, Hotspot and Focus", category: "System", sizes: S23, defaultSize: "2x1", icon: ToggleRight, keywords: ["wifi", "bluetooth", "hotspot", "dnd", "radio"], component: QuickTogglesWidget },
   { id: "cpu", name: "CPU", description: "Processor load sparkline", category: "System", sizes: S123, defaultSize: "1x1", icon: Cpu, keywords: ["processor", "load"], component: CpuWidget },
   { id: "ram", name: "Memory", description: "RAM in use", category: "System", sizes: S123, defaultSize: "1x1", icon: MemoryStick, keywords: ["ram", "memory"], component: RamWidget },
@@ -244,6 +247,7 @@ export const DEFAULT_LAYOUT: LayoutItem[] = [
   { instanceId: "calendar-default", widgetId: "calendar", span: "2x1" },
   { instanceId: "cpu-default", widgetId: "cpu", span: "1x1" },
   { instanceId: "weather-default", widgetId: "weather", span: "2x1" },
+  { instanceId: "wifi-default", widgetId: "wifi", span: "1x1" },
   { instanceId: "volume-default", widgetId: "volume", span: "1x1" },
   { instanceId: "hidden-tray-default", widgetId: "hidden-tray", span: "auto" },
   { instanceId: "clock-default", widgetId: "clock", span: "1x1" },
