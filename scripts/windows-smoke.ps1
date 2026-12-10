@@ -17,15 +17,18 @@ function Shot([string]$name) {
   $g.Dispose(); $bmp.Dispose()
 }
 
+Add-Type -Namespace Zima -Name Tb -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string w); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
 Shot "00-before"
 $env:ZIMA_PROBE_DOCK = (Resolve-Path $Out).Path
 # "native": the Windows taskbar stays on screen (« Keep »); the dock must sit above it, not under it.
 if ($Taskbar) { $env:ZIMA_PROBE_TASKBAR = $Taskbar }
 $p = Start-Process -FilePath $Exe -PassThru
 $t0 = Get-Date
+$trayShown = @{}
 foreach ($at in 21, 46, 91) {
   while (((Get-Date) - $t0).TotalSeconds -lt $at) { Start-Sleep -Milliseconds 250 }
   Shot ("shot-{0}s" -f ($at - 1))
+  $trayShown[$at - 1] = [Zima.Tb]::IsWindowVisible([Zima.Tb]::FindWindow("Shell_TrayWnd", $null))
 }
 if (-not $p.WaitForExit(30000)) { $p.Kill() }
 Shot "99-after-exit"
@@ -46,9 +49,10 @@ foreach ($at in 20, 45, 90) {
     $barW = ($rects | ForEach-Object { $_[2] } | Measure-Object -Maximum).Maximum * $scale
     if ($dock.region[2] + 2 -lt $barW) { $fail += "${at}s: window region $($dock.region[2]) px narrower than the bar $([int]$barW) px" }
   }
+  # The default (« Hidden »): Zima's bar replaces the Windows taskbar, which must not be on screen under it.
+  if (-not $Taskbar -and $trayShown[$at]) { $fail += "${at}s: the Windows taskbar is still visible (taskbar mode $($d.settings.taskbarMode))" }
   if ($Taskbar -eq "native") {
     # The dock window must end above the Windows taskbar (its top edge), not overlap it.
-    Add-Type -Namespace Zima -Name Tb -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string w); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
     $r = New-Object int[] 4
     if ([Zima.Tb]::GetWindowRect([Zima.Tb]::FindWindow("Shell_TrayWnd", $null), $r)) {
       $dockBottom = $dock.rect[1] + $dock.rect[3]

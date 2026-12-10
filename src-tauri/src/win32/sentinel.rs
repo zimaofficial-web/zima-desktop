@@ -19,7 +19,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_SPACE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GetMessageW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GetClassNameW, GetMessageW,
     MSG, RegisterClassW, RegisterWindowMessageW, TranslateMessage, WINEVENT_OUTOFCONTEXT,
     WINEVENT_SKIPOWNPROCESS, WM_ENDSESSION, WM_HOTKEY, WM_QUERYENDSESSION, WNDCLASSW,
     WM_CLOSE, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_POPUP, LWA_ALPHA,
@@ -208,6 +208,21 @@ unsafe extern "system" fn foreground_hook(
     }
 }
 
+/// Explorer showed a window: when it is a taskbar and Zima keeps them hidden (« Hidden »), hide it again at once.
+/// Windows re-shows the taskbar on the Windows key (Win + Shift + S, Win + Tab…), on Start and on notifications; the
+/// 500 ms housekeeping pass caught it too, but only after it had been seen over the dock.
+unsafe extern "system" fn taskbar_shown_hook(_hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, id_object: i32, _id_child: i32, _thread: u32, _time: u32) {
+    if id_object != 0 || hwnd.is_invalid() {
+        return;
+    }
+    let mut class = [0u16; 32];
+    let len = unsafe { GetClassNameW(hwnd, &mut class) } as usize;
+    let name = String::from_utf16_lossy(&class[..len.min(class.len())]);
+    if name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd" {
+        taskbar::enforce_hidden();
+    }
+}
+
 /// End the sentinel's message loop (app exit). Restoration never depends on it: every exit path
 /// restores the taskbar itself.
 pub fn stop() {
@@ -289,6 +304,8 @@ pub fn start(callback: Callback) {
                 0,
                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
             );
+            // Every window Explorer shows, filtered to its taskbars in the callback (a class-name check, nothing more).
+            let shown_hook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(taskbar_shown_hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
             THREAD_ID.store(GetCurrentThreadId(), Ordering::SeqCst);
             HWND_SENTINEL.store(hwnd.0 as isize, Ordering::SeqCst);
             // Whatever was asked before this thread ran: Alt+Space and the reserved bands.
@@ -308,6 +325,9 @@ pub fn start(callback: Callback) {
             }
             if !hook.is_invalid() {
                 let _ = UnhookWinEvent(hook);
+            }
+            if !shown_hook.is_invalid() {
+                let _ = UnhookWinEvent(shown_hook);
             }
             HWND_SENTINEL.store(0, Ordering::SeqCst);
             let _ = UnregisterHotKey(Some(hwnd), HOTKEY_RESTORE_ID);
