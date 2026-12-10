@@ -808,7 +808,7 @@ export const ja: Dictionary = {
   "settings.glassCaptureHint": "背景のソースと状態",
   "settings.safety": "安全",
   "settings.restoreNow": "今すぐ Windows のタスクバーを復元",
-  "settings.restoreNowHint": "Zima は動作を続けます · Ctrl + Alt + Shift + R と同じ",
+  "settings.restoreNowHint": "Zima は動作を続けます",
   "settings.restoreQuit": "タスクバーを復元して終了",
   "common.done": "完了",
   "settings.group.general": "全般",

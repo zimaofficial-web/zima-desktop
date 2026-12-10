@@ -808,7 +808,7 @@ export const tr: Dictionary = {
   "settings.glassCaptureHint": "Arka plan kaynağı ve durumu",
   "settings.safety": "Güvenlik",
   "settings.restoreNow": "Windows görev çubuğunu şimdi geri yükle",
-  "settings.restoreNowHint": "Zima çalışmaya devam eder · Ctrl + Alt + Shift + R ile aynı",
+  "settings.restoreNowHint": "Zima çalışmaya devam eder",
   "settings.restoreQuit": "Görev çubuğunu geri yükle ve çık",
   "common.done": "Bitti",
   "settings.group.general": "Genel",

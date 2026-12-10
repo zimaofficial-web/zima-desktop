@@ -69,7 +69,7 @@ Every version is on the [Releases page](https://github.com/zimaofficial-web/zima
    (or the [MSI](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64_en-US.msi)
    for managed PCs). Newer versions appear on the [Releases page](https://github.com/zimaofficial-web/zima-desktop/releases/latest).
 2. Run it. If SmartScreen warns you (the app is not signed), click **More info**, then **Run anyway**.
-3. The bar appears at the bottom of the screen. Press **Ctrl + Alt + Shift + R** at any time to get the Windows taskbar back.
+3. The bar appears at the bottom of the screen. Press **Ctrl + Alt + Shift + R** at any time to close Zima and get the Windows taskbar back.
 
 ### macOS
 
@@ -151,7 +151,7 @@ shasum -a 256 Zima_*
 
 ## Good to know
 
-- **Windows: Ctrl + Alt + Shift + R** restores the Windows taskbar at any time (also: right-click the dock › "Restore and quit").
+- **Windows: Ctrl + Alt + Shift + R** closes Zima and restores the Windows taskbar at any time; your settings stay as they are (also: right-click the dock › "Restore and quit").
 - **Hide the dock automatically** (Settings › Dock, Windows): the bar hides when the cursor moves away and comes back at the bottom edge of any screen.
 - Automatic updates: the app checks GitHub Releases for new versions (no other data is sent).
 - No telemetry. Your data stays on your computer: `%APPDATA%\zima` on Windows, `~/Library/Application Support/zima`

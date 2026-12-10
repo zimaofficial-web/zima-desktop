@@ -808,7 +808,7 @@ export const zh: Dictionary = {
   "settings.glassCaptureHint": "背景来源和状态",
   "settings.safety": "安全",
   "settings.restoreNow": "立即恢复 Windows 任务栏",
-  "settings.restoreNowHint": "Zima 继续运行 · 等同于 Ctrl + Alt + Shift + R",
+  "settings.restoreNowHint": "Zima 继续运行",
   "settings.restoreQuit": "恢复任务栏并退出",
   "common.done": "完成",
   "settings.group.general": "常规",

@@ -808,7 +808,7 @@ export const ko: Dictionary = {
   "settings.glassCaptureHint": "배경 소스와 상태",
   "settings.safety": "안전",
   "settings.restoreNow": "지금 Windows 작업 표시줄 복원",
-  "settings.restoreNowHint": "Zima는 계속 실행됩니다 · Ctrl + Alt + Shift + R과 같음",
+  "settings.restoreNowHint": "Zima는 계속 실행됩니다",
   "settings.restoreQuit": "작업 표시줄 복원 후 종료",
   "common.done": "완료",
   "settings.group.general": "일반",

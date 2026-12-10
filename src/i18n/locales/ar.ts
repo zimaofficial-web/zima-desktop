@@ -808,7 +808,7 @@ export const ar: Dictionary = {
   "settings.glassCaptureHint": "مصدر الخلفية وحالتها",
   "settings.safety": "الأمان",
   "settings.restoreNow": "استعادة شريط مهام Windows الآن",
-  "settings.restoreNowHint": "يبقى Zima قيد التشغيل · مثل Ctrl + Alt + Shift + R",
+  "settings.restoreNowHint": "يبقى Zima قيد التشغيل",
   "settings.restoreQuit": "استعادة شريط المهام والخروج",
   "common.done": "تم",
   "settings.group.general": "عام",

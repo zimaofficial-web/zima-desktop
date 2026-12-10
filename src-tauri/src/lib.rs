@@ -70,33 +70,11 @@ pub fn restore_and_quit(app: &AppHandle, reason: &str) {
     app.exit(0);
 }
 
-/// Emergency hotkey: native taskbar back, persist "native" mode, dock re-centered on primary/bottom.
+/// Emergency hotkey (Ctrl+Alt+Shift+R): Windows fully back. The Windows taskbar returns and Zima closes; the settings
+/// are left as they are, so the next start is the usual Zima (it used to switch the taskbar to « Keep » for good, and
+/// the bar then sat above the Windows taskbar on every start).
 fn emergency_restore(app: &AppHandle) {
-    taskbar::restore();
-    let state = app.state::<AppState>();
-    {
-        let mut settings = state.settings.write();
-        settings.taskbar_mode = "native".into();
-        settings.position = "bottom".into();
-        settings.monitor = None;
-        settings.monitor_pinned = false;
-        // `taskbar::restore` gave the whole work area back: keep it that way.
-        settings.window_overlap = "float".into();
-        let _ = settings.save(&state.db);
-    }
-    let settings = state.settings.read().clone();
-    let lang = Lang::parse(&settings.language);
-    let _ = app.emit("settings:changed", &settings);
-    window_manager::relayout_and_broadcast(app);
-    window_manager::push_toast(
-        app,
-        serde_json::json!({
-            "id": "emergency-restore",
-            "title": tr(lang, Text::ToastTaskbarRestored),
-            "subtitle": tr(lang, Text::ToastTaskbarRestoredSub),
-            "kind": "system",
-        }),
-    );
+    restore_and_quit(app, "Ctrl+Alt+Shift+R (emergency)");
 }
 
 fn tray_menu(app: &AppHandle, lang: Lang) -> tauri::Result<Menu<tauri::Wry>> {

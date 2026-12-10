@@ -808,7 +808,7 @@ export const fa: Dictionary = {
   "settings.glassCaptureHint": "منبع و وضعیت پس‌زمینه",
   "settings.safety": "ایمنی",
   "settings.restoreNow": "بازیابی نوار وظیفه ویندوز اکنون",
-  "settings.restoreNowHint": "Zima در حال اجرا می‌ماند · مانند Ctrl + Alt + Shift + R",
+  "settings.restoreNowHint": "Zima در حال اجرا می‌ماند",
   "settings.restoreQuit": "بازیابی نوار وظیفه ویندوز و خروج",
   "common.done": "انجام شد",
   "settings.group.general": "عمومی",

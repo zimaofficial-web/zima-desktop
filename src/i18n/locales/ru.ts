@@ -808,7 +808,7 @@ export const ru: Dictionary = {
   "settings.glassCaptureHint": "Источник и состояние фона",
   "settings.safety": "Безопасность",
   "settings.restoreNow": "Восстановить панель задач Windows сейчас",
-  "settings.restoreNowHint": "Zima продолжает работать · то же, что Ctrl + Alt + Shift + R",
+  "settings.restoreNowHint": "Zima продолжает работать",
   "settings.restoreQuit": "Восстановить панель задач и выйти",
   "common.done": "Готово",
   "settings.group.general": "Общие",

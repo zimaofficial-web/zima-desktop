@@ -808,7 +808,7 @@ export const es: Dictionary = {
   "settings.glassCaptureHint": "Origen y estado del fondo",
   "settings.safety": "Seguridad",
   "settings.restoreNow": "Restaurar ahora la barra de tareas de Windows",
-  "settings.restoreNowHint": "Zima sigue abierto · igual que Ctrl + Alt + Mayús + R",
+  "settings.restoreNowHint": "Zima sigue abierto",
   "settings.restoreQuit": "Restaurar la barra de tareas y salir",
   "common.done": "Hecho",
   "settings.group.general": "General",

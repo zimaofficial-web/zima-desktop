@@ -821,7 +821,7 @@ export const nl: Dictionary = {
   "settings.glassCaptureHint": "Bron en status van de achtergrond",
   "settings.safety": "Veiligheid",
   "settings.restoreNow": "De Windows-taakbalk nu terugzetten",
-  "settings.restoreNowHint": "Zima blijft actief · hetzelfde als Ctrl + Alt + Shift + R",
+  "settings.restoreNowHint": "Zima blijft actief",
   "settings.restoreQuit": "Windows-taakbalk terugzetten en afsluiten",
   "common.done": "Klaar",
   "settings.group.general": "Algemeen",

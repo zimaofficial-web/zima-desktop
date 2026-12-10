@@ -808,7 +808,7 @@ export const de: Dictionary = {
   "settings.glassCaptureHint": "Quelle und Status des Hintergrunds",
   "settings.safety": "Sicherheit",
   "settings.restoreNow": "Windows-Taskleiste jetzt wiederherstellen",
-  "settings.restoreNowHint": "Zima läuft weiter · wie Strg + Alt + Umschalt + R",
+  "settings.restoreNowHint": "Zima läuft weiter",
   "settings.restoreQuit": "Taskleiste wiederherstellen und beenden",
   "common.done": "Fertig",
   "settings.group.general": "Allgemein",
