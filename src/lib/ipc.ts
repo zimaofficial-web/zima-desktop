@@ -99,6 +99,10 @@ export const ipc = {
   /** The desktop picture as a small RGBA thumbnail, for the « Your wallpaper » colours (null: none readable). */
   /** Makes the JPEG the system wallpaper (sent as raw bytes). */
   setWallpaper: (jpeg: Uint8Array) => invoke<void>("set_wallpaper", jpeg),
+  /** Windows: the JPEG becomes the lock screen picture (Windows keeps the lock screen and the sign-in). */
+  setLockScreen: (jpeg: Uint8Array) => invoke<void>("set_lock_screen", jpeg),
+  restoreLockScreen: () => invoke<boolean>("restore_lock_screen"),
+  setLockScreenClean: (on: boolean) => invoke<void>("set_lock_screen_clean", { on }),
   /** Puts back the user's own picture from before the first Zima wallpaper; false if there was none to restore. */
   restoreWallpaper: () => invoke<boolean>("restore_wallpaper"),
   /** Starts / stops the moving wallpaper behind the desktop icons (Windows); resolves to whether it runs. */

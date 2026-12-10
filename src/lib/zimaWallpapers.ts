@@ -172,14 +172,55 @@ export function drawWallpaper(g: CanvasRenderingContext2D, w: number, h: number,
   (design === "line" ? line : design === "waves" ? waves : flow)(g, w, h, colors, t);
 }
 
-/** A still picture of `design` at `w` × `h` pixels, as JPEG bytes (what the system wallpaper is set to). */
-export async function renderWallpaper(design: ZimaDesign, colors: WallColors, w: number, h: number): Promise<Uint8Array> {
+/**
+ * The Zima mark (design/logo/new): the slanted Z and the link line in `ink`, the device dot in Zima blue, `size`
+ * pixels high with its top-left corner at `x, y`.
+ */
+export function drawZimaMark(g: CanvasRenderingContext2D, x: number, y: number, size: number, ink: string): void {
+  // The mark's own box in its 512-unit drawing (see BrandGlyph): x 28..464, y 92..438.
+  const k = size / 346;
+  g.save();
+  g.translate(x - 28 * k, y - 92 * k);
+  g.scale(k, k);
+  g.save();
+  g.translate(70, 0);
+  g.transform(1, 0, Math.tan((-16 * Math.PI) / 180), 1, 0, 0);
+  g.strokeStyle = ink;
+  g.lineWidth = 46;
+  g.lineJoin = "miter";
+  g.miterLimit = 10;
+  g.lineCap = "square";
+  g.stroke(new Path2D("M150 122 H340 L160 290 H352"));
+  g.fillStyle = ink;
+  g.fill(new Path2D("M151 267 L58 313 L200 313 Z"));
+  g.restore();
+  g.fillStyle = ink;
+  g.fill(new Path2D("M60 408 Q258 362 452 318 Q258 376 60 412 Z"));
+  g.fillStyle = "#3D9BFF";
+  g.beginPath();
+  g.arc(256, 398, 32, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+/**
+ * A still picture of `design` at `w` × `h` pixels, as JPEG bytes (what the system wallpaper is set to). `logo` adds the
+ * Zima mark in the top-left corner (the lock screen picture: Windows puts its clock in the middle and its own
+ * controls along the bottom, so that corner stays free).
+ */
+export async function renderWallpaper(design: ZimaDesign, colors: WallColors, w: number, h: number, logo = false): Promise<Uint8Array> {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext("2d");
   if (!g) throw new Error("no canvas");
   drawWallpaper(g, w, h, design, colors, 0);
+  if (logo) {
+    const size = Math.round(h * 0.065);
+    g.globalAlpha = 0.9;
+    drawZimaMark(g, Math.round(h * 0.05), Math.round(h * 0.05), size, colors.ink);
+    g.globalAlpha = 1;
+  }
   // A little grain so the gradients never band on 8-bit screens.
   const grain = g.getImageData(0, 0, w, h);
   const d = grain.data;
@@ -243,6 +284,56 @@ export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onErr
     if (!enabled) return;
     void ipc.liveWallpaper(!!design && live).catch(() => undefined);
   }, [enabled, design, live]);
+}
+
+const LOCK_KEY = "zima.lockscreen.applied";
+
+/**
+ * Main dock only, Windows: keeps the lock screen picture on the chosen Zima design (with the mark when asked), redrawn
+ * when the theme or accent changes, and Windows' tips off or back. Windows keeps the lock screen and the sign-in.
+ */
+export function useLockScreenSync(s: Settings | null, enabled: boolean, onError: (msg: string) => void): void {
+  const design = s?.lockScreen ?? "";
+  const logo = s?.lockScreenLogo ?? true;
+  const clean = s?.lockScreenClean ?? false;
+  const theme = s?.theme;
+  const accent = s?.accent;
+  const report = useRef(onError);
+  report.current = onError;
+  useEffect(() => {
+    if (!enabled || !theme || !accent) return;
+    if (!design) {
+      if (localStorage.getItem(LOCK_KEY)) {
+        localStorage.removeItem(LOCK_KEY);
+        void ipc.restoreLockScreen().catch(() => undefined);
+      }
+      return;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.min(3840, Math.round(window.screen.width * dpr));
+    const h = Math.min(2400, Math.round(window.screen.height * dpr));
+    const colors = settingsWallColors({ theme, accent });
+    const key = JSON.stringify([design, logo, colors, w, h]);
+    if (localStorage.getItem(LOCK_KEY) === key) return;
+    const timer = window.setTimeout(() => {
+      renderWallpaper(design, colors, w, h, logo)
+        .then((jpeg) => ipc.setLockScreen(jpeg))
+        .then(() => localStorage.setItem(LOCK_KEY, key))
+        .catch((e) => report.current(errorMessage(e)));
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [enabled, design, logo, theme, accent]);
+  const cleanApplied = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!enabled || cleanApplied.current === clean) return;
+    // Not on the first start with it off: there is nothing of Zima's to undo then.
+    if (cleanApplied.current === null && !clean) {
+      cleanApplied.current = clean;
+      return;
+    }
+    cleanApplied.current = clean;
+    void ipc.setLockScreenClean(clean).catch((e) => report.current(errorMessage(e)));
+  }, [enabled, clean]);
 }
 
 /**

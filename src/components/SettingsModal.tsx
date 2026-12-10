@@ -58,7 +58,7 @@ import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOver
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAmbientColors } from "../lib/useAmbient";
 import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "../lib/wallpaper";
-import { settingsWallColors, useMovingWallpaper, ZIMA_DESIGNS, type WallColors, type ZimaDesign } from "../lib/zimaWallpapers";
+import { drawWallpaper, drawZimaMark, settingsWallColors, useMovingWallpaper, ZIMA_DESIGNS, type WallColors, type ZimaDesign } from "../lib/zimaWallpapers";
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
@@ -658,6 +658,80 @@ function ZimaWallpapers({ s }: { s: Settings }) {
   );
 }
 
+/** A lock screen tile: the design with the mark, under a clock like Windows' own, so the result is recognisable. */
+function LockTile({ design, colors, logo }: { design: ZimaDesign; colors: WallColors; logo: boolean }) {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const el = canvas.current;
+    const g = el?.getContext("2d");
+    if (!el || !g) return;
+    el.width = 236;
+    el.height = 132;
+    drawWallpaper(g, el.width, el.height, design, colors, 0);
+    if (logo) drawZimaMark(g, 7, 7, 10, colors.ink);
+    g.fillStyle = colors.dark ? "rgb(255 255 255 / 0.92)" : "rgb(20 20 20 / 0.85)";
+    g.textAlign = "center";
+    g.font = "600 30px Segoe UI Variable, Segoe UI, system-ui, sans-serif";
+    g.fillText("9:41", el.width / 2, 52);
+    g.font = "500 10px Segoe UI Variable, Segoe UI, system-ui, sans-serif";
+    g.fillText("Thursday, December 10", el.width / 2, 68);
+  }, [design, colors, logo]);
+  return <canvas ref={canvas} className="block h-full w-full" />;
+}
+
+/** Settings › Appearance › Lock screen (Windows): the picture in a Zima design, and Windows' tips off. */
+function LockScreen({ s }: { s: Settings }) {
+  const { t } = useI18n();
+  const colors = settingsWallColors(s);
+  const chosen = s.lockScreen ?? "";
+  const logo = s.lockScreenLogo ?? true;
+  const tile = (id: "" | ZimaDesign, label: string, body: ReactNode) => (
+    <button
+      key={id || "own"}
+      role="radio"
+      aria-checked={chosen === id}
+      data-testid={`lock-${id || "own"}`}
+      className="lb-focus flex w-[118px] flex-col items-center gap-1.5 rounded-xl border-none bg-transparent p-0"
+      onClick={() => update((x) => ({ ...x, lockScreen: id }))}
+    >
+      <span
+        className="block h-[66px] w-full overflow-hidden rounded-[12px]"
+        style={{ outline: chosen === id ? "2px solid var(--set-accent)" : "1px solid var(--g-hair)", outlineOffset: chosen === id ? 3 : 0, transition: "outline-color 200ms" }}
+      >
+        {body}
+      </span>
+      <span className="text-[11.5px]" style={{ fontWeight: chosen === id ? 650 : 450, color: chosen === id ? "var(--lb-text)" : "var(--lb-muted)" }}>
+        {label}
+      </span>
+    </button>
+  );
+  return (
+    <Section title={t("lock.title")} description={t("lock.desc")}>
+      <div className="flex flex-wrap gap-2.5 py-2" role="radiogroup" aria-label={t("lock.title")}>
+        {tile(
+          "",
+          t("lock.own"),
+          <span className="grid h-full w-full place-items-center px-2 text-center text-[11px] lb-muted" style={{ background: "color-mix(in oklch, var(--lb-text) 6%, transparent)" }}>
+            {t("lock.ownHint")}
+          </span>,
+        )}
+        {ZIMA_DESIGNS.map((d) => tile(d, t(`wall.${d}`), <LockTile design={d} colors={colors} logo={logo} />))}
+      </div>
+      <Row label={t("lock.logo")} hint={t("lock.logoHint")}>
+        <Toggle label={t("lock.logo")} checked={logo} disabled={!chosen} onChange={(v) => update((x) => ({ ...x, lockScreenLogo: v }))} />
+      </Row>
+      <Row label={t("lock.clean")} hint={t("lock.cleanHint")}>
+        <Toggle label={t("lock.clean")} checked={s.lockScreenClean ?? false} onChange={(v) => update((x) => ({ ...x, lockScreenClean: v }))} />
+      </Row>
+      <Row label={t("lock.more")} hint={t("lock.moreHint")}>
+        <button className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]" onClick={() => void ipc.openTarget("ms-settings:lockscreen").catch(() => undefined)}>
+          <Lock size={12} /> {t("lock.open")}
+        </button>
+      </Row>
+    </Section>
+  );
+}
+
 function AppearanceTab({ s }: { s: Settings }) {
   const { t } = useI18n();
   // The « Your wallpaper » tile and tint drop show the picture's real colours while this tab is open.
@@ -767,6 +841,7 @@ function AppearanceTab({ s }: { s: Settings }) {
         </div>
       </Section>
       <ZimaWallpapers s={s} />
+      {IS_WINDOWS && <LockScreen s={s} />}
       <Section span={1} title={t("settings.dockRadius")} description={t("settings.dockRadiusHint")}>
         <div className="flex justify-center pt-1">
           <RadialDial label={t("settings.radius")} value={s.dockRadius ?? 22} min={8} max={34} step={1} format={(v) => `${Math.round(v)}px`} onChange={(dockRadius) => update((x) => ({ ...x, dockRadius }))} />

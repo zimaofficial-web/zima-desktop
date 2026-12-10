@@ -276,7 +276,7 @@ fn current_path() -> Option<PathBuf> {
 
 /// `file:///home/me/My%20Pictures/a.jpg` -> `/home/me/My Pictures/a.jpg`.
 #[cfg(all(unix, not(target_os = "macos")))]
-fn file_path(uri: &str) -> PathBuf {
+pub(crate) fn file_path(uri: &str) -> PathBuf {
     let raw = uri.strip_prefix("file://").unwrap_or(uri).as_bytes();
     let mut out = Vec::with_capacity(raw.len());
     let mut i = 0;

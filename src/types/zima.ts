@@ -140,6 +140,12 @@ export interface Settings {
   zimaWallpaper: "" | "flow" | "line" | "waves";
   /** The Zima wallpaper moves behind the desktop icons (Windows). */
   liveWallpaper: boolean;
+  /** Windows lock screen picture drawn by Zima ("" = the user's own). */
+  lockScreen?: "" | "flow" | "line" | "waves";
+  /** The Zima mark in a corner of the lock screen picture. */
+  lockScreenLogo?: boolean;
+  /** Windows' tips and fun facts off over the lock screen. */
+  lockScreenClean?: boolean;
   /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */
   musicRhythm: "off" | "pulse" | "bounce" | "bar";
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */

@@ -230,6 +230,12 @@ pub struct Settings {
     pub zima_wallpaper: String,
     /// The Zima wallpaper moves, behind the desktop icons (Windows; off by default).
     pub live_wallpaper: bool,
+    /// Windows lock screen picture drawn by Zima: "" (the user's own) | "flow" | "line" | "waves".
+    pub lock_screen: String,
+    /// The Zima mark in a corner of that picture.
+    pub lock_screen_logo: bool,
+    /// Windows' tips and « fun facts » off over the lock screen.
+    pub lock_screen_clean: bool,
     /// The dock moves with the music playing: "off" | "pulse" (the glow breathes, default) | "bounce" (the bar swells
     /// on the beat) | "bar" (a light line along its edge). Windows.
     pub music_rhythm: String,
@@ -328,6 +334,9 @@ impl Default for Settings {
             icon_style: "original".into(),
             zima_wallpaper: String::new(),
             live_wallpaper: false,
+            lock_screen: String::new(),
+            lock_screen_logo: true,
+            lock_screen_clean: false,
             music_rhythm: "pulse".into(),
             glass_bulge: true,
             capture_visible: false,

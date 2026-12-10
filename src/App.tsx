@@ -12,7 +12,7 @@ import { patchSettings, useSettings } from "./lib/hooks";
 import { listen } from "@tauri-apps/api/event";
 import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "./lib/wallpaper";
 import { broadcast, ipc, isExtraDock, subscribe } from "./lib/ipc";
-import { settingsWallColors, useMovingWallpaper, useZimaWallpaperSync } from "./lib/zimaWallpapers";
+import { settingsWallColors, useLockScreenSync, useMovingWallpaper, useZimaWallpaperSync } from "./lib/zimaWallpapers";
 import { installTooltips } from "./lib/tooltips";
 import { installActivityTrail, installErrorReporter } from "./lib/reportErrors";
 
@@ -55,6 +55,8 @@ function DockWindow() {
   const { t } = useI18n();
   // Zima wallpaper in the theme's colours (main dock only: one painter for the desktop).
   useZimaWallpaperSync(settings, !isExtraDock, (msg) => void ipc.pushToast({ id: "zima-wallpaper", kind: "system", title: t("wall.failed"), subtitle: msg }).catch(() => undefined));
+  // The Windows lock screen picture in the same design (Windows keeps the lock screen and the sign-in).
+  useLockScreenSync(settings, !isExtraDock && /windows/i.test(navigator.userAgent), (msg) => void ipc.pushToast({ id: "zima-lockscreen", kind: "system", title: t("lock.failed"), subtitle: msg }).catch(() => undefined));
   // Explorer's desktop layer wasn't found: say so and leave the still picture.
   useEffect(() => {
     if (isExtraDock) return;

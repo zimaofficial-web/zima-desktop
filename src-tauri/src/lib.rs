@@ -6,6 +6,7 @@ mod graphics;
 mod i18n;
 mod link;
 mod live_wallpaper;
+mod lockscreen;
 mod lru;
 mod page_watchdog;
 mod providers;
@@ -38,10 +39,11 @@ const TRAY_ID: &str = "zima-tray";
 pub const RESTORE_TASKBAR_FLAG: &str = "--restore-taskbar";
 
 /// `zima --restore-taskbar` (the uninstaller runs it after closing Zima): the taskbar back as it was before Zima, and
-/// the desktop keeps its picture once Zima's files are gone.
+/// the desktop keeps its picture once Zima's files are gone, and the lock screen gets the user's own picture back.
 pub fn restore_taskbar() {
     taskbar::repair_standalone();
     wallpaper::keep_after_zima();
+    lockscreen::restore_after_zima();
 }
 
 /// Entry point of the out-of-process taskbar guardian (see win32/guardian.rs).
@@ -215,6 +217,9 @@ pub fn run() {
             wallpaper::wallpaper_sample,
             wallpaper::set_wallpaper,
             wallpaper::restore_wallpaper,
+            lockscreen::set_lock_screen,
+            lockscreen::restore_lock_screen,
+            lockscreen::set_lock_screen_clean,
             live_wallpaper::live_wallpaper,
             rhythm::music_rhythm,
             link::app::link_overview,
