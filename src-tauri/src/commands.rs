@@ -138,7 +138,11 @@ pub fn get_dock_layout(app: AppHandle) -> Result<DockLayout, String> {
 /// `rects` are physical pixels relative to the calling window. `capture_all` makes the whole
 /// window interactive (used during drags and while a menu is open).
 #[tauri::command]
-pub fn set_hit_regions(window: WebviewWindow, rects: Vec<HitRect>, capture_all: bool, hold: bool, css_width: f64) {
+pub fn set_hit_regions(app: AppHandle, window: WebviewWindow, rects: Vec<HitRect>, capture_all: bool, hold: bool, css_width: f64) {
+    // A bar measured and drawn is a page that is up, even if its « ready » never arrived (lost at a cold boot).
+    if window.label() == "dock" && !rects.is_empty() && !window_manager::dock_reported() {
+        dock_page_up(&app, "dock");
+    }
     window_manager::set_hit_regions(window, rects, capture_all, hold, css_width);
 }
 
@@ -150,7 +154,12 @@ pub fn search_hotkey_status() -> &'static str {
 
 #[tauri::command]
 pub fn overlay_ready(app: AppHandle, window: WebviewWindow) {
-    let label = window.label().to_string();
+    dock_page_up(&app, window.label());
+}
+
+/// The overlay's page is up: show it, and for the main dock apply the taskbar mode (once).
+fn dock_page_up(app: &AppHandle, label: &str) {
+    let label = label.to_string();
     // Win32 show + SetWindowPos belong on the main thread.
     let h = app.clone();
     let _ = app.run_on_main_thread(move || {

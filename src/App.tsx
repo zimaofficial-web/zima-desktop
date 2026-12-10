@@ -169,7 +169,15 @@ export default function App() {
     document.documentElement.dataset.window = kind;
     // The backend keeps dock/toast hidden until the page is up (a cold WebView2 at boot would show
     // opaque rectangles). Not rAF: a hidden webview never draws a frame.
-    if (kind === "dock" || kind === "toast") void ipc.overlayReady().catch(() => {});
+    // Retried until it gets through: at a cold sign-in the first call can fail, and the dock then stayed hidden
+    // behind the fallback with the Windows taskbar still up next to it.
+    let readyTimer = 0;
+    const report = (attempt: number) => {
+      ipc.overlayReady().catch(() => {
+        if (attempt < 60) readyTimer = window.setTimeout(() => report(attempt + 1), 1000);
+      });
+    };
+    if (kind === "dock" || kind === "toast") report(0);
     // Native context menu would look foreign in every zima window.
     const block = (e: MouseEvent) => {
       if (!(e.target as HTMLElement).closest("input, textarea")) e.preventDefault();
@@ -180,6 +188,7 @@ export default function App() {
     const stopErrors = installErrorReporter();
     const stopTrail = kind === "dock" ? installActivityTrail() : undefined;
     return () => {
+      window.clearTimeout(readyTimer);
       window.removeEventListener("contextmenu", block);
       stopTips?.();
       stopErrors();

@@ -410,7 +410,12 @@ pub fn run() {
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(30));
                 if !window_manager::dock_reported() {
-                    win32::exit_log("the dock page did not come up within 30 s: the taskbar is left as it is");
+                    win32::exit_log("the dock page did not come up within 30 s: reloading it; the taskbar waits for it");
+                    // A webview started at sign-in can sit idle until something wakes it (it came up on the first
+                    // click): load the page again. Its report, or its first drawn bar, then hides the taskbar.
+                    if let Some(dock) = ready_handle.get_webview_window("dock") {
+                        let _ = dock.reload();
+                    }
                 }
                 let h = ready_handle.clone();
                 let _ = ready_handle.run_on_main_thread(move || window_manager::mark_overlay_ready(&h, "dock"));

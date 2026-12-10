@@ -18,3 +18,10 @@
 
 ; Not on install / update: the Zima being replaced may predate --restore-taskbar (it would just start). The new Zima
 ; repairs the taskbar itself on its first start (taskbar::init reads the saved state).
+
+; Installed from a downloaded setup.exe, the program can carry Windows' « came from the internet » mark: then every
+; start with Windows stops on « Open File - Security Warning » and Zima only runs once it is approved by a click.
+; The user already chose to install it: drop the mark from the installed program (an empty result when there is none).
+!macro NSIS_HOOK_POSTINSTALL
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe:Zone.Identifier"
+!macroend
