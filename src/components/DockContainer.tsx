@@ -682,7 +682,9 @@ export function DockContainer() {
     ["--lb-card-radius" as string]: `${concentric(dockRadius, size.padding)}px`,
     // Side dock: 25 % thicker than the preset (square tiles and icons grow with it; Large = 72.5 px, inside
     // the backend's 80 px VERTICAL_THICKNESS column).
-    ...(vertical && { ["--lb-height" as string]: `${size.height * SIDE_SCALE}px`, ["--lb-icon" as string]: `${Math.round(size.icon * SIDE_SCALE)}px` }),
+    // A side dock is wider (room for the tiles' labels), but app icons keep the bottom dock's size:
+    // scaled up with it they looked oversized next to everything else.
+    ...(vertical && { ["--lb-height" as string]: `${size.height * SIDE_SCALE}px` }),
     height: vertical ? undefined : "var(--lb-height)",
     width: vertical ? "var(--lb-height)" : full ? "100%" : undefined,
     justifyContent: full ? "center" : undefined,

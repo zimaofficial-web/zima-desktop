@@ -133,6 +133,7 @@ function AppButton(props: {
   /** Place on the dock: tinted icons change colour one after another, in a wave from the first. */
   index: number;
 }) {
+  const vertical = useHub((st) => st.position === "left" || st.position === "right");
   const { app, onError, onHoverStart, onHoverEnd, onDismissPreview, onChanged, dropTarget, dropCount, drag, dragStyle, index } = props;
   const { t } = useI18n();
   const icon = useIcon(app.iconKey);
@@ -295,8 +296,9 @@ function AppButton(props: {
         data-mag=""
         data-mag-label={app.name}
         data-app-id={app.id}
-        className="lb-icon-btn lb-focus relative flex h-full shrink-0 flex-col items-center justify-center rounded-[12px]"
-        style={{ width: "calc(var(--lb-icon) + 12px)", ...dragStyle }}
+        className={`lb-icon-btn lb-focus relative flex shrink-0 flex-col items-center justify-center rounded-[12px] ${vertical ? "" : "h-full"}`}
+        // Square on a side dock (one icon per row), full height on a horizontal one.
+        style={{ width: "calc(var(--lb-icon) + 12px)", ...(vertical && { height: "calc(var(--lb-icon) + 10px)" }), ...dragStyle }}
         title={app.windows.length === 1 ? app.windows[0].title : app.name}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -661,7 +663,11 @@ export function PinnedRunningApps({ preview: previewProp }: WidgetProps) {
       {hover && hovered && (
         <WindowPreviewCard app={hovered} anchor={hover.rect} onPointerEnter={keepPreview} onPointerLeave={scheduleClose} onDone={dismissPreview} />
       )}
-      <div className="lb-apps-sep mx-[calc(var(--lb-gap)+2px)] h-[55%] w-px shrink-0" style={{ background: "var(--lb-track)" }} aria-hidden />
+      <div
+        className={`lb-apps-sep shrink-0 ${vertical ? "my-[calc(var(--lb-gap)+2px)] h-px w-[55%]" : "mx-[calc(var(--lb-gap)+2px)] h-[55%] w-px"}`}
+        style={{ background: "var(--lb-track)" }}
+        aria-hidden
+      />
     </div>
   );
 }
