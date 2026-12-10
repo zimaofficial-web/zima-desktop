@@ -81,14 +81,9 @@ pub fn update_settings(app: AppHandle, state: State<'_, AppState>, mut settings:
     if previous.taskbar_mode != settings.taskbar_mode {
         taskbar::apply(TaskbarMode::parse(&settings.taskbar_mode));
     }
-    if previous.position != settings.position
-        || previous.size != settings.size
-        || previous.monitor != settings.monitor
-        || previous.dock_all_monitors != settings.dock_all_monitors
-        || previous.dock_offset != settings.dock_offset
-        || previous.full_width != settings.full_width
-        || previous.reserves_space() != settings.reserves_space()
-    {
+    if settings.layout_differs_from(&previous) {
+        // Kept on screen, the taskbar takes its edge back from the dock; hidden, the dock
+        // returns to the edge. Either way the dock must relayout, not wait for a restart.
         window_manager::relayout_and_broadcast(&app);
     }
     if previous.search_hotkey != settings.search_hotkey {

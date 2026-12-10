@@ -487,6 +487,21 @@ impl Settings {
         self.window_overlap == "reserve" && !self.auto_hide_dock
     }
 
+    /// Does the dock need to be laid out again because one of these changed against `previous`?
+    /// Every field here feeds `window_manager::layout_windows` (position, span, reserved band, or
+    /// the taskbar edge). Keeping the list in one place stops a settings-dashboard save from
+    /// changing the taskbar or an edge and leaving the dock put until the next restart.
+    pub fn layout_differs_from(&self, previous: &Settings) -> bool {
+        self.taskbar_mode != previous.taskbar_mode
+            || self.position != previous.position
+            || self.size != previous.size
+            || self.monitor != previous.monitor
+            || self.dock_all_monitors != previous.dock_all_monitors
+            || self.dock_offset != previous.dock_offset
+            || self.full_width != previous.full_width
+            || self.reserves_space() != previous.reserves_space()
+    }
+
     /// A full-width bar: the setting on a top / bottom dock (side docks stay columns).
     pub fn full_bar(&self) -> bool {
         self.full_width && !matches!(self.position.as_str(), "left" | "right")
@@ -525,6 +540,25 @@ mod tests {
         assert_eq!(s.start_button_fit, "cover");
         let d = Settings::default();
         assert_eq!((d.start_button_image_path, d.start_button_width, d.start_button_fit.as_str()), (None, 1.0, "cover"));
+    }
+
+    #[test]
+    fn changing_the_taskbar_mode_relayouts_the_dock() {
+        // A settings-dashboard save that only flips the taskbar must still move the dock, or the
+        // bar sits over / beside the Windows taskbar until the next restart (the reported bug).
+        let hidden = Settings { taskbar_mode: "completely_hidden".into(), ..Settings::default() };
+        let keep = Settings { taskbar_mode: "native".into(), ..Settings::default() };
+        assert!(keep.layout_differs_from(&hidden), "taskbar mode change must trigger a relayout");
+        assert!(hidden.layout_differs_from(&keep));
+        // A change that touches nothing the dock's geometry depends on does not relayout.
+        let a = Settings { do_not_disturb: false, ..Settings::default() };
+        let b = Settings { do_not_disturb: true, ..Settings::default() };
+        assert!(!b.layout_differs_from(&a), "a non-layout setting must not force a relayout");
+        // The other geometry fields each still trigger it.
+        assert!(Settings { position: "left".into(), ..Settings::default() }.layout_differs_from(&a));
+        assert!(Settings { size: "large".into(), ..Settings::default() }.layout_differs_from(&a));
+        assert!(Settings { full_width: !a.full_width, ..Settings::default() }.layout_differs_from(&a));
+        assert!(Settings { window_overlap: "reserve".into(), auto_hide_dock: false, ..Settings::default() }.layout_differs_from(&a));
     }
 
     #[test]
