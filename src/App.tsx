@@ -15,6 +15,7 @@ import { broadcast, ipc, isExtraDock, subscribe } from "./lib/ipc";
 import { settingsWallColors, useLockScreenSync, useMovingWallpaper, useZimaWallpaperSync } from "./lib/zimaWallpapers";
 import { installTooltips } from "./lib/tooltips";
 import { useFocusWatcher } from "./lib/focus";
+import { useChargingWatcher } from "./lib/charging";
 import { installActivityTrail, installErrorReporter } from "./lib/reportErrors";
 
 // One chunk per window: each WebView2 renderer parses and keeps only the code it shows (the toast
@@ -60,6 +61,18 @@ function DockWindow() {
   useLockScreenSync(settings, !isExtraDock && /windows/i.test(navigator.userAgent), (msg) => void ipc.pushToast({ id: "zima-lockscreen", kind: "system", title: t("lock.failed"), subtitle: msg }).catch(() => undefined));
   // « focus 25 » from the search bar: one place ends it on time, for every window.
   useFocusWatcher(!isExtraDock, (minutes) => void ipc.pushToast({ id: "focus-done", kind: "system", title: t("focus.done"), subtitle: t("focus.doneSub", { minutes }) }).catch(() => undefined));
+  // Charger in / out: a popup that comes up whether or not the dock is in view (even behind a game).
+  useChargingWatcher(!isExtraDock, (state, percent) =>
+    void ipc
+      .pushToast({
+        id: "charging",
+        kind: "system",
+        title: state === "plugged" ? t("power.charging") : t("power.onBattery"),
+        subtitle: percent !== null ? t("power.atPercent", { percent }) : undefined,
+        durationMs: 3500,
+      })
+      .catch(() => undefined),
+  );
   // Explorer's desktop layer wasn't found: say so and leave the still picture.
   useEffect(() => {
     if (isExtraDock) return;
