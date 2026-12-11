@@ -105,17 +105,26 @@ mod desktop {
             let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
             let (cx, cy) = (x - vx, y - vy);
 
-            if let Ok(icons) = FindWindowExW(Some(progman), None, w!("SHELLDLL_DefView"), None) {
-                // Windows 11 24H2+: inside Progman, right below the icons; layered, so the desktop composes it.
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_LAYERED.0) as isize);
-                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
-                if SetParent(hwnd, Some(progman)).is_err() {
-                    return false;
+            // Pick the method by the real Windows build, not by probing where SHELLDLL_DefView sits: on
+            // Windows 10 the icons can still hang off Progman, and taking the 24H2 branch there dropped a
+            // layered window *over* the desktop that ate every click — the user was locked out of their own
+            // desktop. 24H2 is build 26100; only there does the icon layer live inside Progman.
+            if crate::win32::os::version().build >= 26100 {
+                if let Ok(icons) = FindWindowExW(Some(progman), None, w!("SHELLDLL_DefView"), None) {
+                    // Windows 11 24H2+: inside Progman, right below the icons; layered, so the desktop composes it.
+                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_LAYERED.0) as isize);
+                    let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+                    if SetParent(hwnd, Some(progman)).is_err() {
+                        return false;
+                    }
+                    return SetWindowPos(hwnd, Some(icons), cx, cy, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW).is_ok();
                 }
-                return SetWindowPos(hwnd, Some(icons), cx, cy, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW).is_ok();
             }
 
-            // Before 24H2: the top-level WorkerW that follows the window holding the icons.
+            // Windows 10 and Windows 11 before 24H2: the top-level WorkerW that follows the window holding the
+            // icons. Our window goes inside it, behind the icon layer, so clicks always reach the desktop. If no
+            // such WorkerW is found we return false and the caller tears the window down — the picture simply does
+            // not turn on, rather than ever blocking the desktop.
             unsafe extern "system" fn find(top: HWND, lparam: LPARAM) -> BOOL {
                 unsafe {
                     if FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), None).is_ok() {
