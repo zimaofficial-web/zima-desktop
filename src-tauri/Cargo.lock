@@ -6744,7 +6744,7 @@ dependencies = [
 
 [[package]]
 name = "zima"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "arboard",
  "base64 0.23.1",
