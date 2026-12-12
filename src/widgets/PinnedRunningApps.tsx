@@ -21,6 +21,7 @@ import { canElevate, errorMessage, ipc, isExtraDock, subscribe } from "../lib/ip
 import { patchSettings, usePreview, useSettings } from "../lib/hooks";
 import { exeKey, moveId, orderApps, stepVolume } from "../lib/dockApps";
 import { pushDragCapture } from "../lib/hitRegions";
+import { useTintedIcon } from "../lib/iconTint";
 import { isRtl } from "../lib/rtl";
 import type { AppAudio, AppEntry, BrowserProfile, RecentItem, WidgetProps } from "../types/zima";
 
@@ -136,7 +137,7 @@ function AppButton(props: {
   const vertical = useHub((st) => st.position === "left" || st.position === "right");
   const { app, onError, onHoverStart, onHoverEnd, onDismissPreview, onChanged, dropTarget, dropCount, drag, dragStyle, index } = props;
   const { t } = useI18n();
-  const icon = useIcon(app.iconKey);
+  const icon = useTintedIcon(useIcon(app.iconKey));
   const [menu, setMenu] = useState(false);
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [recent, setRecent] = useState<RecentItem[]>([]);

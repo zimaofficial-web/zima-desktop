@@ -1,7 +1,7 @@
 // Surface themes + size presets, applied as CSS custom properties on <html>.
 
 import type { GlassTint, SizePreset, SizeTokens, ThemeId, ThemeTokens } from "../types/zima";
-import { fromOklch, parseHex, toOklch } from "../lib/ambient";
+import { setTintParams } from "../lib/iconTint";
 
 /**
  * A matte bar in the tile colour of one app-icon render (printed by scripts/gen-app-icons.py), built like Beige:
@@ -288,29 +288,6 @@ export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string,
     .catch(() => undefined);
 }
 
-/**
- * « Tinted » app icons: an SVG filter that turns an icon into tones of the accent (dark shadows, the accent itself in
- * the mid-tones, a pale highlight), so its drawing stays readable. Used by `.lb-tintable` in index.css.
- */
-function setIconTint(accent: string): void {
-  const rgb = parseHex(accent) ?? [10, 132, 255];
-  const base = toOklch(...rgb);
-  const tone = (l: number) => fromOklch({ l, c: Math.min(base.c, l > 0.85 ? 0.05 : 0.2), h: base.h }).map((v) => (v / 255).toFixed(3));
-  const [dark, mid, pale] = [tone(0.24), rgb.map((v) => (v / 255).toFixed(3)), tone(0.95)];
-  const id = "lb-tint-defs";
-  let svg: Element | null = document.getElementById(id);
-  if (!svg) {
-    const made = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    made.id = id;
-    made.setAttribute("aria-hidden", "true");
-    made.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden");
-    document.body.appendChild(made);
-    svg = made;
-  }
-  const table = (i: number) => `${dark[i]} ${mid[i]} ${pale[i]}`;
-  svg.innerHTML = `<filter id="lb-tint" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="table" tableValues="${table(0)}"/><feFuncG type="table" tableValues="${table(1)}"/><feFuncB type="table" tableValues="${table(2)}"/></feComponentTransfer></filter>`;
-}
-
 function setTheme(themeId: ThemeId, sizeId: SizePreset, accent: string, iconStyle: "original" | "tinted"): void {
   const theme = THEMES[themeId] ?? THEMES["liquid-glass"];
   const size = SIZES[sizeId] ?? SIZES.medium;
@@ -354,7 +331,8 @@ function setTheme(themeId: ThemeId, sizeId: SizePreset, accent: string, iconStyl
   }
   iconLook = look;
   root.dataset.icons = iconStyle;
-  setIconTint(accent);
+  // Icons are recoloured on a canvas (src/lib/iconTint.ts), not with a live SVG/GPU filter.
+  setTintParams(iconStyle, accent);
   root.dataset.scheme = theme.scheme;
   root.style.colorScheme = theme.scheme;
 }

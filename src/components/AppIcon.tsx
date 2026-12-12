@@ -3,6 +3,7 @@
 import { AppWindow } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ipc } from "../lib/ipc";
+import { useTintedIcon } from "../lib/iconTint";
 
 /** Bounded per-window icon cache (the backend LRU holds the PNGs; this only avoids re-asking). */
 const ICONS = new Map<string, string | null>();
@@ -33,7 +34,7 @@ export function useIcon(path: string): string | null {
 
 /** `wave`: place in a grid, so tinted icons change colour one after another. */
 export function AppIcon({ iconKey, size = 24, wave = 0 }: { iconKey: string; size?: number; wave?: number }) {
-  const url = useIcon(iconKey);
+  const url = useTintedIcon(useIcon(iconKey));
   return url ? (
     <img src={url} alt="" className="lb-tintable shrink-0 object-contain" style={{ width: size, height: size, ["--lb-i" as string]: wave }} draggable={false} />
   ) : (
