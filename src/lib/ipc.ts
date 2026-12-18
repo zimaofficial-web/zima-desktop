@@ -112,6 +112,8 @@ export const ipc = {
   /** Starts / stops the speakers' loudness stream (`audio:level` events, Windows); resolves to whether it runs. */
   musicRhythm: (on: boolean, fps?: number) => invoke<boolean>("music_rhythm", { on, fps }),
   liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
+  /** Shows / hides the desktop-widgets board (Windows); resolves to whether it is on. */
+  desktopWidgets: (on: boolean) => invoke<boolean>("desktop_widgets", { on }),
   wallpaperSample: () => invoke<{ stamp: string; side: number; rgba: number[] } | null>("wallpaper_sample"),
   /** `icon`: the dock icon's screen rect [l, t, r, b] in physical px, for the genie minimize / restore. */
   activateWindow: (hwnd: number, icon?: [number, number, number, number]) => invoke<void>("activate_window", { hwnd, icon: icon ?? null }),

@@ -150,6 +150,8 @@ export interface Settings {
   showLyrics: boolean;
   /** Dynamic Island: a persistent pill above the dock for the playing track, expanding on hover. Off by default. */
   dynamicIsland: boolean;
+  /** Desktop widgets: a summon-over-the-screen board of draggable cards (clock, now playing, weather). Off by default. */
+  desktopWidgets: boolean;
   /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */
   musicRhythm: "off" | "pulse" | "bounce" | "bar";
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */

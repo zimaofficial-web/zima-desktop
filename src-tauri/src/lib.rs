@@ -1,5 +1,6 @@
 mod app_icon;
 mod commands;
+mod desktop_widgets;
 mod diagnostics;
 #[cfg_attr(not(windows), path = "unix/graphics.rs")]
 mod graphics;
@@ -200,6 +201,7 @@ pub fn run() {
             lockscreen::restore_lock_screen,
             lockscreen::set_lock_screen_clean,
             live_wallpaper::live_wallpaper,
+            desktop_widgets::desktop_widgets,
             rhythm::music_rhythm,
             link::app::link_overview,
             link::app::link_show_code,

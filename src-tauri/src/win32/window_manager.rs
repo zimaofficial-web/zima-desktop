@@ -414,7 +414,7 @@ pub fn modal_url(label: &str, tab: Option<&str>) -> String {
 
 /// WebView2 refuses to create a webview whose browser arguments differ from the ones its
 /// user-data folder was first opened with, so runtime-created windows reuse the dock's verbatim.
-fn shared_browser_args(app: &AppHandle) -> Option<String> {
+pub fn shared_browser_args(app: &AppHandle) -> Option<String> {
     app.config().app.windows.iter().find_map(|w| w.additional_browser_args.clone())
 }
 
@@ -1040,7 +1040,7 @@ static OVERLAY_READY: Lazy<Mutex<Vec<String>>> = Lazy::new(|| Mutex::new(Vec::ne
 /// Called once the webview painted: before that, a cold WebView2 (Windows boot) shows the huge
 /// overlay windows as opaque rectangles over the lower screen, so they stay hidden until now.
 pub fn mark_overlay_ready(app: &AppHandle, label: &str) {
-    if !is_dock_label(label) && label != "toast" {
+    if !is_dock_label(label) && label != "toast" && label != crate::desktop_widgets::LABEL {
         return;
     }
     {
