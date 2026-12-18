@@ -97,7 +97,7 @@ mod win {
 
     pub fn arrange_to_grid(listview: HWND) {
         unsafe {
-            SendMessageW(listview, LVM_ARRANGE, WPARAM(LVA_SNAPTOGRID), LPARAM(0));
+            SendMessageW(listview, LVM_ARRANGE, Some(WPARAM(LVA_SNAPTOGRID)), Some(LPARAM(0)));
         }
     }
 
@@ -107,7 +107,7 @@ mod win {
         let defview = desktop_defview()?;
         if is_visible(listview) != show {
             unsafe {
-                SendMessageW(defview, WM_COMMAND, WPARAM(IDM_TOGGLE_DESKTOP_ICONS), LPARAM(0));
+                SendMessageW(defview, WM_COMMAND, Some(WPARAM(IDM_TOGGLE_DESKTOP_ICONS)), Some(LPARAM(0)));
             }
         }
         Some(show)
