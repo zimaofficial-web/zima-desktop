@@ -634,6 +634,8 @@ export const ru: Dictionary = {
   "rhythm.pulse": "Пульс",
   "rhythm.bounce": "Прыжок",
   "rhythm.bar": "Световая полоса",
+  "lyrics.title": "Текст песни",
+  "lyrics.hint": "Показывает слова играющей песни в такт музыке. Zima берёт их из бесплатного сервиса lrclib.net только по названию и исполнителю — ничего о вас. Windows",
   "settings.dock": "Док",
   "settings.dockDesc": "Док также можно перетащить по вертикали, чтобы прикрепить к верхнему или нижнему краю.",
   "settings.position": "Положение",

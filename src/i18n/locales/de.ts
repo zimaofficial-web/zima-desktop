@@ -634,6 +634,8 @@ export const de: Dictionary = {
   "rhythm.pulse": "Puls",
   "rhythm.bounce": "Hüpfen",
   "rhythm.bar": "Lichtleiste",
+  "lyrics.title": "Songtext",
+  "lyrics.hint": "Zeigt den Text des laufenden Songs im Takt der Musik. Zima holt ihn vom kostenlosen Dienst lrclib.net nur mit Titel und Künstler – nie etwas über dich. Windows",
   "settings.dock": "Dock",
   "settings.dockDesc": "Du kannst das Dock auch senkrecht ziehen, um es am oberen oder unteren Rand einrasten zu lassen.",
   "settings.position": "Position",

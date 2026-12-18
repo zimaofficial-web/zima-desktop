@@ -634,6 +634,8 @@ export const ja: Dictionary = {
   "rhythm.pulse": "パルス",
   "rhythm.bounce": "バウンス",
   "rhythm.bar": "ライトバー",
+  "lyrics.title": "歌詞",
+  "lyrics.hint": "再生中の曲の歌詞を音楽に合わせて表示します。Zima は曲名とアーティスト名だけを使って無料サービス lrclib.net から取得し、あなたの情報は一切送信しません。Windows",
   "settings.dock": "ドック",
   "settings.dockDesc": "ドックを縦にドラッグして、上端や下端に吸着させることもできます。",
   "settings.position": "位置",

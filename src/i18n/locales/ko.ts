@@ -634,6 +634,8 @@ export const ko: Dictionary = {
   "rhythm.pulse": "펄스",
   "rhythm.bounce": "바운스",
   "rhythm.bar": "라이트 바",
+  "lyrics.title": "가사",
+  "lyrics.hint": "재생 중인 곡의 가사를 음악에 맞춰 표시합니다. Zima는 곡 제목과 아티스트만으로 무료 서비스 lrclib.net에서 가져오며, 사용자 정보는 전혀 보내지 않습니다. Windows",
   "settings.dock": "독",
   "settings.dockDesc": "Dock을 세로로 끌어 위쪽이나 아래쪽 가장자리에 붙일 수도 있습니다.",
   "settings.position": "위치",

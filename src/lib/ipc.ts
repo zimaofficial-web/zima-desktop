@@ -26,6 +26,7 @@ import type {
   DockLayout,
   DockPosition,
   LayoutItem,
+  Lyrics,
   MediaState,
   ProviderId,
   ProviderResult,
@@ -96,6 +97,8 @@ export const ipc = {
 
   listApps: () => invoke<AppEntry[]>("list_apps"),
   getAppIcon: (key: string) => invoke<string | null>("get_app_icon", { key }),
+  fetchLyrics: (title: string, artist: string, album: string | null, durationSec: number | null) =>
+    invoke<Lyrics | null>("fetch_lyrics", { title, artist, album, durationSec }),
   /** The desktop picture as a small RGBA thumbnail, for the « Your wallpaper » colours (null: none readable). */
   /** Makes the JPEG the system wallpaper (sent as raw bytes). */
   setWallpaper: (jpeg: Uint8Array) => invoke<void>("set_wallpaper", jpeg),

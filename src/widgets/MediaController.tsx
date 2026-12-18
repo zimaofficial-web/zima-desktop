@@ -15,7 +15,8 @@ import { useI18n } from "../i18n";
 import { clamp, formatClock } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
 import { useAmbientColors } from "../lib/useAmbient";
-import { useMedia, useNow, usePreview } from "../lib/hooks";
+import { useLyrics } from "../lib/useLyrics";
+import { useMedia, useNow, usePreview, useSettings } from "../lib/hooks";
 import type { AppAudio, MediaState, WidgetProps } from "../types/zima";
 import { wheelStep } from "./VolumeWidget";
 import { exeKey } from "../lib/dockApps";
@@ -317,6 +318,8 @@ function CoverArt({ src }: { src: string }) {
 export function MediaController({ span }: WidgetProps) {
   const media = useMedia();
   const preview = usePreview();
+  const settings = useSettings();
+  const lyrics = useLyrics(media, settings?.showLyrics ?? false);
   const { t } = useI18n();
   const [error, setError] = useState<string | null>(null);
   const { onWheel, badge } = useSourceVolume(media, setError);
@@ -445,12 +448,22 @@ export function MediaController({ span }: WidgetProps) {
       )}
     </div>
   );
+  // The synced lyric line, when there is one, takes the artist line's place (crossfading on every change).
+  // Falls back to the artist during gaps, before the first line, or when the track has no synced lyrics.
+  const showLyric = span !== "1x1" && lyrics.hasSynced && lyrics.line;
+  const subLine = showLyric ? (
+    <span key={lyrics.index} className="lb-lyric-line truncate" style={{ color: "var(--lb-text)" }}>
+      {lyrics.line}
+    </span>
+  ) : (
+    <span className="truncate lb-muted">{secondLine}</span>
+  );
   const meta = (
     <div className="min-w-0 flex-1 leading-tight">
       <div className="truncate font-semibold">{media.title}</div>
       <div className="flex min-w-0 items-center gap-1" style={{ fontSize: "var(--lb-small)" }}>
-        <span className="truncate lb-muted">{secondLine}</span>
-        {media.isLiner && span !== "1x1" && <LinerPill />}
+        {subLine}
+        {!showLyric && media.isLiner && span !== "1x1" && <LinerPill />}
       </div>
     </div>
   );

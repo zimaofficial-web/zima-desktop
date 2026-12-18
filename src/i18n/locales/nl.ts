@@ -639,6 +639,8 @@ export const nl: Dictionary = {
   "rhythm.pulse": "Puls",
   "rhythm.bounce": "Stuiter",
   "rhythm.bar": "Lichtbalk",
+  "lyrics.title": "Songtekst",
+  "lyrics.hint": "Toont de tekst van het spelende nummer, op de maat van de muziek. Zima haalt die op bij de gratis dienst lrclib.net met alleen de titel en artiest — nooit iets over jou. Windows",
   "settings.dock": "Dock",
   "settings.dockDesc": "Je kunt het dock ook verticaal slepen om het aan de boven- of onderrand vast te zetten.",
   "settings.position": "Positie",

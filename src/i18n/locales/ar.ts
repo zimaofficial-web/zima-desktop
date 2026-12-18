@@ -634,6 +634,8 @@ export const ar: Dictionary = {
   "rhythm.pulse": "نبض",
   "rhythm.bounce": "ارتداد",
   "rhythm.bar": "شريط ضوئي",
+  "lyrics.title": "كلمات الأغنية",
+  "lyrics.hint": "تعرض كلمات الأغنية الجارية بالتزامن مع الموسيقى. يبحث عنها زيما في خدمة lrclib.net المجانية باستخدام اسم الأغنية والفنان فقط — لا شيء عنك. Windows",
   "settings.dock": "الشريط",
   "settings.dockDesc": "يمكنك أيضًا سحب الشريط عموديًا لتثبيته على الحافة العليا أو السفلى.",
   "settings.position": "الموضع",

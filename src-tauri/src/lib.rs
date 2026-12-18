@@ -238,6 +238,7 @@ pub fn run() {
             commands::list_pins,
             commands::move_pin,
             commands::get_app_icon,
+            crate::providers::lyrics::fetch_lyrics,
             commands::activate_window,
             commands::genie_prepare,
             commands::preview_window_animation,

@@ -634,6 +634,8 @@ export const fa: Dictionary = {
   "rhythm.pulse": "تپش",
   "rhythm.bounce": "جهش",
   "rhythm.bar": "نوار نور",
+  "lyrics.title": "متن آهنگ",
+  "lyrics.hint": "متن آهنگ در حال پخش را هم‌زمان با موسیقی نشان می‌دهد. زیما آن را از سرویس رایگان lrclib.net فقط با نام آهنگ و خواننده می‌گیرد — هیچ چیزی درباره‌ی شما. Windows",
   "settings.dock": "داک",
   "settings.dockDesc": "می‌توانید داک را عمودی بکشید تا به لبه بالا یا پایین بچسبد.",
   "settings.position": "موقعیت",

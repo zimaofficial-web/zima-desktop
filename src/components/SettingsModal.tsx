@@ -872,6 +872,9 @@ function AppearanceTab({ s }: { s: Settings }) {
             onChange={(musicRhythm) => update((x) => ({ ...x, musicRhythm }))}
           />
         </Row>
+        <Row label={t("lyrics.title")} hint={t("lyrics.hint")}>
+          <Toggle label={t("lyrics.title")} checked={s.showLyrics} onChange={(v) => update((x) => ({ ...x, showLyrics: v }))} />
+        </Row>
         <Row label={t("sysmenu.clear")} hint={t("settings.clearHint")}>
           <Toggle label={t("sysmenu.clear")} checked={s.clearMode} onChange={(v) => update((x) => ({ ...x, clearMode: v }))} />
         </Row>
@@ -2158,6 +2161,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   clearMode: false,
   musicAmbiance: false,
   musicRhythm: "pulse",
+  showLyrics: false,
   iconStyle: "original",
   glassBulge: true,
   captureVisible: false,

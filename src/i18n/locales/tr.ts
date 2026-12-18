@@ -634,6 +634,8 @@ export const tr: Dictionary = {
   "rhythm.pulse": "Nabız",
   "rhythm.bounce": "Zıplama",
   "rhythm.bar": "Işık çubuğu",
+  "lyrics.title": "Şarkı sözleri",
+  "lyrics.hint": "Çalan şarkının sözlerini müzikle eş zamanlı gösterir. Zima bunları yalnızca şarkı adı ve sanatçıyla ücretsiz lrclib.net servisinden alır — sizinle ilgili hiçbir şey göndermez. Windows",
   "settings.dock": "Dock",
   "settings.dockDesc": "Dock'u üst veya alt kenara yapıştırmak için dikey olarak da sürükleyebilirsiniz.",
   "settings.position": "Konum",

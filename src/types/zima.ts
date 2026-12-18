@@ -146,6 +146,8 @@ export interface Settings {
   lockScreenLogo?: boolean;
   /** Windows' tips and fun facts off over the lock screen. */
   lockScreenClean?: boolean;
+  /** Live synced lyrics for the now-playing track (Now Playing widget, Dynamic Island). Off by default. */
+  showLyrics: boolean;
   /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */
   musicRhythm: "off" | "pulse" | "bounce" | "bar";
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */
@@ -574,6 +576,16 @@ export interface AccountStatus {
   source: "cli" | "manual" | "none";
   cliInstalled: boolean;
   detail: string | null;
+}
+
+/** Lyrics for the now-playing track (`fetch_lyrics`), raw for the frontend to parse and time. */
+export interface Lyrics {
+  /** LRC with timestamps, when the track has synced lyrics. */
+  synced: string | null;
+  /** Plain (un-timed) lyrics, when only those exist. */
+  plain: string | null;
+  /** The track is marked instrumental. */
+  instrumental: boolean;
 }
 
 export interface MediaState {

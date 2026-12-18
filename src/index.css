@@ -721,6 +721,17 @@ html[data-hidden="true"] *::after {
     transform: scale(1.08);
   }
 }
+/* Synced lyric line under the title: each new line fades up from a soft blur (reusing the island feel). */
+.lb-lyric-line {
+  display: inline-block;
+  min-width: 0;
+  animation: lb-island-text 300ms ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-lyric-line {
+    animation: none;
+  }
+}
 .lb-cover-scrim {
   position: absolute;
   inset: 0;

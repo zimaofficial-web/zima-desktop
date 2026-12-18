@@ -634,6 +634,8 @@ export const es: Dictionary = {
   "rhythm.pulse": "Pulso",
   "rhythm.bounce": "Rebote",
   "rhythm.bar": "Barra de luz",
+  "lyrics.title": "Letra de la canción",
+  "lyrics.hint": "Muestra la letra de la canción en reproducción, al ritmo de la música. Zima la busca en el servicio gratuito lrclib.net usando solo el título y el artista, nunca nada sobre ti. Windows",
   "settings.dock": "Dock",
   "settings.dockDesc": "También puedes arrastrar el dock en vertical para anclarlo al borde superior o inferior.",
   "settings.position": "Posición",

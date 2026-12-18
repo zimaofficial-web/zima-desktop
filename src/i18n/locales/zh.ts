@@ -634,6 +634,8 @@ export const zh: Dictionary = {
   "rhythm.pulse": "脉动",
   "rhythm.bounce": "弹跳",
   "rhythm.bar": "光条",
+  "lyrics.title": "歌词",
+  "lyrics.hint": "随音乐同步显示正在播放歌曲的歌词。Zima 仅用歌曲名和歌手名从免费服务 lrclib.net 获取，绝不发送你的任何信息。Windows",
   "settings.dock": "程序坞",
   "settings.dockDesc": "你也可以纵向拖动程序坞，将其吸附到顶部或底部边缘。",
   "settings.position": "位置",
