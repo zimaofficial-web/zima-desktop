@@ -27,12 +27,13 @@ export function clampCard(x: number, y: number, cardW: number, cardH: number, bo
   };
 }
 
-/** The first-run arrangement: a tidy column down the top-right, all cards shown. */
+/** The first-run arrangement: a tidy column down the top-RIGHT (desktop icons sit on the left), all shown.
+ * These assume a ~1080p screen; the board clamps them onto smaller displays when it mounts. */
 export function defaultLayout(): DeskLayout {
   return {
-    clock: { x: 48, y: 64, shown: true },
-    media: { x: 48, y: 180, shown: true },
-    weather: { x: 48, y: 320, shown: true },
+    clock: { x: 1520, y: 72, shown: true },
+    media: { x: 1430, y: 196, shown: true },
+    weather: { x: 1440, y: 340, shown: true },
   };
 }
 

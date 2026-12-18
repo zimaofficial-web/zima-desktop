@@ -39,6 +39,20 @@ function DeskCard({ id, layout, setLayout }: { id: DeskWidgetId; layout: DeskLay
     return registerHitElement(el);
   }, []);
 
+  // Once the card has a real size, pull it fully onto the board (fixes a default or a saved spot that
+  // lands off-screen — e.g. a smaller monitor than last time, or over the desktop icons).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const next = clampCard(pos.x, pos.y, r.width, r.height, window.innerWidth, window.innerHeight);
+    if (Math.round(next.x) !== Math.round(pos.x) || Math.round(next.y) !== Math.round(pos.y)) {
+      setLayout((p) => ({ ...p, [id]: { ...p[id], x: next.x, y: next.y } }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onGripDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
