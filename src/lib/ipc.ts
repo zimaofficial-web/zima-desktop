@@ -114,6 +114,12 @@ export const ipc = {
   liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
   /** Shows / hides the desktop-widgets board (Windows); resolves to whether it is on. */
   desktopWidgets: (on: boolean) => invoke<boolean>("desktop_widgets", { on }),
+  /** Snaps the Windows desktop icons to a tidy grid. */
+  tidyDesktop: () => invoke<void>("tidy_desktop"),
+  /** Whether the Windows desktop icons are currently shown. */
+  desktopIconsVisible: () => invoke<boolean>("desktop_icons_visible"),
+  /** Shows / hides all Windows desktop icons; resolves to whether they are shown. */
+  setDesktopIcons: (show: boolean) => invoke<boolean>("set_desktop_icons", { show }),
   wallpaperSample: () => invoke<{ stamp: string; side: number; rgba: number[] } | null>("wallpaper_sample"),
   /** `icon`: the dock icon's screen rect [l, t, r, b] in physical px, for the genie minimize / restore. */
   activateWindow: (hwnd: number, icon?: [number, number, number, number]) => invoke<void>("activate_window", { hwnd, icon: icon ?? null }),

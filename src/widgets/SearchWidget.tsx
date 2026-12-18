@@ -13,7 +13,7 @@
 // 1x1: only the magnifying glass; a click (or the Windows key, `winKeySearch`) opens the flyout with the input.
 // With `winKeySearch` on, the main dock's widget asks the backend for the lone-Win hook while it is mounted.
 
-import { AppWindow, BellRing, Bluetooth, ClipboardCopy, FileUp, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { AppWindow, BellRing, Bluetooth, ClipboardCopy, Eye, EyeOff, FileUp, Grid3x3, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppIcon } from "../components/AppIcon";
@@ -32,7 +32,7 @@ import { canElevate, errorMessage, ipc, isExtraDock, subscribe, acquireWinKey } 
 import { uninstallItem } from "../lib/uninstall";
 import type { AppEntry, AppHit, ClipItem, HungApp, PathHit, WidgetProps } from "../types/zima";
 
-type ActionId = "lock" | "sleep" | "restart" | "shutdown" | "new-desktop" | ToggleId;
+type ActionId = "lock" | "sleep" | "restart" | "shutdown" | "new-desktop" | "tidy-desktop" | "hide-icons" | "show-icons" | ToggleId;
 
 type Item =
   | { kind: "path"; hit: PathHit }
@@ -56,6 +56,9 @@ const ACTIONS: ActionDef[] = [
   { id: "restart", label: "sysmenu.restart", icon: RotateCcw, words: ["restart", "reboot", "redémarrer", "reiniciar", "neu starten", "riavvia", "opnieuw opstarten", "herstarten"], confirm: true },
   { id: "shutdown", label: "sysmenu.shutdown", icon: Power, words: ["shutdown", "shut down", "power off", "éteindre", "arrêter", "apagar", "herunterfahren", "spegni", "afsluiten", "uitschakelen"], confirm: true },
   { id: "new-desktop", label: "palette.newDesktop", icon: Layers, words: ["new desktop", "nouveau bureau", "virtual desktop", "bureau virtuel", "nuevo escritorio", "nieuw bureaublad"] },
+  { id: "tidy-desktop", label: "desk.tidy", icon: Grid3x3, words: ["tidy desktop", "tidy", "arrange icons", "align icons", "clean up desktop", "ranger le bureau", "aligner les icônes", "organizar escritorio", "ordenar iconos", "symbole anordnen", "icone", "bureaublad opruimen"] },
+  { id: "hide-icons", label: "desk.clean", icon: EyeOff, words: ["hide icons", "hide desktop icons", "clean desktop", "masquer les icônes", "bureau propre", "ocultar iconos", "symbole ausblenden", "nascondi icone", "pictogrammen verbergen"] },
+  { id: "show-icons", label: "desk.showIcons", icon: Eye, words: ["show icons", "show desktop icons", "afficher les icônes", "mostrar iconos", "symbole anzeigen", "mostra icone", "pictogrammen tonen"] },
   // Switches, found by `toggleMatches` (« hotspot », « turn off wifi », « bluetooth on », « mute »), never by `words`.
   { id: "hotspot-on", label: "palette.turnOn", name: "palette.hotspot", icon: Radio, words: [] },
   { id: "hotspot-off", label: "palette.turnOff", name: "palette.hotspot", icon: Radio, words: [] },
@@ -367,9 +370,13 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
             : item.kind === "action"
               ? item.id === "new-desktop"
                 ? ipc.switchDesktop({})
-                : isToggle(item.id)
-                  ? runToggle(item.id)
-                  : ipc.powerAction(item.id)
+                : item.id === "tidy-desktop"
+                  ? ipc.tidyDesktop()
+                  : item.id === "hide-icons" || item.id === "show-icons"
+                    ? ipc.setDesktopIcons(item.id === "show-icons")
+                    : isToggle(item.id)
+                      ? runToggle(item.id)
+                      : ipc.powerAction(item.id)
               : item.kind === "hung"
                 ? ipc.endHungApp(item.app.pid)
                 : item.kind === "clip"

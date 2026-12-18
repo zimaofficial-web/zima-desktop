@@ -15,7 +15,10 @@ import {
   Moon,
   Droplets,
   Ellipsis,
+  Eye,
+  EyeOff,
   Gamepad2,
+  Grid3x3,
   Headphones,
   Keyboard,
   Laptop,
@@ -464,6 +467,7 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
   const [pinned, setPinned] = useState<{ name: string; path: string; iconKey: string }[]>([]);
   const [userName, setUserName] = useState("");
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; path: string; name: string } | null>(null);
+  const [iconsHidden, setIconsHidden] = useState(false);
   const firstRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -480,6 +484,7 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
       .then((apps) => setPinned(apps.flatMap((a) => (a.pinnedPath ? [{ name: a.name, path: a.pinnedPath, iconKey: a.iconKey }] : [])).slice(0, PINNED_MAX)))
       .catch(() => undefined);
     void ipc.userDisplayName().then(setUserName).catch(() => undefined);
+    void ipc.desktopIconsVisible().then((v) => setIconsHidden(!v)).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -670,6 +675,19 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
         <OptionRow testId="sysmenu-ambiance" icon={Music2} label={t("sysmenu.ambiance")} title={t("sysmenu.ambianceHint")} checked={settings?.musicAmbiance ?? false} onClick={() => void patchSettings((x) => ({ ...x, musicAmbiance: !x.musicAmbiance }))} />
         <OptionRow testId="sysmenu-dnd" icon={Moon} label={t("sysmenu.dnd")} title={t("sysmenu.dndHint")} checked={settings?.doNotDisturb ?? false} onClick={() => void patchSettings((x) => ({ ...x, doNotDisturb: !x.doNotDisturb }))} />
         <OptionRow testId="sysmenu-desk" icon={LayoutGrid} label={t("desk.title")} title={t("desk.hint")} checked={settings?.desktopWidgets ?? false} onClick={() => void patchSettings((x) => ({ ...x, desktopWidgets: !x.desktopWidgets }))} />
+        <OptionRow testId="sysmenu-tidy" icon={Grid3x3} label={t("desk.tidy")} title={t("desk.tidyHint")} onClick={() => void ipc.tidyDesktop().catch(() => undefined)} />
+        <OptionRow
+          testId="sysmenu-clean"
+          icon={iconsHidden ? EyeOff : Eye}
+          label={t("desk.clean")}
+          title={t("desk.cleanHint")}
+          checked={iconsHidden}
+          onClick={() => {
+            const show = iconsHidden; // hidden now → show them
+            setIconsHidden(!iconsHidden);
+            void ipc.setDesktopIcons(show).catch(() => setIconsHidden(iconsHidden));
+          }}
+        />
         <OptionRow testId="sysmenu-bulge" icon={Droplets} label={t("sysmenu.bulge")} title={t("sysmenu.bulgeHint")} checked={settings?.glassBulge ?? true} onClick={() => void patchSettings((x) => ({ ...x, glassBulge: !(x.glassBulge ?? true) }))} />
         <OptionRow testId="sysmenu-capture" icon={ScreenShare} label={t("sysmenu.captureVisible")} title={t("sysmenu.captureVisibleHint")} checked={settings?.captureVisible ?? false} onClick={() => void patchSettings((x) => ({ ...x, captureVisible: !x.captureVisible }))} />
         <OptionRow testId="sysmenu-windows-settings" icon={Settings} label={t("sysmenu.windowsSettings")} title={t("sysmenu.windowsSettings")} onClick={() => settingsPage("ms-settings:")} />
