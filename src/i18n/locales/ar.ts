@@ -1106,6 +1106,8 @@ export const ar: Dictionary = {
   "palette.notResponding": "لا يستجيب",
   "palette.noneHung": "كل التطبيقات تستجيب",
   "palette.paste": "لصق",
+  "island.title": "Dynamic Island",
+  "island.hint": "تعرض كبسولة صغيرة فوق الشريط الأغنية الجارية؛ مرّر فوقها لإظهار عناصر التحكم. تظهر أيضًا عند تغيّر الأغنية أو توصيل محرك USB. Windows",
   "island.usbAdded": "تم توصيل {name}",
   "island.usbRemoved": "تمت إزالة محرك USB",
 };

@@ -1106,6 +1106,8 @@ export const tr: Dictionary = {
   "palette.notResponding": "Yanıt vermiyor",
   "palette.noneHung": "Tüm uygulamalar yanıt veriyor",
   "palette.paste": "Yapıştır",
+  "island.title": "Dynamic Island",
+  "island.hint": "Rıhtımın üstündeki küçük bir kapsül çalan şarkıyı gösterir; üzerine gelince denetimler çıkar. Yeni bir parça ya da USB sürücüde de belirir. Windows",
   "island.usbAdded": "{name} bağlandı",
   "island.usbRemoved": "USB sürücü çıkarıldı",
 };

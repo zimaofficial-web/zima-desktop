@@ -875,6 +875,9 @@ function AppearanceTab({ s }: { s: Settings }) {
         <Row label={t("lyrics.title")} hint={t("lyrics.hint")}>
           <Toggle label={t("lyrics.title")} checked={s.showLyrics} onChange={(v) => update((x) => ({ ...x, showLyrics: v }))} />
         </Row>
+        <Row label={t("island.title")} hint={t("island.hint")}>
+          <Toggle label={t("island.title")} checked={s.dynamicIsland} onChange={(v) => update((x) => ({ ...x, dynamicIsland: v }))} />
+        </Row>
         <Row label={t("sysmenu.clear")} hint={t("settings.clearHint")}>
           <Toggle label={t("sysmenu.clear")} checked={s.clearMode} onChange={(v) => update((x) => ({ ...x, clearMode: v }))} />
         </Row>
@@ -2162,6 +2165,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   musicAmbiance: false,
   musicRhythm: "pulse",
   showLyrics: false,
+  dynamicIsland: false,
   iconStyle: "original",
   glassBulge: true,
   captureVisible: false,

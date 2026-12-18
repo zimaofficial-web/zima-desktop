@@ -479,6 +479,90 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
     animation: none;
   }
 }
+/* Dynamic Island compact view: a three-bar equalizer that dances only while the track is playing. */
+.lb-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  padding-inline: 2px;
+}
+.lb-eq i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--lb-accent);
+  transform-origin: bottom;
+  transform: scaleY(0.35);
+}
+.lb-eq[data-playing="1"] i {
+  animation: lb-eq-bar 900ms ease-in-out infinite;
+}
+.lb-eq i:nth-child(2) {
+  animation-delay: -300ms;
+}
+.lb-eq i:nth-child(3) {
+  animation-delay: -600ms;
+}
+@keyframes lb-eq-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+/* Dynamic Island transport buttons (expanded view). */
+.lb-island-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--lb-text);
+  background: transparent;
+  cursor: pointer;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.lb-island-btn:hover {
+  background: var(--lb-card-hover);
+}
+.lb-island-btn:active {
+  transform: scale(0.9);
+}
+.lb-island-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+/* Progress line along the pill's inner bottom edge. */
+.lb-island-progress {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--lb-text) 18%, transparent);
+  overflow: hidden;
+}
+.lb-island-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--lb-accent);
+  transform-origin: left;
+  transition: transform 500ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-eq[data-playing="1"] i {
+    animation: none;
+    transform: scaleY(0.6);
+  }
+}
 
 .lb-mag-label {
   position: absolute;

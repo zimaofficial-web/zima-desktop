@@ -1119,6 +1119,8 @@ export const nl: Dictionary = {
   "palette.notResponding": "Reageert niet",
   "palette.noneHung": "Alle apps reageren",
   "palette.paste": "Plakken",
+  "island.title": "Dynamic Island",
+  "island.hint": "Een klein pilletje boven het dock toont het spelende nummer; beweeg erover voor de knoppen. Verschijnt ook bij een nieuw nummer of een USB-stick. Windows",
   "island.usbAdded": "{name} aangesloten",
   "island.usbRemoved": "USB-station verwijderd",
 };

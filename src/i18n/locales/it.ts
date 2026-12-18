@@ -1106,6 +1106,8 @@ export const it: Dictionary = {
   "palette.notResponding": "Non risponde",
   "palette.noneHung": "Tutte le app rispondono",
   "palette.paste": "Incolla",
+  "island.title": "Dynamic Island",
+  "island.hint": "Una piccola pillola sopra il dock mostra la canzone in riproduzione; passaci sopra per i comandi. Compare anche per un nuovo brano o una chiavetta USB. Windows",
   "island.usbAdded": "{name} collegato",
   "island.usbRemoved": "Unità USB rimossa",
 };

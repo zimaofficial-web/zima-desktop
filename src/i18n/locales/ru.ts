@@ -1106,6 +1106,8 @@ export const ru: Dictionary = {
   "palette.notResponding": "Не отвечает",
   "palette.noneHung": "Все приложения отвечают",
   "palette.paste": "Вставить",
+  "island.title": "Dynamic Island",
+  "island.hint": "Небольшая капсула над док-панелью показывает играющую песню; наведите курсор для управления. Появляется также при смене трека или подключении USB-накопителя. Windows",
   "island.usbAdded": "{name} подключено",
   "island.usbRemoved": "USB-накопитель извлечён",
 };

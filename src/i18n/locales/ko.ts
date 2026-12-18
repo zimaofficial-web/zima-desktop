@@ -1106,6 +1106,8 @@ export const ko: Dictionary = {
   "palette.notResponding": "응답 없음",
   "palette.noneHung": "모든 앱이 응답합니다",
   "palette.paste": "붙여넣기",
+  "island.title": "Dynamic Island",
+  "island.hint": "독 위의 작은 알약이 재생 중인 곡을 보여 줍니다. 위에 올리면 제어 버튼이 나타납니다. 새 곡이나 USB 드라이브에도 나타납니다. Windows",
   "island.usbAdded": "{name} 연결됨",
   "island.usbRemoved": "USB 드라이브 제거됨",
 };

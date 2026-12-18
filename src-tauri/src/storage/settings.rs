@@ -226,6 +226,9 @@ pub struct Settings {
     pub music_ambiance: bool,
     /// Show live synced lyrics for the now-playing track (Now Playing widget, Dynamic Island). Off by default.
     pub show_lyrics: bool,
+    /// Dynamic Island: a persistent pill above the dock that shows the playing track and expands on hover
+    /// with transport controls (and the live lyric line when `show_lyrics` is on). Off by default.
+    pub dynamic_island: bool,
     /// Dock and Start menu app icons: "original" (the apps' own colours) | "tinted" (in the accent colour).
     pub icon_style: String,
     /// Zima wallpaper set as the system wallpaper, redrawn in the theme's colours: "" (the user's own) | "flow" | "line" | "waves".
@@ -334,6 +337,7 @@ impl Default for Settings {
             clear_mode: false,
             music_ambiance: false,
             show_lyrics: false,
+            dynamic_island: false,
             icon_style: "original".into(),
             zima_wallpaper: String::new(),
             live_wallpaper: false,

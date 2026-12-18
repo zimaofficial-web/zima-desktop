@@ -1106,6 +1106,8 @@ export const zh: Dictionary = {
   "palette.notResponding": "未响应",
   "palette.noneHung": "所有应用都在响应",
   "palette.paste": "粘贴",
+  "island.title": "Dynamic Island",
+  "island.hint": "停靠栏上方的小胶囊会显示正在播放的歌曲；悬停即可显示控制按钮。切歌或插入 U 盘时也会弹出。Windows",
   "island.usbAdded": "{name} 已连接",
   "island.usbRemoved": "USB 驱动器已移除",
 };

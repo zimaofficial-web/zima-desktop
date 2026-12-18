@@ -1178,6 +1178,8 @@ const en = {
   "palette.notResponding": "Not responding",
   "palette.noneHung": "Every app is responding",
   "palette.paste": "Paste",
+  "island.title": "Dynamic Island",
+  "island.hint": "A small pill above the dock shows the song that's playing; hover it for the controls. It also pops up for a new track or a USB drive. Windows",
   "island.usbAdded": "{name} connected",
   "island.usbRemoved": "USB drive removed",
 } as const;
@@ -2324,6 +2326,8 @@ const fr: Dictionary = {
   "palette.notResponding": "Ne répond pas",
   "palette.noneHung": "Toutes les applications répondent",
   "palette.paste": "Coller",
+  "island.title": "Dynamic Island",
+  "island.hint": "Une petite pastille au-dessus de la barre montre la chanson en cours ; survolez-la pour les commandes. Elle apparaît aussi pour un nouveau titre ou une clé USB. Windows",
   "island.usbAdded": "{name} connecté",
   "island.usbRemoved": "Clé USB retirée",
 };

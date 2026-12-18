@@ -1106,6 +1106,8 @@ export const ja: Dictionary = {
   "palette.notResponding": "応答なし",
   "palette.noneHung": "すべてのアプリが応答しています",
   "palette.paste": "貼り付け",
+  "island.title": "Dynamic Island",
+  "island.hint": "ドックの上の小さなピルが再生中の曲を表示します。カーソルを合わせると操作ボタンが出ます。新しい曲やUSBドライブでも表示されます。Windows",
   "island.usbAdded": "{name} が接続されました",
   "island.usbRemoved": "USB ドライブが取り外されました",
 };

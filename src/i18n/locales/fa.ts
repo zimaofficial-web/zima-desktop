@@ -1106,6 +1106,8 @@ export const fa: Dictionary = {
   "palette.notResponding": "پاسخ نمی‌دهد",
   "palette.noneHung": "همه برنامه‌ها پاسخ می‌دهند",
   "palette.paste": "چسباندن",
+  "island.title": "Dynamic Island",
+  "island.hint": "یک کپسول کوچک بالای داک آهنگ در حال پخش را نشان می‌دهد؛ برای کنترل‌ها روی آن بروید. هنگام تغییر آهنگ یا اتصال درایو USB هم ظاهر می‌شود. Windows",
   "island.usbAdded": "{name} متصل شد",
   "island.usbRemoved": "درایو USB جدا شد",
 };
