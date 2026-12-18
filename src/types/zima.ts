@@ -287,6 +287,8 @@ export interface WidgetProps {
   instance: LayoutItem;
   span: Span;
   preview?: boolean;
+  /** Rendered on the floating desktop board (liquid-glass card): widgets may show a livelier look. */
+  desk?: boolean;
 }
 
 export interface WidgetDefinition {

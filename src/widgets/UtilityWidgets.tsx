@@ -437,7 +437,22 @@ type QuickTimer = { kind: "countdown"; endsAt: number; minutes: number } | { kin
 
 const TIMER_MINUTES = [5, 15, 25];
 
-export function ClockWidget({ span, instance, preview }: WidgetProps) {
+/** The time with each digit on its own: a changed digit rolls down into place (iOS-style), the rest stay put. */
+function AnimatedTime({ value }: { value: string }) {
+  return (
+    <span className="lb-clock-anim" aria-label={value}>
+      {Array.from(value).map((ch, i) => (
+        // Keyed by position+value: a position keeps its key until its character changes, so only the
+        // digit that actually ticked remounts and re-plays the roll.
+        <span key={`${i}:${ch}`} aria-hidden className={/\d/.test(ch) ? "lb-clock-digit" : "lb-clock-sep"}>
+          {ch}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function ClockWidget({ span, instance, preview, desk }: WidgetProps) {
   const { t } = useI18n(); // also re-renders on language change: the tile is formatted dates
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -471,7 +486,7 @@ export function ClockWidget({ span, instance, preview }: WidgetProps) {
           onClick={() => !preview && setOpen((o) => !o)}
         >
           <span className="whitespace-nowrap font-semibold tabular-nums" style={{ fontSize: span === "1x1" ? "var(--lb-font)" : "var(--lb-large)" }}>
-            {formatTime(now)}
+            {desk && !focus ? <AnimatedTime value={formatTime(now)} /> : formatTime(now)}
           </span>
           {focus ? (
             // « focus 25 »: the date gives way to the countdown while Do not disturb is on.

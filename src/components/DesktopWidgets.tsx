@@ -78,8 +78,8 @@ function DeskCard({ id, layout, setLayout }: { id: DeskWidgetId; layout: DeskLay
   };
 
   return (
-    <div ref={ref} className="lb-desk-card pointer-events-auto absolute" style={{ left: pos.x, top: pos.y }}>
-      <Widget instance={instance(id)} span={SPAN[id]} />
+    <div ref={ref} className="lb-desk-card pointer-events-auto absolute" data-desk={id} style={{ left: pos.x, top: pos.y }}>
+      <Widget instance={instance(id)} span={SPAN[id]} desk />
       <div className="lb-desk-tools">
         <button
           className="lb-desk-tool"
