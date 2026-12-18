@@ -918,6 +918,18 @@ function AppearanceTab({ s }: { s: Settings }) {
             onChange={(iconStyle) => update((x) => ({ ...x, iconStyle }))}
           />
         </Row>
+        <Row label={t("settings.uiFont")} hint={t("settings.uiFontHint")}>
+          <Segmented
+            value={s.uiFont ?? "system"}
+            options={[
+              { value: "system", label: t("font.system") },
+              { value: "rounded", label: t("font.rounded") },
+              { value: "classic", label: t("font.classic") },
+              { value: "serif", label: t("font.serif") },
+            ]}
+            onChange={(uiFont) => update((x) => ({ ...x, uiFont }))}
+          />
+        </Row>
       </Section>
     </Bento>
   );
@@ -2171,6 +2183,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   dynamicIsland: false,
   desktopWidgets: false,
   iconStyle: "original",
+  uiFont: "system",
   glassBulge: true,
   captureVisible: false,
   barOutline: true,

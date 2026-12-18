@@ -234,6 +234,8 @@ pub struct Settings {
     pub desktop_widgets: bool,
     /// Dock and Start menu app icons: "original" (the apps' own colours) | "tinted" (in the accent colour).
     pub icon_style: String,
+    /// UI typeface across the whole shell: "system" | "rounded" (bundled Nunito) | "classic" | "serif".
+    pub ui_font: String,
     /// Zima wallpaper set as the system wallpaper, redrawn in the theme's colours: "" (the user's own) | "flow" | "line" | "waves".
     pub zima_wallpaper: String,
     /// The Zima wallpaper moves, behind the desktop icons (Windows; off by default).
@@ -343,6 +345,7 @@ impl Default for Settings {
             dynamic_island: false,
             desktop_widgets: false,
             icon_style: "original".into(),
+            ui_font: "system".into(),
             zima_wallpaper: String::new(),
             live_wallpaper: false,
             lock_screen: String::new(),

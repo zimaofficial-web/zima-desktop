@@ -15,6 +15,8 @@ export type ThemeId =
   | "wallpaper";
 /** Extra small · Small (`compact`, its historic id) · Medium · Large. */
 export type SizePreset = "xs" | "compact" | "medium" | "large";
+/** UI typeface: a few fonts present on Windows, plus "rounded" (the bundled Nunito). */
+export type UiFont = "system" | "rounded" | "classic" | "serif";
 export type DockPosition = "bottom" | "top" | "left" | "right";
 export type TaskbarMode = "native" | "auto_hide" | "completely_hidden";
 export type Language = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "it" | "ru" | "ko" | "zh" | "nl" | "fa";
@@ -136,6 +138,8 @@ export interface Settings {
   musicAmbiance: boolean;
   /** Dock and Start menu app icons: the apps' own colours, or « Tinted » in the accent colour. */
   iconStyle: "original" | "tinted";
+  /** The UI typeface across the whole shell (dock, widgets, menus). "rounded" uses the bundled Nunito. */
+  uiFont: UiFont;
   /** Zima wallpaper set as the system wallpaper in the theme's colours ("" = the user's own picture). */
   zimaWallpaper: "" | "flow" | "line" | "waves";
   /** The Zima wallpaper moves behind the desktop icons (Windows). */

@@ -1,6 +1,6 @@
 // Surface themes + size presets, applied as CSS custom properties on <html>.
 
-import type { GlassTint, SizePreset, SizeTokens, ThemeId, ThemeTokens } from "../types/zima";
+import type { GlassTint, SizePreset, SizeTokens, ThemeId, ThemeTokens, UiFont } from "../types/zima";
 import { setTintParams } from "../lib/iconTint";
 
 /**
@@ -286,6 +286,18 @@ export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string,
       ),
     )
     .catch(() => undefined);
+}
+
+const FONT_STACK: Record<UiFont, string> = {
+  system: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  rounded: '"Nunito", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  classic: '"Tahoma", "Geneva", "Segoe UI", sans-serif',
+  serif: '"Georgia", "Cambria", "Times New Roman", serif',
+};
+
+/** Swap the whole UI's typeface (dock, widgets, menus). Unknown values fall back to System. */
+export function setUiFont(font: UiFont | undefined): void {
+  document.documentElement.style.setProperty("--lb-font-family", FONT_STACK[font ?? "system"] ?? FONT_STACK.system);
 }
 
 function setTheme(themeId: ThemeId, sizeId: SizePreset, accent: string, iconStyle: "original" | "tinted"): void {

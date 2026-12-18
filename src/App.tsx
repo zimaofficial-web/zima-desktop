@@ -5,7 +5,7 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { AutomationEngine } from "./engine/AutomationEngine";
 import { startHub } from "./engine/DataHub";
-import { applyTheme } from "./engine/ThemeEngine";
+import { applyTheme, setUiFont } from "./engine/ThemeEngine";
 import { I18nProvider, normalizeLang, useI18n } from "./i18n";
 import { isMiniPlayerDetached, MiniPlayer } from "./widgets/MediaController";
 import { patchSettings, useSettings } from "./lib/hooks";
@@ -50,6 +50,7 @@ function useThemeSync(): void {
     if (settings && accent) applyTheme(settings.theme, settings.size, accent, settings.iconStyle ?? "original");
     // « Mode économie »: CSS holds looping decorations still (index.css `html[data-eco]`).
     if (settings) document.documentElement.dataset.eco = String(settings.ecoMode);
+    if (settings) setUiFont(settings.uiFont);
   }, [settings, accent, palette]);
 }
 
