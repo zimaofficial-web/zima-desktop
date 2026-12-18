@@ -720,6 +720,19 @@ function LockScreen({ s }: { s: Settings }) {
       <Row label={t("lock.logo")} hint={t("lock.logoHint")}>
         <Toggle label={t("lock.logo")} checked={logo} disabled={!chosen} onChange={(v) => update((x) => ({ ...x, lockScreenLogo: v }))} />
       </Row>
+      <Row label={t("lock.greeting")} hint={t("lock.greetingHint")}>
+        <input
+          type="text"
+          maxLength={48}
+          disabled={!chosen}
+          aria-label={t("lock.greeting")}
+          placeholder={t("lock.greetingPlaceholder")}
+          value={s.lockScreenGreeting ?? ""}
+          onChange={(e) => update((x) => ({ ...x, lockScreenGreeting: e.target.value }))}
+          className="lb-focus w-[190px] rounded-lg border-none px-2.5 py-1 text-[12px] disabled:opacity-40"
+          style={{ background: "var(--g-field, color-mix(in oklch, var(--lb-text) 8%, transparent))", color: "var(--lb-text)" }}
+        />
+      </Row>
       <Row label={t("lock.clean")} hint={t("lock.cleanHint")}>
         <Toggle label={t("lock.clean")} checked={s.lockScreenClean ?? false} onChange={(v) => update((x) => ({ ...x, lockScreenClean: v }))} />
       </Row>

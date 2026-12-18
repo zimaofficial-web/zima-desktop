@@ -150,6 +150,8 @@ export interface Settings {
   lockScreenLogo?: boolean;
   /** Windows' tips and fun facts off over the lock screen. */
   lockScreenClean?: boolean;
+  /** A short personal greeting baked low-centre on the Zima lock screen picture ("" = none). */
+  lockScreenGreeting?: string;
   /** Live synced lyrics for the now-playing track (Now Playing widget, Dynamic Island). Off by default. */
   showLyrics: boolean;
   /** Dynamic Island: a persistent pill above the dock for the playing track, expanding on hover. Off by default. */

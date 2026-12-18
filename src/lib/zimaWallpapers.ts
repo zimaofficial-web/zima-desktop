@@ -208,7 +208,7 @@ export function drawZimaMark(g: CanvasRenderingContext2D, x: number, y: number, 
  * Zima mark in the top-left corner (the lock screen picture: Windows puts its clock in the middle and its own
  * controls along the bottom, so that corner stays free).
  */
-export async function renderWallpaper(design: ZimaDesign, colors: WallColors, w: number, h: number, logo = false): Promise<Uint8Array> {
+export async function renderWallpaper(design: ZimaDesign, colors: WallColors, w: number, h: number, logo = false, greeting = ""): Promise<Uint8Array> {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -220,6 +220,24 @@ export async function renderWallpaper(design: ZimaDesign, colors: WallColors, w:
     g.globalAlpha = 0.9;
     drawZimaMark(g, Math.round(h * 0.05), Math.round(h * 0.05), size, colors.ink);
     g.globalAlpha = 1;
+  }
+  // A personal greeting, baked low-centre so it clears Windows' own clock (top) and spotlight tips (corner).
+  const line = greeting.trim().slice(0, 48);
+  if (line) {
+    const fontPx = Math.round(h * 0.03);
+    g.font = `600 ${fontPx}px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "alphabetic";
+    const x = Math.round(w / 2);
+    const y = Math.round(h * 0.84);
+    g.save();
+    g.shadowColor = "rgba(0,0,0,0.45)";
+    g.shadowBlur = Math.round(fontPx * 0.5);
+    g.shadowOffsetY = Math.round(fontPx * 0.08);
+    g.globalAlpha = 0.95;
+    g.fillStyle = colors.ink;
+    g.fillText(line, x, y);
+    g.restore();
   }
   // A little grain so the gradients never band on 8-bit screens.
   const grain = g.getImageData(0, 0, w, h);
@@ -296,6 +314,7 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
   const design = s?.lockScreen ?? "";
   const logo = s?.lockScreenLogo ?? true;
   const clean = s?.lockScreenClean ?? false;
+  const greeting = s?.lockScreenGreeting ?? "";
   const theme = s?.theme;
   const accent = s?.accent;
   const report = useRef(onError);
@@ -313,16 +332,16 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
     const w = Math.min(3840, Math.round(window.screen.width * dpr));
     const h = Math.min(2400, Math.round(window.screen.height * dpr));
     const colors = settingsWallColors({ theme, accent });
-    const key = JSON.stringify([design, logo, colors, w, h]);
+    const key = JSON.stringify([design, logo, greeting, colors, w, h]);
     if (localStorage.getItem(LOCK_KEY) === key) return;
     const timer = window.setTimeout(() => {
-      renderWallpaper(design, colors, w, h, logo)
+      renderWallpaper(design, colors, w, h, logo, greeting)
         .then((jpeg) => ipc.setLockScreen(jpeg))
         .then(() => localStorage.setItem(LOCK_KEY, key))
         .catch((e) => report.current(errorMessage(e)));
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [enabled, design, logo, theme, accent]);
+  }, [enabled, design, logo, greeting, theme, accent]);
   const cleanApplied = useRef<boolean | null>(null);
   useEffect(() => {
     if (!enabled || cleanApplied.current === clean) return;

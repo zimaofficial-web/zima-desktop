@@ -246,6 +246,8 @@ pub struct Settings {
     pub lock_screen_logo: bool,
     /// Windows' tips and « fun facts » off over the lock screen.
     pub lock_screen_clean: bool,
+    /// A short personal greeting baked low-centre on the Zima lock screen picture ("" = none).
+    pub lock_screen_greeting: String,
     /// The dock moves with the music playing: "off" | "pulse" (the glow breathes, default) | "bounce" (the bar swells
     /// on the beat) | "bar" (a light line along its edge). Windows.
     pub music_rhythm: String,
@@ -351,6 +353,7 @@ impl Default for Settings {
             lock_screen: String::new(),
             lock_screen_logo: true,
             lock_screen_clean: false,
+            lock_screen_greeting: String::new(),
             music_rhythm: "pulse".into(),
             glass_bulge: true,
             capture_visible: false,
