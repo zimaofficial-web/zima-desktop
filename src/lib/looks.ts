@@ -1,0 +1,149 @@
+// Looks: named snapshots of Zima's appearance (theme, accent, font, glass, music visuals, wallpaper and
+// lock screen) that the user can save and switch between in one click — e.g. a signature "Zima" glass look
+// vs a cleaner "Windows" look. Pure data + helpers (no React), so it is unit-checkable; the Settings UI
+// (SettingsModal) and localStorage own the user's saved looks, built-ins live here.
+
+import type { Settings } from "../types/zima";
+
+/** The appearance fields a Look captures and restores. Everything here is a key of Settings. */
+export const LOOK_KEYS = [
+  "theme",
+  "size",
+  "accent",
+  "glassFrostLevel",
+  "clearMode",
+  "glassBulge",
+  "barOutline",
+  "dockRadius",
+  "glassRefraction",
+  "glassTint",
+  "iconStyle",
+  "uiFont",
+  "musicAmbiance",
+  "musicRhythm",
+  "showLyrics",
+  "dynamicIsland",
+  "desktopWidgets",
+  "captureVisible",
+  "zimaWallpaper",
+  "liveWallpaper",
+  "lockScreen",
+  "lockScreenLogo",
+  "lockScreenClean",
+  "lockScreenGreeting",
+] as const;
+
+export type LookKey = (typeof LOOK_KEYS)[number];
+export type LookSettings = Partial<Pick<Settings, LookKey>>;
+
+export interface Look {
+  id: string;
+  name: string;
+  /** Built-in looks ship with Zima and cannot be deleted or overwritten. */
+  builtin?: boolean;
+  settings: LookSettings;
+}
+
+const KEY_SET = new Set<string>(LOOK_KEYS);
+
+/** Pull just the appearance fields out of the full settings — what "save current as a Look" stores. */
+export function captureLook(s: Settings): LookSettings {
+  const out: Record<string, unknown> = {};
+  for (const k of LOOK_KEYS) if (s[k] !== undefined) out[k] = s[k];
+  return out as LookSettings;
+}
+
+/** Keep only valid Look keys from an arbitrary object (defends against old/hand-edited localStorage). */
+export function sanitizeLookSettings(raw: unknown): LookSettings {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (KEY_SET.has(k) && v !== undefined) out[k] = v;
+  }
+  return out as LookSettings;
+}
+
+/** Apply a Look onto the current settings: only the captured appearance keys change, everything else stays. */
+export function applyLook(current: Settings, look: Look): Settings {
+  return { ...current, ...sanitizeLookSettings(look.settings) };
+}
+
+/** True when `current` already matches every field the Look defines (so the card shows as active). */
+export function looksMatch(current: Settings, look: Look): boolean {
+  const ls = sanitizeLookSettings(look.settings);
+  return (Object.keys(ls) as LookKey[]).every((k) => current[k] === ls[k]);
+}
+
+/** The signature Zima look: liquid glass, rounded type, music visuals, Zima wallpaper + lock screen. */
+const ZIMA: Look = {
+  id: "builtin.zima",
+  name: "Zima",
+  builtin: true,
+  settings: {
+    theme: "liquid-glass",
+    size: "medium",
+    glassFrostLevel: 0.5,
+    clearMode: false,
+    glassBulge: true,
+    barOutline: true,
+    dockRadius: 22,
+    glassRefraction: 1,
+    glassTint: "clear",
+    iconStyle: "original",
+    uiFont: "rounded",
+    musicAmbiance: true,
+    musicRhythm: "pulse",
+    showLyrics: true,
+    dynamicIsland: true,
+    desktopWidgets: true,
+    zimaWallpaper: "flow",
+    liveWallpaper: false,
+    lockScreen: "flow",
+    lockScreenLogo: true,
+  },
+};
+
+/** A calmer, more Windows-native look: solid light theme, system font, no glass bulge or music motion. */
+const CLEAN: Look = {
+  id: "builtin.clean",
+  name: "Windows clean",
+  builtin: true,
+  settings: {
+    theme: "white",
+    size: "medium",
+    glassFrostLevel: 0.85,
+    clearMode: false,
+    glassBulge: false,
+    barOutline: true,
+    dockRadius: 12,
+    glassRefraction: 0,
+    glassTint: "clear",
+    iconStyle: "original",
+    uiFont: "system",
+    musicAmbiance: false,
+    musicRhythm: "off",
+    showLyrics: false,
+    dynamicIsland: false,
+    desktopWidgets: false,
+    zimaWallpaper: "",
+    liveWallpaper: false,
+    lockScreen: "",
+    lockScreenLogo: true,
+    lockScreenGreeting: "",
+  },
+};
+
+export const BUILTIN_LOOKS: readonly Look[] = [ZIMA, CLEAN];
+
+/** The full list shown in Settings: built-ins first, then the user's saved looks (sanitized). */
+export function allLooks(saved: Look[] | null | undefined): Look[] {
+  const user = (saved ?? [])
+    .filter((l) => l && typeof l.id === "string" && typeof l.name === "string" && !l.id.startsWith("builtin."))
+    .map((l) => ({ id: l.id, name: l.name, settings: sanitizeLookSettings(l.settings) }));
+  return [...BUILTIN_LOOKS, ...user];
+}
+
+/** A fresh id for a user-saved look. */
+export function newLookId(): string {
+  return `look-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}

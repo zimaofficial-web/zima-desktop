@@ -52,7 +52,8 @@ import { CATEGORIES, WIDGETS, categoryLabel, getWidget, newInstance, sanitizeLay
 import { STARTER_RECIPES, applyRecipeSettings, parseRecipe, recipeFrom, type Recipe } from "../lib/recipes";
 import { AI_PROVIDERS, useHub } from "../engine/DataHub";
 import { appIconUrl, DEFAULT_FROST_LEVEL, GLASS_STYLE_ORDER, GLASS_STYLES, GLASS_TINT_ORDER, GLASS_TINTS, SIZE_ORDER, SIZES, THEMES, THEME_ORDER, activeGlassStyle } from "../engine/ThemeEngine";
-import { patchSettings, useSettings } from "../lib/hooks";
+import { patchSettings, useLocalState, useSettings } from "../lib/hooks";
+import { allLooks, applyLook, captureLook, looksMatch, newLookId, type Look } from "../lib/looks";
 import { clamp, formatPercent } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOverview } from "../lib/ipc";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -745,6 +746,92 @@ function LockScreen({ s }: { s: Settings }) {
   );
 }
 
+/** Saveable appearance profiles: built-in Zima / Windows-clean looks plus the user's own, one click to switch. */
+function LooksSection({ s }: { s: Settings }) {
+  const { t } = useI18n();
+  const [saved, setSaved] = useLocalState<Look[]>("zima.looks", []);
+  const [naming, setNaming] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const looks = allLooks(saved);
+
+  const saveCurrent = () => {
+    const name = draftName.trim().slice(0, 32) || t("looks.untitled");
+    setSaved([...(saved ?? []), { id: newLookId(), name, settings: captureLook(s) }]);
+    setDraftName("");
+    setNaming(false);
+  };
+
+  return (
+    <Section title={t("looks.title")} description={t("looks.desc")}>
+      <div className="flex flex-wrap gap-2 py-1" role="list">
+        {looks.map((look) => {
+          const active = looksMatch(s, look);
+          return (
+            <div key={look.id} className="relative" role="listitem">
+              <button
+                className="lb-focus flex items-center gap-1.5 rounded-full border-none py-1.5 ps-3 pe-3.5 text-[12px] font-semibold"
+                aria-pressed={active}
+                data-testid={`look-${look.id}`}
+                style={{
+                  background: active ? "color-mix(in srgb, var(--set-accent) 26%, transparent)" : "color-mix(in oklch, var(--lb-text) 6%, transparent)",
+                  boxShadow: active ? "inset 0 0 0 1px var(--set-accent)" : "inset 0 0 0 1px color-mix(in oklch, var(--lb-text) 10%, transparent)",
+                  color: "var(--lb-text)",
+                }}
+                onClick={() => update((cur) => applyLook(cur, look))}
+              >
+                {active && <Check size={13} strokeWidth={2.6} />}
+                {look.builtin ? t(`looks.builtin.${look.id === "builtin.zima" ? "zima" : "clean"}`) : look.name}
+              </button>
+              {!look.builtin && (
+                <button
+                  className="lb-focus absolute -end-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full border-none"
+                  aria-label={t("looks.delete")}
+                  title={t("looks.delete")}
+                  style={{ background: "var(--lb-menu)", color: "var(--lb-muted)", boxShadow: "inset 0 0 0 1px color-mix(in oklch, var(--lb-text) 14%, transparent)" }}
+                  onClick={() => setSaved((saved ?? []).filter((l) => l.id !== look.id))}
+                >
+                  <X size={10} strokeWidth={3} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {naming ? (
+        <div className="flex items-center gap-2 pt-1">
+          <input
+            autoFocus
+            type="text"
+            maxLength={32}
+            value={draftName}
+            placeholder={t("looks.namePlaceholder")}
+            aria-label={t("looks.name")}
+            onChange={(e) => setDraftName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveCurrent();
+              if (e.key === "Escape") setNaming(false);
+            }}
+            className="lb-focus w-[180px] rounded-lg border-none px-2.5 py-1 text-[12px]"
+            style={{ background: "var(--lb-track)", color: "var(--lb-text)" }}
+          />
+          <button className="lgs-btn lb-focus rounded-lg border-none px-2.5 py-1 text-[12px] font-semibold" onClick={saveCurrent}>
+            {t("looks.save")}
+          </button>
+          <button className="lb-focus rounded-lg border-none bg-transparent px-1.5 py-1 text-[12px] lb-muted" onClick={() => setNaming(false)}>
+            {t("sysmenu.cancel")}
+          </button>
+        </div>
+      ) : (
+        <Row label={t("looks.saveCurrent")} hint={t("looks.saveCurrentHint")}>
+          <button className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px] font-semibold" onClick={() => setNaming(true)}>
+            <Plus size={12} /> {t("looks.saveCurrent")}
+          </button>
+        </Row>
+      )}
+    </Section>
+  );
+}
+
 function AppearanceTab({ s }: { s: Settings }) {
   const { t } = useI18n();
   // The « Your wallpaper » tile and tint drop show the picture's real colours while this tab is open.
@@ -757,6 +844,7 @@ function AppearanceTab({ s }: { s: Settings }) {
   const activeStyle = activeGlassStyle(s);
   return (
     <Bento>
+      <LooksSection s={s} />
       <Section title={t("settings.glassStyle")} description={t("settings.glassStyleHint")}>
         <div className="flex flex-wrap gap-2 py-1" role="radiogroup" aria-label={t("settings.glassStyle")}>
           {GLASS_STYLE_ORDER.map((id) => {
