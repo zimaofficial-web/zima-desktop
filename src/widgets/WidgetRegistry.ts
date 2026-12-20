@@ -46,6 +46,9 @@ import {
   Inbox,
   Smartphone,
   Wifi,
+  Gauge,
+  CalendarRange,
+  Clock3,
 } from "lucide-react";
 import type { I18n } from "../i18n";
 import { smartFilter } from "../lib/smartSearch";
@@ -94,6 +97,7 @@ import { DayTimelineWidget, SunWidget } from "./DayWidgets";
 import { MediaFrameWidget } from "./MediaFrameWidget";
 import { UsbEjectWidget } from "./UsbEjectWidget";
 import { DesktopsWidget, ShelfWidget } from "./WorkspaceWidgets";
+import { AnalogClockWidget, GaugesWidget, MonthCalendarWidget } from "./FuturisticWidgets";
 
 const S1: Span[] = ["1x1"];
 const S12: Span[] = ["1x1", "2x1"];
@@ -182,6 +186,7 @@ const BASE_WIDGETS: Omit<WidgetDefinition, "capabilities">[] = [
   { id: "network", name: "Network", description: "Upload and download throughput", category: "System", sizes: S123, defaultSize: "2x1", icon: Network, keywords: ["bandwidth", "speed", "internet"], component: NetworkWidget },
   { id: "battery", name: "Battery", description: "Charge level and charging state", category: "System", sizes: S12, defaultSize: "1x1", icon: BatteryFull, keywords: ["power", "charge"], component: BatteryWidget },
   { id: "storage", name: "Free Storage", description: "Free space on the system drive", category: "System", sizes: S12, defaultSize: "1x1", icon: HardDrive, keywords: ["disk", "space", "drive"], component: StorageWidget },
+  { id: "gauges", name: "Gauges", description: "Circular CPU, RAM, disk and battery rings", category: "System", sizes: S123, defaultSize: "2x1", icon: Gauge, keywords: ["dial", "ring", "cpu", "ram", "disk", "battery", "jauges", "cercle", "monitor"], component: GaugesWidget },
   { id: "hidden-tray", name: "Hidden Icons", description: "The ^ chevron: background tray apps (Riot, Discord, AMD…) in a popup", category: "System", sizes: ["auto"], defaultSize: "auto", icon: ChevronUp, keywords: ["tray", "notification area", "systray", "background", "icônes cachées", "zone de notification", "riot", "discord"], component: HiddenTrayButton },
   { id: "usb", name: "USB Eject", description: "Removable and external drives with one-click safe removal", category: "System", sizes: ["auto"], defaultSize: "auto", icon: Usb, keywords: ["usb", "eject", "éjecter", "clé", "drive", "safely remove", "retirer"], component: UsbEjectWidget },
   { id: "brightness", name: "Brightness", description: "Screen brightness: laptop panel and DDC/CI monitors", category: "System", sizes: S12, defaultSize: "1x1", icon: SunMedium, keywords: ["luminosité", "écran", "display", "monitor", "ddc", "backlight"], component: BrightnessWidget },
@@ -190,6 +195,8 @@ const BASE_WIDGETS: Omit<WidgetDefinition, "capabilities">[] = [
 
   { id: "clock", name: "Clock", description: "Local time and date", category: "Utilities", sizes: S12, defaultSize: "1x1", icon: Clock, keywords: ["time", "date"], component: ClockWidget },
   { id: "search", name: "Search", description: "Search and launch installed apps, or open a URL", category: "Utilities", sizes: S123, defaultSize: "2x1", icon: Search, keywords: ["launcher", "start", "find"], component: SearchWidget },
+  { id: "analog-clock", name: "Analog Clock", description: "A clean analog face with ticks and a sweeping second hand", category: "Utilities", sizes: S123, defaultSize: "1x1", icon: Clock3, keywords: ["time", "analog", "face", "horloge", "aiguilles", "watch"], component: AnalogClockWidget },
+  { id: "month", name: "Month Calendar", description: "A full month grid with today highlighted", category: "Utilities", sizes: S123, defaultSize: "2x1", icon: CalendarRange, keywords: ["calendar", "month", "grid", "dates", "calendrier", "mois", "agenda"], component: MonthCalendarWidget },
   { id: "world-clocks", name: "World Clocks", description: "NYC, LDN, TYO analog + digital", category: "Utilities", sizes: S123, defaultSize: "3x1", icon: Globe, keywords: ["time zones", "clocks"], component: WorldClocksWidget },
   { id: "weather", name: "Weather", description: "Conditions, hourly and 7-day forecast (Open-Meteo)", category: "Utilities", sizes: S123, defaultSize: "2x1", icon: CloudSun, keywords: ["forecast", "temperature", "météo", "prévisions"], providerId: "weather", component: WeatherWidget },
   { id: "prayer", name: "Prayer Times", description: "Next prayer, countdown and adhan alerts (Mawaqit or city)", category: "Utilities", sizes: S123, defaultSize: "2x1", icon: MoonStar, keywords: ["prière", "salat", "adhan", "mawaqit", "mosquée", "mosque", "islam", "aladhan"], providerId: "prayer", component: PrayerTimesWidget },
