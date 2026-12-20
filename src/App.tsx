@@ -27,13 +27,14 @@ const SetupWizard = lazy(() => import("./components/SetupWizard").then((m) => ({
 const ToastOverlay = lazy(() => import("./components/ToastOverlay").then((m) => ({ default: m.ToastOverlay })));
 const WidgetPickerModal = lazy(() => import("./components/WidgetPickerModal").then((m) => ({ default: m.WidgetPickerModal })));
 const DesktopWidgets = lazy(() => import("./components/DesktopWidgets").then((m) => ({ default: m.DesktopWidgets })));
+const Visualizer = lazy(() => import("./components/Visualizer").then((m) => ({ default: m.Visualizer })));
 
-export type WindowKind = "dock" | "toast" | "picker" | "settings" | "setup" | "mini-player" | "motion" | "wallpaper" | "desk";
+export type WindowKind = "dock" | "toast" | "picker" | "settings" | "setup" | "mini-player" | "motion" | "wallpaper" | "desk" | "visualizer";
 
 export function currentWindow(): WindowKind {
   const w = new URLSearchParams(window.location.search).get("window");
   if (w?.startsWith("motio")) return "motion";
-  if (w === "toast" || w === "picker" || w === "settings" || w === "setup" || w === "mini-player" || w === "motion" || w === "wallpaper" || w === "desk") return w;
+  if (w === "toast" || w === "picker" || w === "settings" || w === "setup" || w === "mini-player" || w === "motion" || w === "wallpaper" || w === "desk" || w === "visualizer") return w;
   const isTauri = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
   if (!isTauri && w !== "dock") return "motion";
   return "dock";
@@ -183,6 +184,12 @@ function WindowContent({ kind }: { kind: WindowKind }) {
       return (
         <PlainWindow>
           <DesktopWidgets />
+        </PlainWindow>
+      );
+    case "visualizer":
+      return (
+        <PlainWindow>
+          <Visualizer />
         </PlainWindow>
       );
     default:

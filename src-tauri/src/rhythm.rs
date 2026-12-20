@@ -7,16 +7,40 @@
 use tauri::AppHandle;
 #[cfg(windows)]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
+use once_cell::sync::Lazy;
+#[cfg(windows)]
+use parking_lot::Mutex;
+#[cfg(windows)]
+use std::collections::HashSet;
 
 #[cfg(windows)]
 static RUNNING: AtomicBool = AtomicBool::new(false);
+// Which surfaces still want the level stream. Several windows listen (the dock and the fullscreen
+// visualizer), and the dock sends an unpaired "off" on every pause, so a plain counter would let one
+// window stop the other's updates. A set keyed by source makes every call idempotent: the stream runs
+// while the set is non-empty, and removing an absent source is a no-op.
+#[cfg(windows)]
+static WANTERS: Lazy<Mutex<HashSet<String>>> = Lazy::new(|| Mutex::new(HashSet::new()));
 
-/// Starts or stops the level stream; returns whether it runs. `fps` (10..40) is how often the level is sent.
+/// Starts or stops the level stream; returns whether it runs. `fps` (10..40) is how often the level is
+/// sent. `source` names the asking surface ("dock" when omitted); the stream keeps running until the
+/// last source has asked to stop.
 #[tauri::command]
-pub fn music_rhythm(app: AppHandle, on: bool, fps: Option<u32>) -> bool {
+pub fn music_rhythm(app: AppHandle, on: bool, fps: Option<u32>, source: Option<String>) -> bool {
     #[cfg(windows)]
     {
-        if !on {
+        let src = source.unwrap_or_else(|| "dock".to_string());
+        let wanted = {
+            let mut set = WANTERS.lock();
+            if on {
+                set.insert(src);
+            } else {
+                set.remove(&src);
+            }
+            !set.is_empty()
+        };
+        if !wanted {
             RUNNING.store(false, Ordering::SeqCst);
             return false;
         }
@@ -28,7 +52,7 @@ pub fn music_rhythm(app: AppHandle, on: bool, fps: Option<u32>) -> bool {
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, on, fps);
+        let _ = (app, on, fps, source);
         false
     }
 }

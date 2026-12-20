@@ -1120,6 +1120,7 @@ export const fa: Dictionary = {
   "palette.turnOn": "روشن کردن {name}",
   "palette.turnOff": "خاموش کردن {name}",
   "palette.hotspot": "هات‌اسپات همراه",
+  "palette.visualizer": "مصوّرساز موسیقی",
   "palette.mute": "بی‌صدا کردن",
   "palette.unmute": "صدادار کردن",
   "palette.endTask": "پایان دادن به {name}",

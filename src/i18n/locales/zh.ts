@@ -1120,6 +1120,7 @@ export const zh: Dictionary = {
   "palette.turnOn": "打开{name}",
   "palette.turnOff": "关闭{name}",
   "palette.hotspot": "移动热点",
+  "palette.visualizer": "音乐可视化",
   "palette.mute": "静音",
   "palette.unmute": "取消静音",
   "palette.endTask": "结束 {name}",

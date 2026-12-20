@@ -1120,6 +1120,7 @@ export const pt: Dictionary = {
   "palette.turnOn": "Ativar {name}",
   "palette.turnOff": "Desativar {name}",
   "palette.hotspot": "Ponto de acesso móvel",
+  "palette.visualizer": "Visualizador de música",
   "palette.mute": "Silenciar o som",
   "palette.unmute": "Reativar o som",
   "palette.endTask": "Finalizar {name}",

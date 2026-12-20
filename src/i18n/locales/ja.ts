@@ -1120,6 +1120,7 @@ export const ja: Dictionary = {
   "palette.turnOn": "{name} をオンにする",
   "palette.turnOff": "{name} をオフにする",
   "palette.hotspot": "モバイル ホットスポット",
+  "palette.visualizer": "ミュージックビジュアライザー",
   "palette.mute": "消音",
   "palette.unmute": "消音を解除",
   "palette.endTask": "{name} を終了",

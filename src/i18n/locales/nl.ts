@@ -1133,6 +1133,7 @@ export const nl: Dictionary = {
   "palette.turnOn": "{name} inschakelen",
   "palette.turnOff": "{name} uitschakelen",
   "palette.hotspot": "Mobiele hotspot",
+  "palette.visualizer": "Muziekvisualizer",
   "palette.mute": "Geluid dempen",
   "palette.unmute": "Geluid aanzetten",
   "palette.endTask": "{name} beëindigen",

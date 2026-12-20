@@ -1120,6 +1120,7 @@ export const ru: Dictionary = {
   "palette.turnOn": "Включить: {name}",
   "palette.turnOff": "Выключить: {name}",
   "palette.hotspot": "Мобильная точка доступа",
+  "palette.visualizer": "Визуализатор музыки",
   "palette.mute": "Выключить звук",
   "palette.unmute": "Включить звук",
   "palette.endTask": "Завершить {name}",

@@ -1120,6 +1120,7 @@ export const tr: Dictionary = {
   "palette.turnOn": "{name} aç",
   "palette.turnOff": "{name} kapat",
   "palette.hotspot": "Mobil etkin nokta",
+  "palette.visualizer": "Müzik görselleştirici",
   "palette.mute": "Sesi kapat",
   "palette.unmute": "Sesi aç",
   "palette.endTask": "{name} görevini sonlandır",

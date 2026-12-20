@@ -13,7 +13,7 @@
 // 1x1: only the magnifying glass; a click (or the Windows key, `winKeySearch`) opens the flyout with the input.
 // With `winKeySearch` on, the main dock's widget asks the backend for the lone-Win hook while it is mounted.
 
-import { AppWindow, BellRing, Bluetooth, ClipboardCopy, Eye, EyeOff, FileUp, Grid3x3, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { AppWindow, AudioLines, BellRing, Bluetooth, ClipboardCopy, Eye, EyeOff, FileUp, Grid3x3, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppIcon } from "../components/AppIcon";
@@ -32,7 +32,7 @@ import { canElevate, errorMessage, ipc, isExtraDock, subscribe, acquireWinKey } 
 import { uninstallItem } from "../lib/uninstall";
 import type { AppEntry, AppHit, ClipItem, HungApp, PathHit, WidgetProps } from "../types/zima";
 
-type ActionId = "lock" | "sleep" | "restart" | "shutdown" | "new-desktop" | "tidy-desktop" | "hide-icons" | "show-icons" | ToggleId;
+type ActionId = "lock" | "sleep" | "restart" | "shutdown" | "new-desktop" | "tidy-desktop" | "hide-icons" | "show-icons" | "visualizer" | ToggleId;
 
 type Item =
   | { kind: "path"; hit: PathHit }
@@ -59,6 +59,7 @@ const ACTIONS: ActionDef[] = [
   { id: "tidy-desktop", label: "desk.tidy", icon: Grid3x3, words: ["tidy desktop", "tidy", "arrange icons", "align icons", "clean up desktop", "ranger le bureau", "aligner les icônes", "organizar escritorio", "ordenar iconos", "symbole anordnen", "icone", "bureaublad opruimen"] },
   { id: "hide-icons", label: "desk.clean", icon: EyeOff, words: ["hide icons", "hide desktop icons", "clean desktop", "masquer les icônes", "bureau propre", "ocultar iconos", "symbole ausblenden", "nascondi icone", "pictogrammen verbergen"] },
   { id: "show-icons", label: "desk.showIcons", icon: Eye, words: ["show icons", "show desktop icons", "afficher les icônes", "mostrar iconos", "symbole anzeigen", "mostra icone", "pictogrammen tonen"] },
+  { id: "visualizer", label: "palette.visualizer", icon: AudioLines, words: ["visualizer", "visualiser", "music visualizer", "visuals", "visualiseur", "visualiseur musique", "visualizador", "visualizzatore", "visualisierung", "시각화", "可视化", "ビジュアライザー"] },
   // Switches, found by `toggleMatches` (« hotspot », « turn off wifi », « bluetooth on », « mute »), never by `words`.
   { id: "hotspot-on", label: "palette.turnOn", name: "palette.hotspot", icon: Radio, words: [] },
   { id: "hotspot-off", label: "palette.turnOff", name: "palette.hotspot", icon: Radio, words: [] },
@@ -374,6 +375,8 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
                   ? ipc.tidyDesktop()
                   : item.id === "hide-icons" || item.id === "show-icons"
                     ? ipc.setDesktopIcons(item.id === "show-icons")
+                    : item.id === "visualizer"
+                    ? ipc.openWindow("visualizer")
                     : isToggle(item.id)
                       ? runToggle(item.id)
                       : ipc.powerAction(item.id)

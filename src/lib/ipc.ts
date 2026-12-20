@@ -69,8 +69,8 @@ export const ipc = {
   setDockPosition: (position: DockPosition) => invoke<void>("set_dock_position", { position }),
   setTaskbarMode: (mode: TaskbarMode) => invoke<void>("set_taskbar_mode", { mode }),
   restoreTaskbarAndQuit: () => invoke<void>("restore_taskbar_and_quit"),
-  openWindow: (label: "picker" | "settings" | "setup" | "mini-player", tab?: string) => invoke<void>("open_window", { label, tab: tab ?? null }),
-  closeWindow: async (label: "picker" | "settings" | "setup" | "mini-player") => {
+  openWindow: (label: "picker" | "settings" | "setup" | "mini-player" | "visualizer", tab?: string) => invoke<void>("open_window", { label, tab: tab ?? null }),
+  closeWindow: async (label: "picker" | "settings" | "setup" | "mini-player" | "visualizer") => {
     // Closing our own window: play the CSS exit (index.css, data-closing) before it is destroyed.
     const root = document.documentElement;
     if (root.dataset.window === label && root.dataset.closing !== "true") {
@@ -110,7 +110,7 @@ export const ipc = {
   restoreWallpaper: () => invoke<boolean>("restore_wallpaper"),
   /** Starts / stops the moving wallpaper behind the desktop icons (Windows); resolves to whether it runs. */
   /** Starts / stops the speakers' loudness stream (`audio:level` events, Windows); resolves to whether it runs. */
-  musicRhythm: (on: boolean, fps?: number) => invoke<boolean>("music_rhythm", { on, fps }),
+  musicRhythm: (on: boolean, fps?: number, source?: string) => invoke<boolean>("music_rhythm", { on, fps, source: source ?? null }),
   liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
   /** Shows / hides the desktop-widgets board (Windows); resolves to whether it is on. */
   desktopWidgets: (on: boolean) => invoke<boolean>("desktop_widgets", { on }),

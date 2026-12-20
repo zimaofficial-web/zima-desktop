@@ -1120,6 +1120,7 @@ export const ko: Dictionary = {
   "palette.turnOn": "{name} 켜기",
   "palette.turnOff": "{name} 끄기",
   "palette.hotspot": "모바일 핫스팟",
+  "palette.visualizer": "음악 시각화",
   "palette.mute": "소리 끄기",
   "palette.unmute": "소리 켜기",
   "palette.endTask": "{name} 종료",

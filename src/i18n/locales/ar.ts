@@ -1120,6 +1120,7 @@ export const ar: Dictionary = {
   "palette.turnOn": "تشغيل {name}",
   "palette.turnOff": "إيقاف {name}",
   "palette.hotspot": "نقطة الاتصال المحمولة",
+  "palette.visualizer": "مُصوّر الموسيقى",
   "palette.mute": "كتم الصوت",
   "palette.unmute": "إلغاء كتم الصوت",
   "palette.endTask": "إنهاء {name}",

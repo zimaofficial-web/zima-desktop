@@ -398,6 +398,8 @@ pub fn modal_spec(label: &str, lang: Lang) -> Option<(f64, f64, &'static str)> {
         "setup" => Some((760.0, 640.0, "Zima Setup")),
         // Music tile detached from the dock (« Détacher »): dragged anywhere, position kept by the page.
         "mini-player" => Some((330.0, 60.0, "Zima Music")),
+        // Fullscreen, audio-reactive music visualizer. The size is a fallback; build_modal makes it fullscreen.
+        "visualizer" => Some((1280.0, 720.0, "Zima Visualizer")),
         _ => None,
     }
 }
@@ -483,6 +485,13 @@ fn build_modal(app: &AppHandle, label: &str, tab: Option<&str>, width: f64, heig
     crate::app_icon::apply_to(&window);
     if label == "settings" {
         track_panel(&window.as_ref().window());
+    }
+    // The visualizer covers the whole screen; it dismisses itself (Esc / click) by destroying its window.
+    if label == "visualizer" {
+        let _ = window.set_fullscreen(true);
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
     }
     center_and_show(app, &window);
     Ok(())
