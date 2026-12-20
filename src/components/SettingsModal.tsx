@@ -748,7 +748,7 @@ function LockScreen({ s }: { s: Settings }) {
 
 /** Saveable appearance profiles: built-in Zima / Windows-clean looks plus the user's own, one click to switch. */
 function LooksSection({ s }: { s: Settings }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const [saved, setSaved] = useLocalState<Look[]>("zima.looks", []);
   const [naming, setNaming] = useState(false);
   const [draftName, setDraftName] = useState("");
@@ -780,7 +780,8 @@ function LooksSection({ s }: { s: Settings }) {
                 onClick={() => update((cur) => applyLook(cur, look))}
               >
                 {active && <Check size={13} strokeWidth={2.6} />}
-                {look.builtin ? t(`looks.builtin.${look.id === "builtin.zima" ? "zima" : "clean"}`) : look.name}
+                {/* Zima / Windows-clean keep their translated names; newer built-ins fall back to their own name. */}
+                {look.builtin ? td(`looks.builtin.${look.id.slice("builtin.".length)}`, look.name) : look.name}
               </button>
               {!look.builtin && (
                 <button

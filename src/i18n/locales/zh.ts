@@ -136,6 +136,8 @@ export const zh: Dictionary = {
   "setup.lang.title": "欢迎使用 Zima",
   "setup.lang.subtitle": "选择你的语言",
   "setup.lang.note": "选择后程序坞会立即切换。",
+  "setup.look.title": "选择一种外观",
+  "setup.look.subtitle": "一键设定 Zima 的风格，随时可以微调或更换。",
   "setup.style.title": "选择你的颜色",
   "setup.style.subtitle": "程序坞、菜单和设置都会使用这个颜色",
   "setup.sync.label": "随壁纸和音乐变色",

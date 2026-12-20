@@ -136,6 +136,8 @@ export const fa: Dictionary = {
   "setup.lang.title": "به Zima خوش آمدید",
   "setup.lang.subtitle": "زبان دلخواه خود را انتخاب کنید",
   "setup.lang.note": "داک به محض انتخاب شما تغییر می‌کند.",
+  "setup.look.title": "یک ظاهر انتخاب کنید",
+  "setup.look.subtitle": "یک سبک برای Zima با یک لمس — هر زمان می‌توانید تنظیم یا عوضش کنید.",
   "setup.style.title": "رنگ خود را انتخاب کنید",
   "setup.style.subtitle": "داک، منوهای آن و تنظیمات این رنگ را می‌گیرند",
   "setup.sync.label": "همگام‌سازی رنگ با کاغذدیواری و موسیقی",

@@ -136,6 +136,8 @@ export const ru: Dictionary = {
   "setup.lang.title": "Добро пожаловать в Zima",
   "setup.lang.subtitle": "Выберите язык",
   "setup.lang.note": "Док переключится сразу после выбора.",
+  "setup.look.title": "Выберите образ",
+  "setup.look.subtitle": "Стиль Zima одним касанием — настройте или смените в любой момент.",
   "setup.style.title": "Выберите цвет",
   "setup.style.subtitle": "Его получат док, его меню и настройки",
   "setup.sync.label": "Цвет по обоям и музыке",

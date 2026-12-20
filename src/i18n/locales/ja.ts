@@ -136,6 +136,8 @@ export const ja: Dictionary = {
   "setup.lang.title": "Zima へようこそ",
   "setup.lang.subtitle": "言語を選んでください",
   "setup.lang.note": "選ぶとすぐにドックが切り替わります。",
+  "setup.look.title": "ルックを選ぶ",
+  "setup.look.subtitle": "ワンタップで Zima のスタイルを設定。いつでも調整・変更できます。",
   "setup.style.title": "色を選ぶ",
   "setup.style.subtitle": "ドック、メニュー、設定がこの色になります",
   "setup.sync.label": "壁紙と音楽に合わせた色",

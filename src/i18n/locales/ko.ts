@@ -136,6 +136,8 @@ export const ko: Dictionary = {
   "setup.lang.title": "Zima에 오신 것을 환영합니다",
   "setup.lang.subtitle": "언어를 선택하세요",
   "setup.lang.note": "선택하면 Dock이 바로 바뀝니다.",
+  "setup.look.title": "룩 고르기",
+  "setup.look.subtitle": "한 번의 탭으로 Zima 스타일을 지정하세요. 언제든 조정하거나 바꿀 수 있어요.",
   "setup.style.title": "색상 고르기",
   "setup.style.subtitle": "Dock, 메뉴, 설정이 이 색상을 따릅니다",
   "setup.sync.label": "배경 화면과 음악에 맞춘 색상",

@@ -133,7 +133,123 @@ const CLEAN: Look = {
   },
 };
 
-export const BUILTIN_LOOKS: readonly Look[] = [ZIMA, CLEAN];
+/** Horizon — Zima at its most alive: dark liquid glass over a living wallpaper, glass bulge, music
+ *  ambiance + beat motion, Dynamic Island and desktop widgets on. (Inspired by flashy showcase looks.) */
+const HORIZON: Look = {
+  id: "builtin.horizon",
+  name: "Horizon",
+  builtin: true,
+  settings: {
+    theme: "liquid-glass",
+    glassFrostLevel: 0.35,
+    clearMode: false,
+    glassBulge: true,
+    barOutline: true,
+    dockRadius: 26,
+    glassRefraction: 1.2,
+    glassTint: "ocean",
+    iconStyle: "original",
+    uiFont: "rounded",
+    musicAmbiance: true,
+    musicRhythm: "bounce",
+    showLyrics: true,
+    dynamicIsland: true,
+    desktopWidgets: true,
+    zimaWallpaper: "waves",
+    liveWallpaper: true,
+    lockScreen: "waves",
+    lockScreenLogo: true,
+  },
+};
+
+/** Notch — a slim dark bar with the Dynamic Island front and centre, tight corners, no desktop widgets.
+ *  Minimal and focused. (Inspired by notch / island-first looks.) */
+const NOTCH: Look = {
+  id: "builtin.notch",
+  name: "Notch",
+  builtin: true,
+  settings: {
+    theme: "black",
+    glassFrostLevel: 0.7,
+    clearMode: false,
+    glassBulge: false,
+    barOutline: true,
+    dockRadius: 14,
+    glassRefraction: 0,
+    glassTint: "smoke",
+    iconStyle: "original",
+    uiFont: "system",
+    musicAmbiance: false,
+    musicRhythm: "bar",
+    showLyrics: true,
+    dynamicIsland: true,
+    desktopWidgets: false,
+    zimaWallpaper: "",
+    liveWallpaper: false,
+    lockScreen: "",
+    lockScreenLogo: true,
+  },
+};
+
+/** Cupertino — a clean macOS feel: soft light glass, rounded dock, system font, no island or beat motion,
+ *  the desktop left to the user's own wallpaper. */
+const CUPERTINO: Look = {
+  id: "builtin.cupertino",
+  name: "Cupertino",
+  builtin: true,
+  settings: {
+    theme: "white",
+    glassFrostLevel: 0.8,
+    clearMode: false,
+    glassBulge: true,
+    barOutline: true,
+    dockRadius: 20,
+    glassRefraction: 0.4,
+    glassTint: "clear",
+    iconStyle: "original",
+    uiFont: "system",
+    musicAmbiance: false,
+    musicRhythm: "off",
+    showLyrics: false,
+    dynamicIsland: false,
+    desktopWidgets: false,
+    zimaWallpaper: "",
+    liveWallpaper: false,
+    lockScreen: "",
+    lockScreenLogo: true,
+  },
+};
+
+/** Midnight — pure-black, slim and calm: minimal glass, no island, music visuals off. Easy on the eyes
+ *  and battery, made for OLED screens. */
+const MIDNIGHT: Look = {
+  id: "builtin.midnight",
+  name: "Midnight",
+  builtin: true,
+  settings: {
+    theme: "black",
+    glassFrostLevel: 0.6,
+    clearMode: false,
+    glassBulge: false,
+    barOutline: false,
+    dockRadius: 16,
+    glassRefraction: 0,
+    glassTint: "smoke",
+    iconStyle: "original",
+    uiFont: "system",
+    musicAmbiance: false,
+    musicRhythm: "off",
+    showLyrics: false,
+    dynamicIsland: false,
+    desktopWidgets: false,
+    zimaWallpaper: "",
+    liveWallpaper: false,
+    lockScreen: "",
+    lockScreenLogo: true,
+  },
+};
+
+export const BUILTIN_LOOKS: readonly Look[] = [ZIMA, HORIZON, NOTCH, CUPERTINO, MIDNIGHT, CLEAN];
 
 /** The full list shown in Settings: built-ins first, then the user's saved looks (sanitized). */
 export function allLooks(saved: Look[] | null | undefined): Look[] {

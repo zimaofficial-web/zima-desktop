@@ -136,6 +136,8 @@ export const ar: Dictionary = {
   "setup.lang.title": "مرحبًا بك في Zima",
   "setup.lang.subtitle": "اختر لغتك",
   "setup.lang.note": "يتغير الشريط فور اختيارك.",
+  "setup.look.title": "اختر مظهرًا",
+  "setup.look.subtitle": "نمط لـ Zima بنقرة واحدة — يمكنك تعديله أو تغييره في أي وقت.",
   "setup.style.title": "اختر لونك",
   "setup.style.subtitle": "يأخذه الشريط وقوائمه والإعدادات",
   "setup.sync.label": "ألوان تتكيف مع الخلفية والموسيقى",

@@ -1,6 +1,7 @@
 // First-launch Setup Wizard (`?window=setup`, created on demand like Settings, destroyed on close).
-// One floating card, four slides: language, Zima colour (the card, the dock, its menus and Settings
-// take it), dock size + fullscreen auto-hide + Windows key, window motion.
+// One floating card, six slides: language, Look (a one-tap appearance preset), Zima colour (the card,
+// the dock, its menus and Settings take it), dock size + fullscreen auto-hide + Windows key, dock apps,
+// window motion.
 // Every pick is saved at once, so the real dock behind the card previews it live. The copy is English
 // until a language is picked, then follows it (French fully; the other languages fall back to English
 // for these strings). « Get Started » saves `hasCompletedSetup`; closing early brings it back next launch.
@@ -12,14 +13,16 @@ import { DockAppsEditor } from "./DockAppsEditor";
 import { APP_ICON_THEMES, appIconUrl, SIZES, SIZE_ORDER, THEMES } from "../engine/ThemeEngine";
 import { I18nProvider, LANGUAGES, useI18n, type TranslationKey } from "../i18n";
 import { patchSettings, useSettings } from "../lib/hooks";
+import { applyLook, BUILTIN_LOOKS, looksMatch } from "../lib/looks";
 import { ipc } from "../lib/ipc";
 import type { Language, Settings, WindowAnimationStyle } from "../types/zima";
 
-const STEPS = 5;
+const STEPS = 6;
 const LANGUAGE_ORDER: Language[] = ["en", "fr", "es", "pt", "de", "nl", "it", "ru", "tr", "ar", "fa", "ja", "ko", "zh"];
 const MOTIONS: Exclude<WindowAnimationStyle, "none">[] = ["genie", "pop", "glide", "windows"];
 const HEADS: Array<[TranslationKey, TranslationKey]> = [
   ["setup.lang.title", "setup.lang.subtitle"],
+  ["setup.look.title", "setup.look.subtitle"],
   ["setup.style.title", "setup.style.subtitle"],
   ["setup.dock.title", "setup.dock.subtitle"],
   ["dockApps.title", "dockApps.hint"],
@@ -98,7 +101,7 @@ function Wizard({ s, onLanguage }: { s: Settings; onLanguage: (id: Language) => 
           <h1 className="m-0 text-[26px] font-bold tracking-tight">{t(HEADS[step][0])}</h1>
           <p className="m-0 mt-1 text-[13.5px] lb-muted">{t(HEADS[step][1])}</p>
           <div className="mt-5 min-h-0 flex-1">
-            {step === 0 ? <LanguageSlide current={s.language} onPick={onLanguage} /> : step === 1 ? <StyleSlide s={s} /> : step === 2 ? <DockSlide s={s} /> : step === 3 ? <DockAppsEditor /> : <MotionSlide s={s} />}
+            {step === 0 ? <LanguageSlide current={s.language} onPick={onLanguage} /> : step === 1 ? <LookSlide s={s} /> : step === 2 ? <StyleSlide s={s} /> : step === 3 ? <DockSlide s={s} /> : step === 4 ? <DockAppsEditor /> : <MotionSlide s={s} />}
           </div>
         </section>
 
@@ -183,6 +186,42 @@ function StyleSlide({ s }: { s: Settings }) {
           <span className="truncate text-[13px] font-semibold">{t(`theme.${id}.name`)}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** One-line English fallbacks for the built-in looks (translators can add `looks.builtin.<id>.desc`). */
+const LOOK_DESC: Record<string, string> = {
+  "builtin.zima": "Signature glass, music visuals and the Zima wallpaper.",
+  "builtin.horizon": "Vivid: a living wallpaper, glass bulge and beat motion.",
+  "builtin.notch": "Minimal dark bar with the Dynamic Island front and centre.",
+  "builtin.cupertino": "A clean, Mac-like light glass with a rounded dock.",
+  "builtin.midnight": "Pure black and calm — easy on the eyes and battery.",
+  "builtin.clean": "Solid, Windows-native and quiet — no glass or motion.",
+};
+
+/** First-run style picker: the built-in Looks, one tap to apply a whole appearance bundle. */
+function LookSlide({ s }: { s: Settings }) {
+  const { t, td } = useI18n();
+  return (
+    <div role="radiogroup" aria-label={t("setup.look.title")} className="grid grid-cols-2 gap-2.5">
+      {BUILTIN_LOOKS.map((look) => {
+        const active = looksMatch(s, look);
+        const suffix = look.id.slice("builtin.".length);
+        return (
+          <button
+            key={look.id}
+            role="radio"
+            aria-checked={active}
+            className="lgw-choice lb-focus flex min-w-0 flex-col items-start gap-0.5 rounded-[18px] p-3 text-start"
+            style={{ boxShadow: active ? "inset 0 0 0 2px var(--lb-accent)" : undefined }}
+            onClick={() => save((x) => applyLook(x, look))}
+          >
+            <span className="text-[13.5px] font-semibold">{td(`looks.builtin.${suffix}`, look.name)}</span>
+            <span className="text-[11.5px] leading-snug lb-muted">{td(`looks.builtin.${suffix}.desc`, LOOK_DESC[look.id] ?? "")}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -136,6 +136,8 @@ export const nl: Dictionary = {
   "setup.lang.title": "Welkom bij Zima",
   "setup.lang.subtitle": "Kies je voorkeurstaal",
   "setup.lang.note": "Het dock schakelt om zodra je kiest.",
+  "setup.look.title": "Kies een look",
+  "setup.look.subtitle": "In één tik een stijl voor Zima — altijd aan te passen of te wisselen.",
   "setup.style.title": "Kies je kleur",
   "setup.style.subtitle": "Het dock, de menu’s en Instellingen nemen hem over",
   "setup.sync.label": "Kleuren aanpassen aan achtergrond en muziek",

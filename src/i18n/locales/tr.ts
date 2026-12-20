@@ -136,6 +136,8 @@ export const tr: Dictionary = {
   "setup.lang.title": "Zima'a hoş geldiniz",
   "setup.lang.subtitle": "Dilinizi seçin",
   "setup.lang.note": "Dock, seçtiğiniz anda değişir.",
+  "setup.look.title": "Bir görünüm seçin",
+  "setup.look.subtitle": "Tek dokunuşla bir Zima stili — istediğiniz zaman ayarlayın ya da değiştirin.",
   "setup.style.title": "Renginizi Seçin",
   "setup.style.subtitle": "Dock, menüleri ve Ayarlar bu rengi alır",
   "setup.sync.label": "Duvar Kâğıdı ve Müziğe Uyumlu Renk",

@@ -136,6 +136,8 @@ export const it: Dictionary = {
   "setup.lang.title": "Ti diamo il benvenuto in Zima",
   "setup.lang.subtitle": "Scegli la tua lingua",
   "setup.lang.note": "Il dock cambia appena scegli.",
+  "setup.look.title": "Scegli uno stile",
+  "setup.look.subtitle": "Uno stile di Zima con un tocco: puoi regolarlo o cambiarlo quando vuoi.",
   "setup.style.title": "Scegli il tuo colore",
   "setup.style.subtitle": "Il dock, i suoi menu e le Impostazioni lo adottano",
   "setup.sync.label": "Colore adattato a sfondo e musica",
