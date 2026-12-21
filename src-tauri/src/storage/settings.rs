@@ -251,6 +251,9 @@ pub struct Settings {
     pub lock_screen_clean: bool,
     /// A short personal greeting baked low-centre on the Zima lock screen picture ("" = none).
     pub lock_screen_greeting: String,
+    /// A clock baked into the Zima lock screen picture: "off" | "digital" | "analog". Still image, so it shows
+    /// the time it was last set (refreshed each minute while unlocked); Windows' own live clock stays on top.
+    pub lock_screen_clock: String,
     /// Cover screen: clock face ("digital" | "analog"), size ("s"|"m"|"l"|"xl"), font (UI font id or
     /// ""=follow UI font), seconds, glass card, background ("theme"|"flow"|"line"|"waves"), and greeting.
     pub cover_clock: String,
@@ -375,6 +378,7 @@ impl Default for Settings {
             lock_screen_logo: true,
             lock_screen_clean: false,
             lock_screen_greeting: String::new(),
+            lock_screen_clock: "off".to_string(),
             cover_clock: "digital".to_string(),
             cover_clock_size: "l".to_string(),
             cover_font: String::new(),

@@ -700,7 +700,7 @@ function LockTile({ design, colors, logo }: { design: ZimaDesign; colors: WallCo
 
 /** Settings › Appearance › Lock screen (Windows): the picture in a Zima design, and Windows' tips off. */
 function LockScreen({ s }: { s: Settings }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const colors = settingsWallColors(s);
   const chosen = s.lockScreen ?? "";
   const logo = s.lockScreenLogo ?? true;
@@ -750,6 +750,17 @@ function LockScreen({ s }: { s: Settings }) {
           onChange={(e) => update((x) => ({ ...x, lockScreenGreeting: e.target.value }))}
           className="lb-focus w-[190px] rounded-lg border-none px-2.5 py-1 text-[12px] disabled:opacity-40"
           style={{ background: "var(--g-field, color-mix(in oklch, var(--lb-text) 8%, transparent))", color: "var(--lb-text)" }}
+        />
+      </Row>
+      <Row label={td("lock.clock", "Clock on the picture")} hint={td("lock.clockHint", "Bakes a clock into the picture. It's a still image, so it shows the time Zima last set it (refreshed each minute while your PC is unlocked) — and Windows draws its own live clock on top.")}>
+        <Segmented
+          value={s.lockScreenClock ?? "off"}
+          options={[
+            { value: "off", label: td("lock.clockOff", "Off") },
+            { value: "digital", label: td("cover.digital", "Digital") },
+            { value: "analog", label: td("cover.analog", "Analog") },
+          ]}
+          onChange={(v) => update((x) => ({ ...x, lockScreenClock: v }))}
         />
       </Row>
       <Row label={t("lock.clean")} hint={t("lock.cleanHint")}>
@@ -2397,6 +2408,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   showLyrics: false,
   dynamicIsland: false,
   islandTaskbar: false,
+  lockScreenClock: "off",
   coverClock: "digital",
   coverClockSize: "l",
   coverFont: "system",
