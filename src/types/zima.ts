@@ -153,6 +153,10 @@ export interface Settings {
   lockScreenClean?: boolean;
   /** A short personal greeting baked low-centre on the Zima lock screen picture ("" = none). */
   lockScreenGreeting?: string;
+  /** A clock baked into the Zima lock screen picture ("off" = none). It is a still image Windows does not
+   *  refresh, so it shows the time it was last set (Zima refreshes it each minute while unlocked); Windows'
+   *  own live clock still sits on top. Default "off". */
+  lockScreenClock?: "off" | "digital" | "analog";
   /** Cover screen: the clock face Zima draws on its own full-screen cover/standby screen. */
   coverClock?: "digital" | "analog";
   /** Cover screen clock size. */
