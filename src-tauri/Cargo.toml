@@ -1,6 +1,6 @@
 [package]
 name = "zima"
-version = "1.1.8"
+version = "1.1.9"
 description = "Zima Desktop: floating dock and launcher"
 authors = ["Zima", "Ayoub-Yone (Lucent)"]
 license = "MIT"
