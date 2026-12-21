@@ -13,7 +13,7 @@
 // 1x1: only the magnifying glass; a click (or the Windows key, `winKeySearch`) opens the flyout with the input.
 // With `winKeySearch` on, the main dock's widget asks the backend for the lone-Win hook while it is mounted.
 
-import { AppWindow, AudioLines, BellRing, Bluetooth, ClipboardCopy, Eye, EyeOff, FileUp, Grid3x3, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wand2, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { AppWindow, AudioLines, BellRing, Bluetooth, ClipboardCopy, Eye, EyeOff, FileUp, Grid3x3, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wand2, Wifi, WifiOff, AlarmClock, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppIcon } from "../components/AppIcon";
@@ -30,6 +30,7 @@ import { currentPhone, pickAndSend } from "../lib/phone";
 import { patchSettings, useSettings } from "../lib/hooks";
 import { parseAppearanceCommand, type AppearanceCommand } from "../lib/appearanceCommand";
 import { instantOpenMatch, toggleAllowedApp } from "../lib/instantOpen";
+import { addAlarm, clearAlarms, parseAlarmCommand, type AlarmCommand } from "../lib/alarms";
 import { canElevate, errorMessage, ipc, isExtraDock, subscribe, acquireWinKey } from "../lib/ipc";
 import { uninstallItem } from "../lib/uninstall";
 import type { AppEntry, AppHit, ClipItem, HungApp, PathHit, WidgetProps } from "../types/zima";
@@ -50,7 +51,8 @@ type Item =
   | { kind: "web"; query: string }
   | { kind: "phone"; cmd: PhoneCmd }
   | { kind: "focus"; minutes: number | "stop" }
-  | { kind: "appearance"; cmd: AppearanceCommand };
+  | { kind: "appearance"; cmd: AppearanceCommand }
+  | { kind: "alarm"; cmd: NonNullable<AlarmCommand> };
 
 type ActionDef = { id: ActionId; label: TranslationKey; name?: TranslationKey; icon: LucideIcon; words: string[]; confirm?: boolean };
 const ACTIONS: ActionDef[] = [
@@ -246,6 +248,7 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
   const isPath = looksLikePath(q);
   const calc = isPath ? null : evaluate(q);
   const appearance = isPath ? null : parseAppearanceCommand(q);
+  const alarm = isPath ? null : parseAlarmCommand(q, Date.now());
   const killMode = matchesWord(q, KILL_WORDS);
   const fq = fold(q);
   const windowItems: Item[] =
@@ -260,6 +263,7 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
     : [
         ...(calc ? [{ kind: "calc" as const, ...calc }] : []),
         ...(appearance ? [{ kind: "appearance" as const, cmd: appearance }] : []),
+        ...(alarm ? [{ kind: "alarm" as const, cmd: alarm }] : []),
         ...hits.map((hit) => ({ kind: "app" as const, hit })),
         ...windowItems,
         ...toggleMatches(q).map((id) => ({ kind: "action" as const, id })),
@@ -373,6 +377,19 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
       const { patch, position } = item.cmd;
       void patchSettings((x) => ({ ...x, ...patch }));
       if (position) void ipc.setDockPosition(position).catch(() => undefined);
+      dismiss();
+      return;
+    }
+    if (item.kind === "alarm") {
+      const cmd = item.cmd;
+      if (cmd.kind === "clear") {
+        clearAlarms();
+        void ipc.pushToast({ id: "alarm-set", kind: "system", title: td("alarm.cleared", "Alarms cleared") }).catch(() => undefined);
+      } else {
+        addAlarm(cmd.at, cmd.label, cmd.kind);
+        const at = new Date(cmd.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        void ipc.pushToast({ id: "alarm-set", kind: "system", title: `${td("alarm.setPrefix", "Set")}: ${cmd.label}`, subtitle: at }).catch(() => undefined);
+      }
       dismiss();
       return;
     }
@@ -563,6 +580,18 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
                 <button key="appearance" data-testid="search-appearance" {...common}>
                   <Wand2 size={18} className="mx-[3px] shrink-0" style={{ color: "var(--lb-accent)" }} />
                   <span className="min-w-0 flex-1 truncate font-medium">{item.cmd.label}</span>
+                  <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
+                    {t("palette.command")}
+                  </span>
+                </button>
+              );
+            }
+            if (item.kind === "alarm") {
+              const label = item.cmd.kind === "clear" ? td("alarm.cancel", "Cancel alarms & timers") : item.cmd.label;
+              return (
+                <button key="alarm" data-testid="search-alarm" {...common}>
+                  <AlarmClock size={18} className="mx-[3px] shrink-0" style={{ color: "var(--lb-accent)" }} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
                   <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
                     {t("palette.command")}
                   </span>

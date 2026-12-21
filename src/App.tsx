@@ -15,6 +15,7 @@ import { broadcast, ipc, isExtraDock, subscribe } from "./lib/ipc";
 import { settingsWallColors, useLockScreenSync, useMovingWallpaper, useZimaWallpaperSync } from "./lib/zimaWallpapers";
 import { installTooltips } from "./lib/tooltips";
 import { useFocusWatcher } from "./lib/focus";
+import { useAlarmWatcher } from "./lib/alarms";
 import { useChargingWatcher } from "./lib/charging";
 import { installActivityTrail, installErrorReporter } from "./lib/reportErrors";
 import { clearBootCounter, safeModeEngaged, SAFE_APPEARANCE, STABLE_AFTER_MS } from "./lib/safeMode";
@@ -91,6 +92,34 @@ function DockWindow() {
   useLockScreenSync(settings, !isExtraDock && /windows/i.test(navigator.userAgent), (msg) => void ipc.pushToast({ id: "zima-lockscreen", kind: "system", title: t("lock.failed"), subtitle: msg }).catch(() => undefined));
   // « focus 25 » from the search bar: one place ends it on time, for every window.
   useFocusWatcher(!isExtraDock, (minutes) => void ipc.pushToast({ id: "focus-done", kind: "system", title: t("focus.done"), subtitle: t("focus.doneSub", { minutes }) }).catch(() => undefined));
+  // Alarms & timers set from the search bar: one place fires each on time, for every window. A toast, a
+  // native notification (so it reaches the user even behind a full-screen app), and a short beep.
+  useAlarmWatcher(!isExtraDock, (alarm) => {
+    const title = alarm.kind === "timer" ? td("alarm.timerDone", "Timer done") : td("alarm.ringing", "Alarm");
+    void ipc.pushToast({ id: `alarm-${alarm.id}`, kind: "system", title, subtitle: alarm.label }).catch(() => undefined);
+    void ipc.notifyNative(title, alarm.label).catch(() => undefined);
+    try {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AC) {
+        const ctx = new AC();
+        const beep = (at: number) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+          gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + at + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.33);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(ctx.currentTime + at);
+          osc.stop(ctx.currentTime + at + 0.35);
+        };
+        [0, 0.45, 0.9].forEach(beep);
+        window.setTimeout(() => void ctx.close().catch(() => undefined), 1600);
+      }
+    } catch {
+      /* audio not available — the toast and notification still fire */
+    }
+  });
   // Charger in / out: a popup that comes up whether or not the dock is in view (even behind a game).
   useChargingWatcher(!isExtraDock, (state, percent) =>
     void ipc
