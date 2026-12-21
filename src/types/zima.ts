@@ -178,6 +178,15 @@ export interface Settings {
   appsMax: number;
   /** Percent per wheel notch over a dock app icon: 1, 2 or 5. */
   appVolumeStep: number;
+  /** Instant open: typing an app's exact name in the search bar launches it without pressing Enter.
+   *  Off by default — the user must turn it on. Fires only on a single exact name match, after a short
+   *  pause in typing, and never for actions, URLs, paths or power commands. */
+  instantOpen: boolean;
+  /** Which apps instant-open may launch: "exact" = any app whose exact name you type; "allowed" = only
+   *  apps on `instantOpenApps`. Default "exact" (the single switch is enough). */
+  instantOpenScope: "exact" | "allowed";
+  /** App paths the user allowed for instant open, used when `instantOpenScope` is "allowed". */
+  instantOpenApps: string[];
   /** A lone Windows key press opens Zima search instead of Start. */
   winKeySearch: boolean;
   /** A lone Windows key press opens Zima's Start menu instead of Windows' (wins over `winKeySearch`). */

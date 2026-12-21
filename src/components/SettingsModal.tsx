@@ -447,7 +447,11 @@ function SearchHotkeyRow({ on }: { on: boolean }) {
 }
 
 function GeneralTab({ s }: { s: Settings }) {
-  const { t, lang } = useI18n();
+  const { t, td, lang } = useI18n();
+  const instantScopeOptions: Array<{ value: "exact" | "allowed"; label: string }> = [
+    { value: "exact", label: td("instant.scopeExact", "Any app by exact name") },
+    { value: "allowed", label: td("instant.scopeAllowed", "Only apps I allow") },
+  ];
   const taskbarOptions: Array<{ value: TaskbarMode; label: string }> = [
     { value: "auto_hide", label: t("settings.taskbar.autoHide") },
     { value: "completely_hidden", label: t("settings.taskbar.hidden") },
@@ -552,6 +556,17 @@ function GeneralTab({ s }: { s: Settings }) {
           <Toggle label={t("settings.winKeySearch")} checked={s.winKeySearch === true} onChange={(v) => update((x) => ({ ...x, winKeySearch: v, winKeyMenu: v ? false : x.winKeyMenu }))} />
         </Row>
         <SearchHotkeyRow on={s.searchHotkey === true} />
+        <Row
+          label={td("instant.title", "Instant open")}
+          hint={td("instant.hint", "Type an app's exact name in search and it opens by itself — no Enter. You turn this on, so it's your choice.")}
+        >
+          <Toggle label={td("instant.title", "Instant open")} checked={s.instantOpen === true} onChange={(v) => update((x) => ({ ...x, instantOpen: v }))} />
+        </Row>
+        {s.instantOpen === true && (
+          <Row label={td("instant.scope", "Which apps")} hint={td("instant.scopeHint", "“Only apps I allow” opens just the apps you tick (right-click an app in search → Allow instant open).")}>
+            <Segmented value={s.instantOpenScope ?? "exact"} options={instantScopeOptions} onChange={(v) => update((x) => ({ ...x, instantOpenScope: v }))} />
+          </Row>
+        )}
       </Section>
       <Section span={1} title={t("settings.taskbar")} description={t("settings.taskbarDesc")}>
         <div className="pt-1">
@@ -2299,6 +2314,9 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   showLyrics: false,
   dynamicIsland: false,
   islandTaskbar: false,
+  instantOpen: false,
+  instantOpenScope: "exact",
+  instantOpenApps: [],
   desktopWidgets: false,
   iconStyle: "original",
   uiFont: "system",

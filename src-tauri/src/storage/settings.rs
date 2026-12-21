@@ -269,6 +269,14 @@ pub struct Settings {
     pub apps_max: u32,
     /// Percent per wheel notch over a dock app icon (that app's mixer volume): 1, 2 or 5.
     pub app_volume_step: u32,
+    /// Instant open: typing an app's exact name in the search bar launches it without pressing Enter
+    /// (off by default; the user turns it on).
+    pub instant_open: bool,
+    /// Which apps instant-open may launch: "exact" (any exact-name match) or "allowed" (only the
+    /// allow-list). Default "exact".
+    pub instant_open_scope: String,
+    /// App paths the user allowed for instant open, used when the scope is "allowed".
+    pub instant_open_apps: Vec<String>,
     /// A lone Windows key press opens Zima search instead of Start (off by default).
     pub win_key_search: bool,
     /// A lone Windows key press opens Zima's Start menu instead of Windows' (on by default, Windows Start stays one more press away; wins over search).
@@ -364,6 +372,9 @@ impl Default for Settings {
             disabled_modules: Vec::new(),
             apps_scope: "all".into(),
             app_order: Vec::new(),
+            instant_open: false,
+            instant_open_scope: "exact".to_string(),
+            instant_open_apps: Vec::new(),
             apps_max: 0,
             app_volume_step: 5,
             win_key_search: false,
