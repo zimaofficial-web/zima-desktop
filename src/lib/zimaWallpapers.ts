@@ -2,8 +2,8 @@
 // system wallpaper (redrawn when the theme or accent changes) and, on Windows, can play it slowly moving behind the
 // desktop icons (the « wallpaper » window). `t` is time in seconds: 0 gives the still picture.
 
-import { useEffect, useRef, useState } from "react";
-import { THEMES, fontStackFor } from "../engine/ThemeEngine";
+import { useEffect, useRef } from "react";
+import { THEMES } from "../engine/ThemeEngine";
 import type { Settings } from "../types/zima";
 import { fromOklch, parseHex, toHex, toOklch } from "./ambient";
 import { errorMessage, ipc } from "./ipc";
@@ -215,7 +215,6 @@ export async function renderWallpaper(
   h: number,
   logo = false,
   greeting = "",
-  clock?: { mode: "digital" | "analog"; at: Date; fontFamily?: string },
 ): Promise<Uint8Array> {
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -223,10 +222,9 @@ export async function renderWallpaper(
   const g = canvas.getContext("2d");
   if (!g) throw new Error("no canvas");
   drawWallpaper(g, w, h, design, colors, 0);
-  // A baked clock, low-centre so it clears Windows' own clock (top centre) and sign-in (bottom). Note: the
-  // lock picture is a still image Windows does not refresh, so this shows the time it was last set — the host
-  // refreshes it each minute while unlocked; Windows' own live clock stays on top.
-  if (clock) drawLockClock(g, w, h, clock.mode, clock.at, colors.ink, clock.fontFamily);
+  // No clock is baked here: Windows always draws its own live clock on the lock screen, so anything baked
+  // sits under it, duplicates it and goes stale. The lock picture stays a clean background; the live,
+  // fully-styled clock lives on the Zima cover screen instead.
   if (logo) {
     const size = Math.round(h * 0.065);
     g.globalAlpha = 0.9;
@@ -264,69 +262,6 @@ export async function renderWallpaper(
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.93));
   if (!blob) throw new Error("could not encode the wallpaper");
   return new Uint8Array(await blob.arrayBuffer());
-}
-
-/** Draw a clock (digital or analog) baked into the lock picture, centred at ~60% height so it clears Windows' own UI. */
-function drawLockClock(g: CanvasRenderingContext2D, w: number, h: number, mode: "digital" | "analog", at: Date, ink: string, fontFamily?: string): void {
-  const cx = Math.round(w / 2);
-  const cy = Math.round(h * 0.6);
-  g.save();
-  g.shadowColor = "rgba(0,0,0,0.45)";
-  if (mode === "digital") {
-    const fontPx = Math.round(h * 0.13);
-    let hr = at.getHours();
-    const use12 = (new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 ?? true);
-    const suffix = use12 ? (hr < 12 ? " AM" : " PM") : "";
-    if (use12) hr = hr % 12 === 0 ? 12 : hr % 12;
-    const time = `${use12 ? hr : String(hr).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-    g.font = `650 ${fontPx}px ${fontFamily ?? '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'}`;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.shadowBlur = Math.round(fontPx * 0.4);
-    g.fillStyle = ink;
-    g.fillText(time + suffix, cx, cy);
-  } else {
-    const r = Math.round(h * 0.12);
-    g.lineCap = "round";
-    g.shadowBlur = Math.round(r * 0.12);
-    // dial
-    g.strokeStyle = ink;
-    g.globalAlpha = 0.25;
-    g.lineWidth = Math.max(2, r * 0.02);
-    g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.stroke();
-    g.globalAlpha = 1;
-    for (let i = 0; i < 12; i++) {
-      const a = (i * 30 - 90) * (Math.PI / 180);
-      const outer = r - r * 0.06;
-      const inner = r - r * (i % 3 === 0 ? 0.2 : 0.14);
-      g.globalAlpha = i % 3 === 0 ? 0.9 : 0.4;
-      g.lineWidth = i % 3 === 0 ? r * 0.025 : r * 0.016;
-      g.beginPath();
-      g.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-      g.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
-      g.stroke();
-    }
-    g.globalAlpha = 1;
-    const hand = (angle: number, len: number, width: number) => {
-      const a = (angle - 90) * (Math.PI / 180);
-      g.lineWidth = width;
-      g.beginPath();
-      g.moveTo(cx, cy);
-      g.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len);
-      g.stroke();
-    };
-    const hh = at.getHours() % 12;
-    const mm = at.getMinutes();
-    hand(hh * 30 + mm * 0.5, r * 0.5, r * 0.045);
-    hand(mm * 6, r * 0.72, r * 0.032);
-    g.beginPath();
-    g.arc(cx, cy, r * 0.04, 0, Math.PI * 2);
-    g.fillStyle = ink;
-    g.fill();
-  }
-  g.restore();
 }
 
 /**
@@ -397,19 +332,10 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
   const logo = s?.lockScreenLogo ?? true;
   const clean = s?.lockScreenClean ?? false;
   const greeting = s?.lockScreenGreeting ?? "";
-  const clock = s?.lockScreenClock ?? "off";
-  const uiFont = s?.uiFont;
   const theme = s?.theme;
   const accent = s?.accent;
   const report = useRef(onError);
   report.current = onError;
-  // With a baked clock, re-render every minute so the still picture is current when the user locks.
-  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000));
-  useEffect(() => {
-    if (!enabled || clock === "off" || !design) return;
-    const id = window.setInterval(() => setMinute(Math.floor(Date.now() / 60000)), 60000);
-    return () => window.clearInterval(id);
-  }, [enabled, clock, design]);
   useEffect(() => {
     if (!enabled || !theme || !accent) return;
     if (!design) {
@@ -423,18 +349,16 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
     const w = Math.min(3840, Math.round(window.screen.width * dpr));
     const h = Math.min(2400, Math.round(window.screen.height * dpr));
     const colors = settingsWallColors({ theme, accent });
-    const clockArg = clock === "off" ? undefined : ({ mode: clock, at: new Date(), fontFamily: fontStackFor(uiFont) } as const);
-    // The minute is part of the key only when a clock is baked, so a plain lock picture isn't redrawn each minute.
-    const key = JSON.stringify([design, logo, greeting, clock, clock === "off" ? 0 : minute, colors, w, h]);
+    const key = JSON.stringify([design, logo, greeting, colors, w, h]);
     if (localStorage.getItem(LOCK_KEY) === key) return;
     const timer = window.setTimeout(() => {
-      renderWallpaper(design, colors, w, h, logo, greeting, clockArg)
+      renderWallpaper(design, colors, w, h, logo, greeting)
         .then((jpeg) => ipc.setLockScreen(jpeg))
         .then(() => localStorage.setItem(LOCK_KEY, key))
         .catch((e) => report.current(errorMessage(e)));
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [enabled, design, logo, greeting, clock, uiFont, minute, theme, accent]);
+  }, [enabled, design, logo, greeting, theme, accent]);
   const cleanApplied = useRef<boolean | null>(null);
   useEffect(() => {
     if (!enabled || cleanApplied.current === clean) return;

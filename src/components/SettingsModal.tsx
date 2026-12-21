@@ -752,17 +752,9 @@ function LockScreen({ s }: { s: Settings }) {
           style={{ background: "var(--g-field, color-mix(in oklch, var(--lb-text) 8%, transparent))", color: "var(--lb-text)" }}
         />
       </Row>
-      <Row label={td("lock.clock", "Clock on the picture")} hint={td("lock.clockHint", "Bakes a clock into the picture. It's a still image, so it shows the time Zima last set it (refreshed each minute while your PC is unlocked) — and Windows draws its own live clock on top.")}>
-        <Segmented
-          value={s.lockScreenClock ?? "off"}
-          options={[
-            { value: "off", label: td("lock.clockOff", "Off") },
-            { value: "digital", label: td("cover.digital", "Digital") },
-            { value: "analog", label: td("cover.analog", "Analog") },
-          ]}
-          onChange={(v) => update((x) => ({ ...x, lockScreenClock: v }))}
-        />
-      </Row>
+      <p className="px-0.5 pb-1 pt-0.5 text-[11.5px] leading-snug lb-muted">
+        {td("lock.clockNote", "Windows always shows its own clock on the lock screen, so Zima doesn't add one here (it would just sit under Windows' clock and freeze). For a live clock with your own font, size and glass, use the Cover screen below — open it any time from search (\u201clock\u201d) or the Zima menu.")}
+      </p>
       <Row label={t("lock.clean")} hint={t("lock.cleanHint")}>
         <Toggle label={t("lock.clean")} checked={s.lockScreenClean ?? false} onChange={(v) => update((x) => ({ ...x, lockScreenClean: v }))} />
       </Row>
@@ -2422,7 +2414,6 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   showLyrics: false,
   dynamicIsland: false,
   islandTaskbar: false,
-  lockScreenClock: "off",
   coverClock: "digital",
   coverClockSize: "l",
   coverFont: "system",
