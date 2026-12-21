@@ -3,14 +3,50 @@
 // summons it (search "lock", the Zima menu); it is a cover / standby screen, NOT the Windows secure lock
 // (Win+L / the PIN still work underneath). Dismiss on click, any key or Esc → closes the window.
 
-import { useEffect, useRef, useState } from "react";
+import { Music } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ClockFace } from "./ClockFace";
 import { fontStackFor } from "../engine/ThemeEngine";
-import { useNow, useSettings } from "../lib/hooks";
+import { useI18n } from "../i18n";
+import { useMedia, useNow, useProvider, useSettings } from "../lib/hooks";
 import { settingsWallColors, useMovingWallpaper } from "../lib/zimaWallpapers";
 import { ipc } from "../lib/ipc";
+import type { WeatherData } from "../types/zima";
+import { conditionKey, deg, WeatherGlyph } from "../widgets/WeatherWidget";
 
 const CLOCK_PX: Record<string, number> = { s: 120, m: 170, l: 230, xl: 320 };
+const JUSTIFY = { top: "flex-start", center: "center", bottom: "flex-end" } as const;
+
+const LINE: CSSProperties = { display: "flex", alignItems: "center", gap: 8, maxWidth: "min(80vw, 720px)", fontSize: 18, fontWeight: 500, textShadow: "0 2px 8px rgb(0 0 0 / 0.4)" };
+
+/** Title and artist of the playing track; nothing while paused or stopped. */
+function NowPlayingLine({ fontFamily }: { fontFamily: string }) {
+  const media = useMedia();
+  if (!media.available || !media.title || media.status !== "Playing") return null;
+  return (
+    <div style={{ ...LINE, fontFamily }}>
+      <Music size={18} strokeWidth={2.2} className="shrink-0" />
+      <span className="min-w-0 truncate">
+        {media.title}
+        {media.artist && <span style={{ opacity: 0.7 }}> · {media.artist}</span>}
+      </span>
+    </div>
+  );
+}
+
+/** Temperature and condition from the weather provider; nothing until it has a reading. */
+function WeatherLine({ fontFamily }: { fontFamily: string }) {
+  const { t } = useI18n();
+  const { data } = useProvider<WeatherData>("weather");
+  if (!data || data.current === null) return null;
+  return (
+    <div style={{ ...LINE, fontFamily }}>
+      <WeatherGlyph code={data.code} isDay={data.isDay} size={20} />
+      <span className="tabular-nums">{deg(data.current)}</span>
+      <span style={{ opacity: 0.85 }}>{t(conditionKey(data.code))}</span>
+    </div>
+  );
+}
 
 export function CoverScreen() {
   const settings = useSettings();
@@ -25,6 +61,7 @@ export function CoverScreen() {
   const glass = settings?.coverGlass ?? true;
   const bg = settings?.coverBackground ?? "theme";
   const greeting = (settings?.coverGreeting ?? "").trim();
+  const position = settings?.coverPosition ?? "center";
   const font = fontStackFor(settings?.coverFont ?? settings?.uiFont ?? "system");
   const colors = settingsWallColors({ theme: settings?.theme ?? "liquid-glass", accent: settings?.accent ?? "#0A84FF" });
 
@@ -73,7 +110,9 @@ export function CoverScreen() {
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          justifyContent: "center",
+          justifyContent: JUSTIFY[position] ?? JUSTIFY.center,
+          // Bottom keeps clear of the dismiss hint.
+          padding: position === "center" ? 0 : "8vh 0 max(8vh, 76px)",
           gap: 18,
         }}
       >
@@ -96,6 +135,8 @@ export function CoverScreen() {
           <ClockFace now={now} mode={mode} size={size} seconds={seconds} fontFamily={font} color="#fff" />
         </div>
         <div style={{ fontFamily: font, fontSize: 22, fontWeight: 500, opacity: 0.85, textShadow: "0 2px 8px rgb(0 0 0 / 0.4)" }}>{dateText}</div>
+        {settings?.coverWeather && <WeatherLine fontFamily={font} />}
+        {settings?.coverNowPlaying && <NowPlayingLine fontFamily={font} />}
         {greeting && <div style={{ fontFamily: font, fontSize: 28, fontWeight: 600, textShadow: "0 2px 10px rgb(0 0 0 / 0.5)" }}>{greeting}</div>}
       </div>
       <div style={{ position: "absolute", bottom: 28, left: 0, right: 0, textAlign: "center", fontFamily: font, fontSize: 13, opacity: 0.6 }}>

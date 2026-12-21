@@ -777,6 +777,11 @@ function CoverSection({ s }: { s: Settings }) {
     { value: "l", label: "L" },
     { value: "xl", label: "XL" },
   ];
+  const positionOpts: Array<{ value: "top" | "center" | "bottom"; label: string }> = [
+    { value: "top", label: t("menu.top") },
+    { value: "center", label: td("cover.center", "Center") },
+    { value: "bottom", label: t("menu.bottom") },
+  ];
   const bgOpts: Array<{ value: "theme" | "flow" | "line" | "waves"; label: string }> = [
     { value: "theme", label: td("cover.bgTheme", "Theme") },
     { value: "flow", label: t("wall.flow") },
@@ -800,6 +805,9 @@ function CoverSection({ s }: { s: Settings }) {
       </Row>
       <Row label={td("cover.size", "Size")}>
         <Segmented value={s.coverClockSize ?? "l"} options={sizeOpts} onChange={(v) => update((x) => ({ ...x, coverClockSize: v }))} />
+      </Row>
+      <Row label={td("cover.position", "Position")}>
+        <Segmented value={s.coverPosition ?? "center"} options={positionOpts} onChange={(v) => update((x) => ({ ...x, coverPosition: v }))} />
       </Row>
       <Row label={td("cover.font", "Font")}>
         <select
@@ -836,6 +844,12 @@ function CoverSection({ s }: { s: Settings }) {
           className="lb-focus w-[190px] rounded-lg border-none px-2.5 py-1 text-[12px]"
           style={{ background: "var(--g-field, color-mix(in oklch, var(--lb-text) 8%, transparent))", color: "var(--lb-text)" }}
         />
+      </Row>
+      <Row label={td("cover.nowPlaying", "Now playing")} hint={td("cover.nowPlayingHint", "Title and artist under the clock while music plays.")}>
+        <Toggle label={td("cover.nowPlaying", "Now playing")} checked={s.coverNowPlaying ?? false} onChange={(v) => update((x) => ({ ...x, coverNowPlaying: v }))} />
+      </Row>
+      <Row label={td("cover.weather", "Weather")} hint={td("cover.weatherHint", "Temperature and conditions for your weather city.")}>
+        <Toggle label={td("cover.weather", "Weather")} checked={s.coverWeather ?? false} onChange={(v) => update((x) => ({ ...x, coverWeather: v }))} />
       </Row>
       <Row label={td("cover.preview", "Show it now")} hint={td("cover.previewHint", "Open the cover screen \u2014 click or press any key to close.")}>
         <button className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]" onClick={() => void ipc.coverScreen(true).catch(() => undefined)}>
@@ -2404,6 +2418,9 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   coverGlass: true,
   coverBackground: "theme",
   coverGreeting: "",
+  coverNowPlaying: false,
+  coverWeather: false,
+  coverPosition: "center",
   instantOpen: false,
   instantOpenScope: "exact",
   instantOpenApps: [],
