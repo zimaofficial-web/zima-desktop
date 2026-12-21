@@ -10,7 +10,10 @@
     "settings",
     "setup",
     "mini-player",
-    "wallpaper"
+    "wallpaper",
+    "cover",
+    "desk",
+    "visualizer"
   ],
   "permissions": [
     "core:default",

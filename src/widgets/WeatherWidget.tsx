@@ -38,7 +38,7 @@ export function weatherIcon(code: number | null, isDay = true): LucideIcon {
 }
 
 /** WMO weather code -> short condition label. */
-function conditionKey(code: number | null): TranslationKey {
+export function conditionKey(code: number | null): TranslationKey {
   if (code === null) return "weather.cond.unknown";
   if (code === 0) return "weather.cond.clear";
   if (code === 1) return "weather.cond.mainlyClear";
@@ -53,13 +53,13 @@ function conditionKey(code: number | null): TranslationKey {
 }
 
 /** Sun-tinted when the sky is clear-ish by day, soft white otherwise. */
-function WeatherGlyph({ code, isDay = true, size }: { code: number | null; isDay?: boolean; size: number }) {
+export function WeatherGlyph({ code, isDay = true, size }: { code: number | null; isDay?: boolean; size: number }) {
   const Icon = weatherIcon(code, isDay);
   const sunny = isDay && code !== null && code <= 2;
   return <Icon size={size} strokeWidth={2.2} className="shrink-0" style={{ color: sunny ? "oklch(86% 0.15 85)" : "rgb(255 255 255 / 0.92)", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.25))" }} />;
 }
 
-const deg = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v)}°`);
+export const deg = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v)}°`);
 
 export function CitySearch({ onDone }: { onDone: () => void }) {
   const { t, lang } = useI18n();

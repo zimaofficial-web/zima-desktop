@@ -263,6 +263,11 @@ pub struct Settings {
     pub cover_glass: bool,
     pub cover_background: String,
     pub cover_greeting: String,
+    /// Cover screen: the playing track (title, artist) under the clock, and a small weather line.
+    pub cover_now_playing: bool,
+    pub cover_weather: bool,
+    /// Cover screen: vertical place of the clock block ("top" | "center" | "bottom").
+    pub cover_position: String,
     /// The dock moves with the music playing: "off" | "pulse" (the glow breathes, default) | "bounce" (the bar swells
     /// on the beat) | "bar" (a light line along its edge). Windows.
     pub music_rhythm: String,
@@ -386,6 +391,9 @@ impl Default for Settings {
             cover_glass: true,
             cover_background: "theme".to_string(),
             cover_greeting: String::new(),
+            cover_now_playing: false,
+            cover_weather: false,
+            cover_position: "center".to_string(),
             music_rhythm: "pulse".into(),
             glass_bulge: true,
             capture_visible: false,

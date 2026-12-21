@@ -171,6 +171,12 @@ export interface Settings {
   coverBackground?: "theme" | "flow" | "line" | "waves";
   /** A short greeting shown on the cover screen ("" = none). */
   coverGreeting?: string;
+  /** Cover screen: title and artist of the playing track under the clock (hidden when nothing plays). */
+  coverNowPlaying?: boolean;
+  /** Cover screen: a small temperature + condition line (the weather widget's city). */
+  coverWeather?: boolean;
+  /** Cover screen: where the clock block sits vertically. */
+  coverPosition?: "top" | "center" | "bottom";
   /** Live synced lyrics for the now-playing track (Now Playing widget, Dynamic Island). Off by default. */
   showLyrics: boolean;
   /** Dynamic Island: a persistent pill above the dock for the playing track, expanding on hover. Off by default. */
