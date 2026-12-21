@@ -780,7 +780,13 @@ function LooksSection({ s }: { s: Settings }) {
                   boxShadow: active ? "inset 0 0 0 1px var(--set-accent)" : "inset 0 0 0 1px color-mix(in oklch, var(--lb-text) 10%, transparent)",
                   color: "var(--lb-text)",
                 }}
-                onClick={() => update((cur) => applyLook(cur, look))}
+                onClick={() => {
+                  update((cur) => applyLook(cur, look));
+                  // Position moves the dock window (not a plain settings write), so apply it explicitly.
+                  if (look.settings.position && look.settings.position !== s.position) {
+                    void ipc.setDockPosition(look.settings.position);
+                  }
+                }}
               >
                 {active && <Check size={13} strokeWidth={2.6} />}
                 {/* Zima / Windows-clean keep their translated names; newer built-ins fall back to their own name. */}

@@ -215,7 +215,12 @@ function LookSlide({ s }: { s: Settings }) {
             aria-checked={active}
             className="lgw-choice lb-focus flex min-w-0 flex-col items-start gap-0.5 rounded-[18px] p-3 text-start"
             style={{ boxShadow: active ? "inset 0 0 0 2px var(--lb-accent)" : undefined }}
-            onClick={() => save((x) => applyLook(x, look))}
+            onClick={() => {
+              save((x) => applyLook(x, look));
+              if (look.settings.position && look.settings.position !== s.position) {
+                void ipc.setDockPosition(look.settings.position);
+              }
+            }}
           >
             <span className="text-[13.5px] font-semibold">{td(`looks.builtin.${suffix}`, look.name)}</span>
             <span className="text-[11.5px] leading-snug lb-muted">{td(`looks.builtin.${suffix}.desc`, LOOK_DESC[look.id] ?? "")}</span>

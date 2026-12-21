@@ -9,6 +9,7 @@ import type { Settings } from "../types/zima";
 export const LOOK_KEYS = [
   "theme",
   "size",
+  "position",
   "accent",
   "glassFrostLevel",
   "clearMode",
@@ -85,6 +86,7 @@ const ZIMA: Look = {
   settings: {
     theme: "liquid-glass",
     size: "medium",
+    position: "bottom",
     glassFrostLevel: 0.5,
     clearMode: false,
     glassBulge: true,
@@ -114,6 +116,7 @@ const CLEAN: Look = {
   settings: {
     theme: "white",
     size: "medium",
+    position: "bottom",
     glassFrostLevel: 0.85,
     clearMode: false,
     glassBulge: false,
@@ -146,6 +149,7 @@ const HORIZON: Look = {
   builtin: true,
   settings: {
     theme: "liquid-glass",
+    position: "top",
     glassFrostLevel: 0.35,
     clearMode: false,
     glassBulge: true,
@@ -175,6 +179,7 @@ const NOTCH: Look = {
   builtin: true,
   settings: {
     theme: "black",
+    position: "top",
     glassFrostLevel: 0.7,
     clearMode: false,
     glassBulge: false,
@@ -204,6 +209,7 @@ const CUPERTINO: Look = {
   builtin: true,
   settings: {
     theme: "white",
+    position: "bottom",
     glassFrostLevel: 0.8,
     clearMode: false,
     glassBulge: true,
@@ -233,6 +239,7 @@ const MIDNIGHT: Look = {
   builtin: true,
   settings: {
     theme: "black",
+    position: "bottom",
     glassFrostLevel: 0.6,
     clearMode: false,
     glassBulge: false,
