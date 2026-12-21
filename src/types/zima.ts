@@ -15,8 +15,9 @@ export type ThemeId =
   | "wallpaper";
 /** Extra small · Small (`compact`, its historic id) · Medium · Large. */
 export type SizePreset = "xs" | "compact" | "medium" | "large";
-/** UI typeface: a few fonts present on Windows, plus "rounded" (the bundled Nunito). */
-export type UiFont = "system" | "rounded" | "classic" | "serif";
+/** UI typeface: bundled "modern" (Inter), "rounded" (Nunito) and "space" (Space Grotesk);
+    "mono", "classic" and "serif" use fonts already present on Windows. */
+export type UiFont = "system" | "modern" | "rounded" | "space" | "mono" | "classic" | "serif";
 export type DockPosition = "bottom" | "top" | "left" | "right";
 export type TaskbarMode = "native" | "auto_hide" | "completely_hidden";
 export type Language = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "it" | "ru" | "ko" | "zh" | "nl" | "fa";

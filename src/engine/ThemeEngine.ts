@@ -290,7 +290,10 @@ export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string,
 
 const FONT_STACK: Record<UiFont, string> = {
   system: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  modern: '"Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
   rounded: '"Nunito", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  space: '"Space Grotesk", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  mono: '"Cascadia Code", "Cascadia Mono", "Consolas", ui-monospace, monospace',
   classic: '"Tahoma", "Geneva", "Segoe UI", sans-serif',
   serif: '"Georgia", "Cambria", "Times New Roman", serif',
 };

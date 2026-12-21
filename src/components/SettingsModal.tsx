@@ -1028,7 +1028,10 @@ function AppearanceTab({ s }: { s: Settings }) {
             value={s.uiFont ?? "system"}
             options={[
               { value: "system", label: t("font.system") },
+              { value: "modern", label: t("font.modern") },
               { value: "rounded", label: t("font.rounded") },
+              { value: "space", label: t("font.space") },
+              { value: "mono", label: t("font.mono") },
               { value: "classic", label: t("font.classic") },
               { value: "serif", label: t("font.serif") },
             ]}
