@@ -74,7 +74,10 @@ export function looksMatch(current: Settings, look: Look): boolean {
   return (Object.keys(ls) as LookKey[]).every((k) => current[k] === ls[k]);
 }
 
-/** The signature Zima look: liquid glass, rounded type, music visuals, Zima wallpaper + lock screen. */
+/** The signature Zima look: liquid glass, rounded type, music visuals and the static Zima wallpaper.
+ *  Visual-only, like every built-in Look: it never turns on the desktop-widgets overlay or the live
+ *  wallpaper and never writes the lock-screen picture, so switching to it is instant and can never block
+ *  the desktop. Those heavier features stay one toggle away in Settings. */
 const ZIMA: Look = {
   id: "builtin.zima",
   name: "Zima",
@@ -95,10 +98,10 @@ const ZIMA: Look = {
     musicRhythm: "pulse",
     showLyrics: true,
     dynamicIsland: true,
-    desktopWidgets: true,
+    desktopWidgets: false,
     zimaWallpaper: "flow",
     liveWallpaper: false,
-    lockScreen: "flow",
+    lockScreen: "",
     lockScreenLogo: true,
   },
 };
@@ -133,8 +136,10 @@ const CLEAN: Look = {
   },
 };
 
-/** Horizon — Zima at its most alive: dark liquid glass over a living wallpaper, glass bulge, music
- *  ambiance + beat motion, Dynamic Island and desktop widgets on. (Inspired by flashy showcase looks.) */
+/** Horizon — Zima at its most alive: dark ocean glass, glass bulge, music ambiance + beat motion and the
+ *  Dynamic Island. Visual-only, like every built-in Look: it never turns on the live wallpaper or the
+ *  desktop-widgets overlay, so switching to it stays instant and can't block the desktop. The vivid
+ *  *static* Zima wallpaper is on; the moving one and the lock-screen picture are left to the user. */
 const HORIZON: Look = {
   id: "builtin.horizon",
   name: "Horizon",
@@ -154,10 +159,10 @@ const HORIZON: Look = {
     musicRhythm: "bounce",
     showLyrics: true,
     dynamicIsland: true,
-    desktopWidgets: true,
+    desktopWidgets: false,
     zimaWallpaper: "waves",
-    liveWallpaper: true,
-    lockScreen: "waves",
+    liveWallpaper: false,
+    lockScreen: "",
     lockScreenLogo: true,
   },
 };

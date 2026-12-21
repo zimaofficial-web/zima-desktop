@@ -193,7 +193,7 @@ function StyleSlide({ s }: { s: Settings }) {
 /** One-line English fallbacks for the built-in looks (translators can add `looks.builtin.<id>.desc`). */
 const LOOK_DESC: Record<string, string> = {
   "builtin.zima": "Signature glass, music visuals and the Zima wallpaper.",
-  "builtin.horizon": "Vivid: a living wallpaper, glass bulge and beat motion.",
+  "builtin.horizon": "Vivid: ocean glass, glass bulge, beat motion and the island.",
   "builtin.notch": "Minimal dark bar with the Dynamic Island front and centre.",
   "builtin.cupertino": "A clean, Mac-like light glass with a rounded dock.",
   "builtin.midnight": "Pure black and calm — easy on the eyes and battery.",
