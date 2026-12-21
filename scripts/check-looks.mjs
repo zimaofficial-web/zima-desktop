@@ -43,6 +43,17 @@ for (const l of BUILTIN_LOOKS) {
   assert.ok(Object.keys(l.settings).every((k) => LOOK_KEYS.includes(k)), "built-in uses only Look keys");
 }
 
+// Each built-in Look sets a dock position (its form), and the island looks live at the top.
+for (const l of BUILTIN_LOOKS) {
+  assert.ok(["bottom", "top", "left", "right"].includes(l.settings.position), `${l.id} sets a dock position`);
+}
+const topForms = { "builtin.horizon": true, "builtin.notch": true };
+for (const l of BUILTIN_LOOKS) {
+  const expectTop = topForms[l.id] === true;
+  assert.equal(l.settings.position, expectTop ? "top" : "bottom", `${l.id} form is ${expectTop ? "top" : "bottom"}`);
+  if (expectTop) assert.equal(l.settings.dynamicIsland, true, `${l.id} (top form) keeps the island on`);
+}
+
 // sanitize drops unknown keys and undefined values.
 const clean = sanitizeLookSettings({ theme: "black", bogus: 1, uiFont: undefined });
 assert.deepEqual(clean, { theme: "black" }, "sanitize keeps valid keys only");

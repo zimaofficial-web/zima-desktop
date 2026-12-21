@@ -17,6 +17,7 @@ import { installTooltips } from "./lib/tooltips";
 import { useFocusWatcher } from "./lib/focus";
 import { useChargingWatcher } from "./lib/charging";
 import { installActivityTrail, installErrorReporter } from "./lib/reportErrors";
+import { clearBootCounter, safeModeEngaged, SAFE_APPEARANCE, STABLE_AFTER_MS } from "./lib/safeMode";
 
 // One chunk per window: each WebView2 renderer parses and keeps only the code it shows (the toast
 // window no longer carries Settings, the widget registry or the motion studio).
@@ -57,7 +58,33 @@ function useThemeSync(): void {
 
 function DockWindow() {
   const settings = useSettings();
-  const { t } = useI18n();
+  const { t, td } = useI18n();
+  // Safe mode: if the dock page keeps reloading (a wedge loop — e.g. the watchdog reloading into a bad
+  // appearance setting), reset the look to known-safe values so the next load can't block the desktop.
+  // Runs once, on the main dock only, as soon as settings are in hand.
+  const safeGuardDone = useRef(false);
+  useEffect(() => {
+    if (isExtraDock || !settings || safeGuardDone.current) return;
+    safeGuardDone.current = true;
+    if (!safeModeEngaged()) {
+      // Boot looks fine; once it has stayed up a while, forget the earlier loads.
+      const timer = window.setTimeout(clearBootCounter, STABLE_AFTER_MS);
+      return () => window.clearTimeout(timer);
+    }
+    // Reload loop: force the safe appearance, move the dock home, and break the loop.
+    void patchSettings((x) => ({ ...x, ...SAFE_APPEARANCE })).catch(() => undefined);
+    if (settings.position !== "bottom") void ipc.setDockPosition("bottom").catch(() => undefined);
+    clearBootCounter();
+    void ipc
+      .pushToast({
+        id: "safe-mode",
+        kind: "system",
+        title: td("safe.title", "Zima recovered"),
+        subtitle: td("safe.sub", "The dock kept restarting, so your look was reset to a safe default. You can pick a Look again in Settings."),
+        durationMs: 9000,
+      })
+      .catch(() => undefined);
+  }, [settings, td]);
   // Zima wallpaper in the theme's colours (main dock only: one painter for the desktop).
   useZimaWallpaperSync(settings, !isExtraDock, (msg) => void ipc.pushToast({ id: "zima-wallpaper", kind: "system", title: t("wall.failed"), subtitle: msg }).catch(() => undefined));
   // The Windows lock screen picture in the same design (Windows keeps the lock screen and the sign-in).
