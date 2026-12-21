@@ -2435,6 +2435,12 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   barOutline: true,
   dockRadius: 22,
   glassRefraction: 1,
+  // Clearing these puts the user's own desktop and lock pictures back (the sync hooks call the restore paths
+  // when the design goes empty), so Reset appearance also removes any Zima wallpaper it set.
+  zimaWallpaper: "",
+  liveWallpaper: false,
+  lockScreen: "",
+  lockScreenGreeting: "",
 };
 
 /** Small counters on nav items: connected accounts, upcoming events, active automations. */

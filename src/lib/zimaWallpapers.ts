@@ -294,7 +294,12 @@ export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onErr
   useEffect(() => {
     if (!enabled || !theme || !accent) return;
     if (!design) {
-      localStorage.removeItem(LAST_KEY);
+      // Cleared: put the user's own desktop wallpaper back (the backend kept the path from before Zima first
+      // set one), not just forget our key — otherwise the last Zima picture stays on the desktop.
+      if (localStorage.getItem(LAST_KEY)) {
+        localStorage.removeItem(LAST_KEY);
+        void ipc.restoreWallpaper().catch(() => undefined);
+      }
       return;
     }
     const dpr = window.devicePixelRatio || 1;
