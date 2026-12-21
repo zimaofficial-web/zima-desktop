@@ -20,7 +20,8 @@ import { ipc, subscribe } from "../lib/ipc";
 import { springEasing } from "../lib/islandSpring";
 import { useLyrics } from "../lib/useLyrics";
 import { MAG_HEADROOM } from "../lib/magnify";
-import type { DockPosition, MediaState } from "../types/zima";
+import { AppIcon } from "./AppIcon";
+import type { DockPin, DockPosition, MediaState } from "../types/zima";
 
 type IslandEvent = { kind: "media"; title: string; artist: string; thumb: string | null } | { kind: "usb"; label: string; added: boolean };
 
@@ -67,6 +68,99 @@ function IslandProgress({ media }: { media: MediaState }) {
   );
 }
 
+/** Current time as H:MM, refreshed every half-minute (enough for a minute clock). */
+function useClock(): string {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/** Pinned apps for the island launcher; reloaded when the launcher index changes. Only runs when on. */
+function usePins(enabled: boolean): DockPin[] {
+  const [pins, setPins] = useState<DockPin[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const load = () =>
+      void ipc
+        .listPins()
+        .then((p) => alive && setPins(p))
+        .catch(() => undefined);
+    load();
+    const off = subscribe("apps-index-updated", load);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [enabled]);
+  return pins;
+}
+
+const MAX_HUB_APPS = 6;
+
+/** Island-as-taskbar content: a launcher hub. Compact shows the album art + equalizer while playing, else
+ *  the clock; expanded shows the clock, a row of pinned apps (click to launch) and mini media controls. */
+function IslandHub(props: {
+  expanded: boolean;
+  media: MediaState;
+  mediaReady: boolean;
+  playing: boolean;
+  pins: DockPin[];
+  clock: string;
+  cmd: (action: "toggle" | "next" | "previous") => (e: React.MouseEvent) => void;
+  t: ReturnType<typeof useI18n>["t"];
+}) {
+  const { expanded, media, mediaReady, playing, pins, clock, cmd, t } = props;
+  if (!expanded) {
+    return mediaReady ? (
+      <>
+        <span className="relative flex h-full shrink-0 items-center justify-center overflow-hidden" style={{ aspectRatio: "1", borderRadius: HEIGHT / 2 - PAD, background: "rgb(255 255 255 / 0.1)" }}>
+          {media.thumbnail ? <img src={media.thumbnail} alt="" className="h-full w-full object-cover" /> : <Music size={14} strokeWidth={2.4} />}
+        </span>
+        <Equalizer playing={playing} />
+      </>
+    ) : (
+      <span className="w-full px-1 text-center text-[13px] font-semibold tabular-nums">{clock}</span>
+    );
+  }
+  return (
+    <>
+      <span className="shrink-0 ps-1.5 pe-0.5 text-[12.5px] font-semibold tabular-nums">{clock}</span>
+      {pins.length > 0 && <span aria-hidden className="h-4 w-px shrink-0" style={{ background: "rgb(255 255 255 / 0.16)" }} />}
+      <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+        {pins.slice(0, MAX_HUB_APPS).map((p) => (
+          <button
+            key={p.target}
+            className="lb-island-btn grid place-items-center"
+            style={{ width: 28, height: 28 }}
+            title={p.name}
+            aria-label={p.name}
+            onClick={(e) => {
+              e.stopPropagation();
+              void ipc.launchApp(p.target).catch(() => undefined);
+            }}
+          >
+            <AppIcon iconKey={p.iconKey} size={20} />
+          </button>
+        ))}
+      </span>
+      {mediaReady && (
+        <span dir="ltr" className="flex shrink-0 items-center gap-1 pe-1">
+          <button className="lb-island-btn" onClick={cmd("toggle")} aria-label={playing ? t("common.pause") : t("common.play")}>
+            {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="translate-x-[0.5px]" />}
+          </button>
+          <button className="lb-island-btn" disabled={!media.canNext} onClick={cmd("next")} aria-label={t("common.next")}>
+            <SkipForward size={12} fill="currentColor" />
+          </button>
+        </span>
+      )}
+    </>
+  );
+}
+
 export function LiveIsland({ position }: { position: DockPosition }) {
   const { t } = useI18n();
   const [event, setEvent] = useState<IslandEvent | null>(null);
@@ -77,8 +171,11 @@ export function LiveIsland({ position }: { position: DockPosition }) {
   // Reactive state for the persistent (Dynamic Island) view.
   const media = useHub((s) => s.media);
   const islandOn = useHub((s) => s.settings?.dynamicIsland ?? false);
+  const taskbar = useHub((s) => s.settings?.islandTaskbar ?? false);
   const lyricsOn = useHub((s) => s.settings?.showLyrics ?? false);
   const lyrics = useLyrics(media, lyricsOn && islandOn);
+  const clock = useClock();
+  const pins = usePins(taskbar);
 
   useEffect(() => {
     const show = (e: IslandEvent) => {
@@ -131,8 +228,9 @@ export function LiveIsland({ position }: { position: DockPosition }) {
   const playing = media.status === "Playing";
   const mediaReady = media.available && !!media.title;
   const eventActive = shown && !!event;
-  // Persistent pill: music is ready, the setting is on, and no transient pop is currently taking over.
-  const persistent = islandOn && mediaReady && !eventActive;
+  // Persistent pill: no transient pop is taking over, and either the island-as-taskbar hub is on, or music
+  // is ready with the Dynamic Island setting on.
+  const persistent = !eventActive && (taskbar || (islandOn && mediaReady));
   const expanded = persistent && hovered;
   const visible = eventActive || persistent;
 
@@ -141,9 +239,23 @@ export function LiveIsland({ position }: { position: DockPosition }) {
     void ipc.mediaCommand(action).catch(() => undefined);
   };
 
-  // Width per view. Compact fits cover + equalizer; expanded fits cover + text + three controls.
+  // Width per view. Compact fits cover + equalizer (or just the clock in taskbar mode); expanded fits
+  // cover + text + controls, or the launcher hub (clock + apps + media controls) in taskbar mode.
   const eventWidth = event?.kind === "media" ? 300 : 250;
-  const width = !visible ? HEIGHT : eventActive ? eventWidth : expanded ? 320 : COVER + 2 * PAD + 34;
+  const compactMediaW = COVER + 2 * PAD + 34;
+  const hubApps = Math.min(pins.length, MAX_HUB_APPS);
+  const hubWidth = 112 + hubApps * 34 + (mediaReady ? 74 : 0);
+  const width = !visible
+    ? HEIGHT
+    : eventActive
+      ? eventWidth
+      : expanded
+        ? taskbar
+          ? hubWidth
+          : 320
+        : taskbar && !mediaReady
+          ? 78
+          : compactMediaW;
 
   const subText = expanded && lyrics.hasSynced && lyrics.line ? lyrics.line : media.artist;
 
@@ -194,6 +306,8 @@ export function LiveIsland({ position }: { position: DockPosition }) {
           </span>
           <span className="lb-island-text min-w-0 flex-1 truncate pe-2 text-[12px] font-semibold">{event.added ? t("island.usbAdded", { name: event.label }) : t("island.usbRemoved")}</span>
         </>
+      ) : persistent && taskbar ? (
+        <IslandHub expanded={expanded} media={media} mediaReady={mediaReady} playing={playing} pins={pins} clock={clock} cmd={cmd} t={t} />
       ) : persistent ? (
         <>
           {/* Cover (or a note) with a little equalizer tucked in its corner while compact. */}

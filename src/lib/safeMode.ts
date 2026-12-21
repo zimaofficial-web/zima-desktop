@@ -58,6 +58,7 @@ export function clearBootCounter(): void {
 export const SAFE_APPEARANCE: Partial<Settings> = {
   position: "bottom",
   dynamicIsland: false,
+  islandTaskbar: false,
   desktopWidgets: false,
   liveWallpaper: false,
   lockScreen: "",

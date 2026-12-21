@@ -157,6 +157,9 @@ export interface Settings {
   showLyrics: boolean;
   /** Dynamic Island: a persistent pill above the dock for the playing track, expanding on hover. Off by default. */
   dynamicIsland: boolean;
+  /** Island as taskbar: the Dynamic Island stays up as a launcher hub (clock when idle, pinned apps +
+   *  media controls when expanded). Implies the island is on. Off by default; the Horizon look sets it. */
+  islandTaskbar: boolean;
   /** Desktop widgets: a summon-over-the-screen board of draggable cards (clock, now playing, weather). Off by default. */
   desktopWidgets: boolean;
   /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */

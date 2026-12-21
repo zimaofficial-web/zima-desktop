@@ -229,6 +229,9 @@ pub struct Settings {
     /// Dynamic Island: a persistent pill above the dock that shows the playing track and expands on hover
     /// with transport controls (and the live lyric line when `show_lyrics` is on). Off by default.
     pub dynamic_island: bool,
+    /// Island as taskbar: the Dynamic Island stays up as a launcher hub — the clock when idle, pinned apps
+    /// and media controls when expanded. Implies the island is on. Off by default; the Horizon look sets it.
+    pub island_taskbar: bool,
     /// Desktop widgets: a summon-over-the-screen board of draggable cards (clock, now playing, weather).
     /// Off by default; Windows only. (Positions and which cards show are kept by the board's own page.)
     pub desktop_widgets: bool,
@@ -345,6 +348,7 @@ impl Default for Settings {
             music_ambiance: false,
             show_lyrics: false,
             dynamic_island: false,
+            island_taskbar: false,
             desktop_widgets: false,
             icon_style: "original".into(),
             ui_font: "system".into(),

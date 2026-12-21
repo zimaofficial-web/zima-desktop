@@ -54,6 +54,11 @@ for (const l of BUILTIN_LOOKS) {
   if (expectTop) assert.equal(l.settings.dynamicIsland, true, `${l.id} (top form) keeps the island on`);
 }
 
+// Only Horizon turns the island into the taskbar; every other built-in explicitly leaves it off.
+for (const l of BUILTIN_LOOKS) {
+  assert.equal(l.settings.islandTaskbar, l.id === "builtin.horizon", `${l.id} island-taskbar flag`);
+}
+
 // sanitize drops unknown keys and undefined values.
 const clean = sanitizeLookSettings({ theme: "black", bogus: 1, uiFont: undefined });
 assert.deepEqual(clean, { theme: "black" }, "sanitize keeps valid keys only");

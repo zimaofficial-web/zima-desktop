@@ -843,7 +843,7 @@ function LooksSection({ s }: { s: Settings }) {
 }
 
 function AppearanceTab({ s }: { s: Settings }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   // The « Your wallpaper » tile and tint drop show the picture's real colours while this tab is open.
   useWallpaperSync(true);
   useWallpaperPalette();
@@ -988,6 +988,9 @@ function AppearanceTab({ s }: { s: Settings }) {
         </Row>
         <Row label={t("island.title")} hint={t("island.hint")}>
           <Toggle label={t("island.title")} checked={s.dynamicIsland} onChange={(v) => update((x) => ({ ...x, dynamicIsland: v }))} />
+        </Row>
+        <Row label={td("island.taskbar", "Island as taskbar")} hint={td("island.taskbarHint", "The Dynamic Island stays up as a launcher: the clock when idle, your pinned apps and media controls when you hover it.")}>
+          <Toggle label={td("island.taskbar", "Island as taskbar")} checked={s.islandTaskbar ?? false} onChange={(v) => update((x) => ({ ...x, islandTaskbar: v }))} />
         </Row>
         <Row label={t("desk.title")} hint={t("desk.hint")}>
           <Toggle label={t("desk.title")} checked={s.desktopWidgets} onChange={(v) => update((x) => ({ ...x, desktopWidgets: v }))} />
@@ -2295,6 +2298,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   musicRhythm: "pulse",
   showLyrics: false,
   dynamicIsland: false,
+  islandTaskbar: false,
   desktopWidgets: false,
   iconStyle: "original",
   uiFont: "system",
