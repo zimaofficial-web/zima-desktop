@@ -251,6 +251,15 @@ pub struct Settings {
     pub lock_screen_clean: bool,
     /// A short personal greeting baked low-centre on the Zima lock screen picture ("" = none).
     pub lock_screen_greeting: String,
+    /// Cover screen: clock face ("digital" | "analog"), size ("s"|"m"|"l"|"xl"), font (UI font id or
+    /// ""=follow UI font), seconds, glass card, background ("theme"|"flow"|"line"|"waves"), and greeting.
+    pub cover_clock: String,
+    pub cover_clock_size: String,
+    pub cover_font: String,
+    pub cover_seconds: bool,
+    pub cover_glass: bool,
+    pub cover_background: String,
+    pub cover_greeting: String,
     /// The dock moves with the music playing: "off" | "pulse" (the glow breathes, default) | "bounce" (the bar swells
     /// on the beat) | "bar" (a light line along its edge). Windows.
     pub music_rhythm: String,
@@ -366,6 +375,13 @@ impl Default for Settings {
             lock_screen_logo: true,
             lock_screen_clean: false,
             lock_screen_greeting: String::new(),
+            cover_clock: "digital".to_string(),
+            cover_clock_size: "l".to_string(),
+            cover_font: String::new(),
+            cover_seconds: false,
+            cover_glass: true,
+            cover_background: "theme".to_string(),
+            cover_greeting: String::new(),
             music_rhythm: "pulse".into(),
             glass_bulge: true,
             capture_visible: false,

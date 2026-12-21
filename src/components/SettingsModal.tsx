@@ -63,7 +63,7 @@ import { drawWallpaper, drawZimaMark, LIVE_WALLPAPER_ENABLED, settingsWallColors
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
-import type { AccountStatus, AppEntry, AutomationSettings, Capability, Language, ProviderId, Settings, TaskbarMode } from "../types/zima";
+import type { AccountStatus, AppEntry, AutomationSettings, Capability, Language, ProviderId, Settings, TaskbarMode, UiFont } from "../types/zima";
 
 type Tab = "general" | "appearance" | "widgets" | "modules" | "calendar" | "devices" | "accounts" | "integrations" | "automations" | "advanced" | "report";
 
@@ -764,6 +764,88 @@ function LockScreen({ s }: { s: Settings }) {
   );
 }
 
+/** The Zima cover screen: a full-screen clock surface Zima fully controls (digital/analog, font, size, glass). */
+function CoverSection({ s }: { s: Settings }) {
+  const { t, td } = useI18n();
+  const clockOpts: Array<{ value: "digital" | "analog"; label: string }> = [
+    { value: "digital", label: td("cover.digital", "Digital") },
+    { value: "analog", label: td("cover.analog", "Analog") },
+  ];
+  const sizeOpts: Array<{ value: "s" | "m" | "l" | "xl"; label: string }> = [
+    { value: "s", label: "S" },
+    { value: "m", label: "M" },
+    { value: "l", label: "L" },
+    { value: "xl", label: "XL" },
+  ];
+  const bgOpts: Array<{ value: "theme" | "flow" | "line" | "waves"; label: string }> = [
+    { value: "theme", label: td("cover.bgTheme", "Theme") },
+    { value: "flow", label: t("wall.flow") },
+    { value: "line", label: t("wall.line") },
+    { value: "waves", label: t("wall.waves") },
+  ];
+  const fonts: UiFont[] = ["system", "modern", "rounded", "space", "mono", "classic", "serif"];
+  const fontLabel: Record<UiFont, string> = {
+    system: t("font.system"),
+    modern: td("font.modern", "Modern"),
+    rounded: t("font.rounded"),
+    space: td("font.space", "Space"),
+    mono: td("font.mono", "Mono"),
+    classic: t("font.classic"),
+    serif: t("font.serif"),
+  };
+  return (
+    <Section title={td("cover.title", "Lock / cover screen")} description={td("cover.desc", "A full-screen clock Zima draws and fully controls. Open it from search (\u201clock\u201d) or the Zima menu. Your Windows PIN lock still works underneath.")}>
+      <Row label={td("cover.clock", "Clock")}>
+        <Segmented value={s.coverClock ?? "digital"} options={clockOpts} onChange={(v) => update((x) => ({ ...x, coverClock: v }))} />
+      </Row>
+      <Row label={td("cover.size", "Size")}>
+        <Segmented value={s.coverClockSize ?? "l"} options={sizeOpts} onChange={(v) => update((x) => ({ ...x, coverClockSize: v }))} />
+      </Row>
+      <Row label={td("cover.font", "Font")}>
+        <select
+          aria-label={td("cover.font", "Font")}
+          value={s.coverFont ?? s.uiFont ?? "system"}
+          onChange={(e) => update((x) => ({ ...x, coverFont: e.target.value as UiFont }))}
+          className="lb-focus rounded-lg border-none px-2 py-1 text-[12px]"
+          style={{ background: "var(--g-field, color-mix(in oklch, var(--lb-text) 8%, transparent))", color: "var(--lb-text)" }}
+        >
+          {fonts.map((f) => (
+            <option key={f} value={f}>
+              {fontLabel[f]}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row label={td("cover.seconds", "Show seconds")}>
+        <Toggle label={td("cover.seconds", "Show seconds")} checked={s.coverSeconds ?? false} onChange={(v) => update((x) => ({ ...x, coverSeconds: v }))} />
+      </Row>
+      <Row label={td("cover.glass", "Glass card")} hint={td("cover.glassHint", "A frosted panel behind the clock.")}>
+        <Toggle label={td("cover.glass", "Glass card")} checked={s.coverGlass ?? true} onChange={(v) => update((x) => ({ ...x, coverGlass: v }))} />
+      </Row>
+      <Row label={td("cover.background", "Background")}>
+        <Segmented value={s.coverBackground ?? "theme"} options={bgOpts} onChange={(v) => update((x) => ({ ...x, coverBackground: v }))} />
+      </Row>
+      <Row label={t("lock.greeting")} hint={td("cover.greetingHint", "A line shown under the clock.")}>
+        <input
+          type="text"
+          maxLength={48}
+          aria-label={t("lock.greeting")}
+          placeholder={t("lock.greetingPlaceholder")}
+          value={s.coverGreeting ?? ""}
+          onChange={(e) => update((x) => ({ ...x, coverGreeting: e.target.value }))}
+          className="lb-focus w-[190px] rounded-lg border-none px-2.5 py-1 text-[12px]"
+          style={{ background: "var(--g-field, color-mix(in oklch, var(--lb-text) 8%, transparent))", color: "var(--lb-text)" }}
+        />
+      </Row>
+      <Row label={td("cover.preview", "Show it now")} hint={td("cover.previewHint", "Open the cover screen \u2014 click or press any key to close.")}>
+        <button className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]" onClick={() => void ipc.coverScreen(true).catch(() => undefined)}>
+          <Lock size={12} /> {td("cover.show", "Show now")}
+        </button>
+      </Row>
+    </Section>
+  );
+}
+
 /** Saveable appearance profiles: built-in Zima / Windows-clean looks plus the user's own, one click to switch. */
 function LooksSection({ s }: { s: Settings }) {
   const { t, td } = useI18n();
@@ -967,6 +1049,7 @@ function AppearanceTab({ s }: { s: Settings }) {
         </div>
       </Section>
       <ZimaWallpapers s={s} />
+      <CoverSection s={s} />
       {IS_WINDOWS && <LockScreen s={s} />}
       <Section span={1} title={t("settings.dockRadius")} description={t("settings.dockRadiusHint")}>
         <div className="flex justify-center pt-1">
@@ -2314,6 +2397,13 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   showLyrics: false,
   dynamicIsland: false,
   islandTaskbar: false,
+  coverClock: "digital",
+  coverClockSize: "l",
+  coverFont: "system",
+  coverSeconds: false,
+  coverGlass: true,
+  coverBackground: "theme",
+  coverGreeting: "",
   instantOpen: false,
   instantOpenScope: "exact",
   instantOpenApps: [],

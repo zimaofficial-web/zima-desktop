@@ -1,5 +1,6 @@
 mod app_icon;
 mod commands;
+mod cover;
 mod desktop_icons;
 mod desktop_widgets;
 mod diagnostics;
@@ -203,6 +204,7 @@ pub fn run() {
             lockscreen::set_lock_screen_clean,
             live_wallpaper::live_wallpaper,
             desktop_widgets::desktop_widgets,
+            cover::cover_screen,
             desktop_icons::tidy_desktop,
             desktop_icons::desktop_icons_visible,
             desktop_icons::set_desktop_icons,

@@ -114,6 +114,7 @@ export const ipc = {
   liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
   /** Shows / hides the desktop-widgets board (Windows); resolves to whether it is on. */
   desktopWidgets: (on: boolean) => invoke<boolean>("desktop_widgets", { on }),
+  coverScreen: (on: boolean) => invoke<boolean>("cover_screen", { on }),
   /** Snaps the Windows desktop icons to a tidy grid. */
   tidyDesktop: () => invoke<void>("tidy_desktop"),
   /** Whether the Windows desktop icons are currently shown. */

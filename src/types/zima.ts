@@ -153,6 +153,20 @@ export interface Settings {
   lockScreenClean?: boolean;
   /** A short personal greeting baked low-centre on the Zima lock screen picture ("" = none). */
   lockScreenGreeting?: string;
+  /** Cover screen: the clock face Zima draws on its own full-screen cover/standby screen. */
+  coverClock?: "digital" | "analog";
+  /** Cover screen clock size. */
+  coverClockSize?: "s" | "m" | "l" | "xl";
+  /** Cover screen clock font (reuses the UI font stacks). Falls back to the UI font when unset. */
+  coverFont?: UiFont;
+  /** Cover screen: show seconds on the clock. */
+  coverSeconds?: boolean;
+  /** Cover screen: a frosted glass card behind the clock. */
+  coverGlass?: boolean;
+  /** Cover screen background: "theme" = the theme's gradient; or a moving Zima wallpaper design. */
+  coverBackground?: "theme" | "flow" | "line" | "waves";
+  /** A short greeting shown on the cover screen ("" = none). */
+  coverGreeting?: string;
   /** Live synced lyrics for the now-playing track (Now Playing widget, Dynamic Island). Off by default. */
   showLyrics: boolean;
   /** Dynamic Island: a persistent pill above the dock for the playing track, expanding on hover. Off by default. */

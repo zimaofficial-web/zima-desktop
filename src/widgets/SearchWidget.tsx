@@ -52,7 +52,11 @@ type Item =
   | { kind: "phone"; cmd: PhoneCmd }
   | { kind: "focus"; minutes: number | "stop" }
   | { kind: "appearance"; cmd: AppearanceCommand }
-  | { kind: "alarm"; cmd: NonNullable<AlarmCommand> };
+  | { kind: "alarm"; cmd: NonNullable<AlarmCommand> }
+  | { kind: "cover" };
+
+// Summon the Zima cover / lock screen. Distinct from the "lock" power action (which locks Windows).
+const COVER_WORDS = ["cover", "cover screen", "lock screen", "lockscreen", "standby", "screensaver", "clock screen", "ecran de veille", "pantalla de bloqueo", "sperrbildschirm"];
 
 type ActionDef = { id: ActionId; label: TranslationKey; name?: TranslationKey; icon: LucideIcon; words: string[]; confirm?: boolean };
 const ACTIONS: ActionDef[] = [
@@ -264,6 +268,7 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
         ...(calc ? [{ kind: "calc" as const, ...calc }] : []),
         ...(appearance ? [{ kind: "appearance" as const, cmd: appearance }] : []),
         ...(alarm ? [{ kind: "alarm" as const, cmd: alarm }] : []),
+        ...(q && matchesWord(q, COVER_WORDS) ? [{ kind: "cover" as const }] : []),
         ...hits.map((hit) => ({ kind: "app" as const, hit })),
         ...windowItems,
         ...toggleMatches(q).map((id) => ({ kind: "action" as const, id })),
@@ -377,6 +382,11 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
       const { patch, position } = item.cmd;
       void patchSettings((x) => ({ ...x, ...patch }));
       if (position) void ipc.setDockPosition(position).catch(() => undefined);
+      dismiss();
+      return;
+    }
+    if (item.kind === "cover") {
+      void ipc.coverScreen(true).catch((e) => setError(errorMessage(e)));
       dismiss();
       return;
     }
@@ -580,6 +590,17 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
                 <button key="appearance" data-testid="search-appearance" {...common}>
                   <Wand2 size={18} className="mx-[3px] shrink-0" style={{ color: "var(--lb-accent)" }} />
                   <span className="min-w-0 flex-1 truncate font-medium">{item.cmd.label}</span>
+                  <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
+                    {t("palette.command")}
+                  </span>
+                </button>
+              );
+            }
+            if (item.kind === "cover") {
+              return (
+                <button key="cover" data-testid="search-cover" {...common}>
+                  <Lock size={18} className="mx-[3px] shrink-0" style={{ color: "var(--lb-accent)" }} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{td("cover.open", "Lock / cover screen")}</span>
                   <span className="shrink-0 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
                     {t("palette.command")}
                   </span>

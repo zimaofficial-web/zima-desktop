@@ -303,6 +303,11 @@ export function setUiFont(font: UiFont | undefined): void {
   document.documentElement.style.setProperty("--lb-font-family", FONT_STACK[font ?? "system"] ?? FONT_STACK.system);
 }
 
+/** The CSS font-family stack for a UI font id (for places that set their own typeface, e.g. the cover clock). */
+export function fontStackFor(font: UiFont | undefined): string {
+  return FONT_STACK[font ?? "system"] ?? FONT_STACK.system;
+}
+
 function setTheme(themeId: ThemeId, sizeId: SizePreset, accent: string, iconStyle: "original" | "tinted"): void {
   const theme = THEMES[themeId] ?? THEMES["liquid-glass"];
   const size = SIZES[sizeId] ?? SIZES.medium;
