@@ -269,6 +269,11 @@ const LAST_KEY = "zima.wallpaper.applied";
  * Main dock only: keeps the system wallpaper on the chosen Zima design, redrawn when the theme, accent or screen
  * changes (once per change: what was applied is remembered across restarts). `onError` gets a readable message.
  */
+/** The moving (live) wallpaper is temporarily disabled: its desktop overlay can make clicks stop
+ *  working on some Windows builds. Zima never activates it while this is false, and turns off any one an
+ *  earlier build left running. Flip to true (and un-hide the Settings toggle) to bring it back. */
+export const LIVE_WALLPAPER_ENABLED = false;
+
 export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onError: (msg: string) => void): void {
   const design = s?.zimaWallpaper ?? "";
   const theme = s?.theme;
@@ -298,9 +303,11 @@ export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onErr
     return () => window.clearTimeout(timer);
   }, [enabled, design, theme, accent]);
   // The moving one, behind the icons (Windows), while a design is chosen and « Moving » is on.
+  // Disabled for now (see LIVE_WALLPAPER_ENABLED): we always ask for it off, which also destroys any
+  // overlay an earlier build left running and frees the desktop.
   useEffect(() => {
     if (!enabled) return;
-    void ipc.liveWallpaper(!!design && live).catch(() => undefined);
+    void ipc.liveWallpaper(LIVE_WALLPAPER_ENABLED && !!design && live).catch(() => undefined);
   }, [enabled, design, live]);
 }
 

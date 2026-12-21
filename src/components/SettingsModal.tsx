@@ -59,7 +59,7 @@ import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOver
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAmbientColors } from "../lib/useAmbient";
 import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "../lib/wallpaper";
-import { drawWallpaper, drawZimaMark, settingsWallColors, useMovingWallpaper, ZIMA_DESIGNS, type WallColors, type ZimaDesign } from "../lib/zimaWallpapers";
+import { drawWallpaper, drawZimaMark, LIVE_WALLPAPER_ENABLED, settingsWallColors, useMovingWallpaper, ZIMA_DESIGNS, type WallColors, type ZimaDesign } from "../lib/zimaWallpapers";
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
@@ -652,9 +652,12 @@ function ZimaWallpapers({ s }: { s: Settings }) {
         )}
         {ZIMA_DESIGNS.map((d) => tile(d, t(`wall.${d}`), <WallTile design={d} colors={colors} />))}
       </div>
-      <Row label={t("wall.live")} hint={IS_WINDOWS ? t("wall.liveHint") : t("wall.liveOther")}>
-        <Toggle label={t("wall.live")} checked={IS_WINDOWS && (s.liveWallpaper ?? false)} disabled={!IS_WINDOWS || !chosen} onChange={(v) => update((x) => ({ ...x, liveWallpaper: v }))} />
-      </Row>
+      {/* Live (moving) wallpaper is temporarily hidden — see LIVE_WALLPAPER_ENABLED. */}
+      {LIVE_WALLPAPER_ENABLED && (
+        <Row label={t("wall.live")} hint={IS_WINDOWS ? t("wall.liveHint") : t("wall.liveOther")}>
+          <Toggle label={t("wall.live")} checked={IS_WINDOWS && (s.liveWallpaper ?? false)} disabled={!IS_WINDOWS || !chosen} onChange={(v) => update((x) => ({ ...x, liveWallpaper: v }))} />
+        </Row>
+      )}
     </Section>
   );
 }
