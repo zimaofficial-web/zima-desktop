@@ -49,6 +49,10 @@ windows-core = "0.62.2"
 windows-collections = "0.3.2"
 
 
+# Linux only: the open windows (src/unix/x11_windows.rs). Already pulled in by arboard.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13.2"
+
 # Standard size profile (https://tauri.app/concept/size/#cargo-configuration): no packer, no custom
 # linker flags. `strip` only drops symbol names: crash diagnostics are the panic messages in exit.log.
 [profile.release]

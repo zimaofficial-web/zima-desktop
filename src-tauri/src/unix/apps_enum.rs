@@ -50,7 +50,12 @@ pub struct Pin {
 
 /// Taskbar semantics: focused -> minimize, minimized -> restore + focus, background -> focus.
 /// With `icon` (the dock icon's screen rect), minimize / restore run the genie animation.
-pub fn activate_window(hwnd_raw: i64, icon: Option<[i32; 4]>) -> Result<(), String> { Err(unsupported()) }
+pub fn activate_window(hwnd_raw: i64, icon: Option<[i32; 4]>) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return super::x11_windows::activate(hwnd_raw);
+    #[cfg(not(target_os = "linux"))]
+    Err(unsupported())
+}
 
 /// The profiles of the browser behind `target` (empty for any other app). `target` is validated by the caller.
 pub fn browser_profiles(target: &str) -> Vec<BrowserProfile> { Default::default() }
@@ -63,6 +68,10 @@ pub fn genie_prepare(hwnd_raw: i64) {}
 /// in the hicolor theme and pixmaps), or the `.icns` of an `.app` bundle converted to PNG with `sips`.
 pub fn icon_data_url(key: &str) -> Option<String> {
     use base64::Engine;
+    #[cfg(target_os = "linux")]
+    if let Some(png) = super::x11_windows::icon_png(key) {
+        return Some(format!("data:image/png;base64,{}", STANDARD.encode(png)));
+    }
     let path = icon_file(key)?;
     let bytes = std::fs::read(&path).ok()?;
     let mime = if path.extension().and_then(|e| e.to_str()) == Some("svg") { "image/svg+xml" } else { "image/png" };
@@ -146,8 +155,12 @@ pub fn launch_new_window(target: &str) -> Result<(), String> {
     launch(target)
 }
 
-/// The dock's apps: the pins, in dock order. Open windows are not listed yet on macOS / Linux.
+/// The dock's apps: the pins, in dock order, then on Linux the other running apps. Open windows are not listed yet on
+/// macOS.
 pub fn list_apps() -> Vec<AppEntry> {
+    #[cfg(target_os = "linux")]
+    return super::x11_windows::merge(pins());
+    #[cfg(not(target_os = "linux"))]
     PINS.lock()
         .iter()
         .map(|p| AppEntry {

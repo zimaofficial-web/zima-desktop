@@ -41,6 +41,12 @@ jobs:
       # AppsFolder has no Control Panel): run it on a PC with `cargo test --lib control_panel`.
       - run: cargo test --lib -- --skip control_panel_is_in_the_index
         working-directory: src-tauri
+      # Linux: the dock lists, minimizes, brings back and closes a real app window.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb openbox xterm
+          xvfb-run -a sh -c 'openbox & sleep 1; cargo test --lib real_windows -- --ignored'
+        working-directory: src-tauri
       # Zima Link: two devices pair, exchange files and the clipboard, restart and stay paired.
       - run: cargo test --all-features
         working-directory: crates/zima-link

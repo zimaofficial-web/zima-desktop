@@ -34,6 +34,8 @@ pub mod wifi;
 pub mod win_key;
 pub mod window_manager;
 pub mod window_previews;
+#[cfg(target_os = "linux")]
+pub mod x11_windows;
 
 use std::path::PathBuf;
 

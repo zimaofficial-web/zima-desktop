@@ -142,7 +142,8 @@ shasum -a 256 Zima_*
 | Live liquid glass (the desktop seen through the bar) | Yes | Frosted for now | Frosted for now |
 | Pinned apps on the dock | Yes | Yes | Yes |
 | Dock on any screen edge: bottom, top, left or right (Settings › Dock, or right-click the dock) | Yes | Yes | Yes |
-| Open windows, window previews | Yes | Not yet | Not yet |
+| Open windows: see, switch, minimise and close them from the dock | Yes | Not yet | Yes on X11 (Linux Mint, XFCE, Ubuntu on Xorg); on Wayland only some apps for now |
+| Pictures of the windows on hover | Yes | Not yet | Not yet (their titles) |
 | Volume and mute | Yes | Yes | Yes (PipeWire or PulseAudio) |
 | Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
 | Replace the system taskbar, Windows key menu | Yes | No | No |

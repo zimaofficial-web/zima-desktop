@@ -32,7 +32,10 @@ pub fn set_search_hotkey(on: bool) {}
 
 /// Spawn the sentinel thread. If the hotkey is already owned by another program the failure is
 /// logged and the rest of the sentinel (session-end + Explorer restart handling) still runs.
-pub fn start(callback: Callback) {}
+pub fn start(callback: Callback) {
+    #[cfg(target_os = "linux")]
+    super::x11_windows::watch(move |window| callback(SentinelEvent::ForegroundChanged(window)));
+}
 
 /// End the sentinel's message loop (app exit). Restoration never depends on it: every exit path
 /// restores the taskbar itself.

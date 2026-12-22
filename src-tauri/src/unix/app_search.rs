@@ -336,6 +336,11 @@ pub fn search(query: &str) -> Vec<AppHit> {
     rank(&index, query, MAX_RESULTS)
 }
 
+/// Path and name of every app in the index.
+pub fn indexed() -> Vec<(String, String)> {
+    INDEX.read().iter().map(|e| (e.hit.path.clone(), e.hit.name.clone())).collect()
+}
+
 /// True when `path` is something the index produced (the launcher only launches those).
 pub fn is_indexed(path: &str) -> bool {
     INDEX.read().iter().any(|e| e.hit.path == path)
