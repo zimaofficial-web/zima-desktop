@@ -76,6 +76,8 @@ export async function renderLockPicture(bg: LockBackground, colors: WallColors, 
     gradient();
     const sample = await ipc.wallpaperSample();
     const url = sample && (await pictureUrl());
+    // The wallpaper is there but wasn't handed over: try again later rather than leave a plain background for good.
+    if (sample && !url) throw new Error("the wallpaper could not be read");
     if (sample && url) {
       try {
         const img = new Image();

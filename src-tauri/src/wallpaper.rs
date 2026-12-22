@@ -32,27 +32,45 @@ pub async fn wallpaper_sample() -> Option<WallpaperSample> {
     tauri::async_runtime::spawn_blocking(sample).await.ok().flatten()
 }
 
-/// What identifies the wallpaper's current picture (path, size, modified time), and its size.
-fn stamp_of(path: &std::path::Path) -> Option<(String, u64)> {
+/// What identifies the wallpaper's current picture: path, size, modified time.
+fn stamp_of(path: &std::path::Path) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
-    Some((format!("{}|{}|{}", path.display(), meta.len(), modified), meta.len()))
+    Some(format!("{}|{}|{}", path.display(), meta.len(), modified))
+}
+
+/// The wallpaper's pixels: the user's file, or the copy Windows itself shows when that one can't be read (a format Zima
+/// doesn't know, like HEIC, or a file too big). By content, not extension: Windows' copy has none.
+fn decode(path: &std::path::Path) -> Option<image::DynamicImage> {
+    let read = |p: &std::path::Path| {
+        if std::fs::metadata(p).ok()?.len() > MAX_BYTES {
+            return None;
+        }
+        image::load_from_memory(&std::fs::read(p).ok()?).ok()
+    };
+    read(path).or_else(|| system_copy().filter(|copy| copy != path).and_then(|copy| read(&copy)))
+}
+
+#[cfg(windows)]
+fn system_copy() -> Option<PathBuf> {
+    let copy = PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
+    copy.is_file().then_some(copy)
+}
+
+#[cfg(not(windows))]
+fn system_copy() -> Option<PathBuf> {
+    None
 }
 
 fn sample() -> Option<WallpaperSample> {
     let path = current_path()?;
-    let (stamp, size) = stamp_of(&path)?;
+    let stamp = stamp_of(&path)?;
     // Held while decoding: the dock, the lock screen and the watch all ask at the start, once is enough.
     let mut kept = CACHE.lock();
     if let Some(hit) = kept.as_ref().filter(|c| c.stamp == stamp) {
         return Some(hit.clone());
     }
-    if size > MAX_BYTES {
-        return None;
-    }
-    let bytes = std::fs::read(&path).ok()?;
-    // By content, not extension: Windows' slideshow copy has none.
-    let picture = image::load_from_memory(&bytes).ok()?;
+    let picture = decode(&path)?;
     let rgba = picture.thumbnail_exact(SIDE, SIDE).into_rgba8().into_raw();
     let out = WallpaperSample { stamp, side: SIDE, rgba };
     *kept = Some(out.clone());
@@ -78,16 +96,13 @@ pub fn prepare_picture() {
 fn picture() -> Option<Vec<u8>> {
     const MAX_SIDE: u32 = 2560;
     let path = current_path()?;
-    let (stamp, size) = stamp_of(&path)?;
+    let stamp = stamp_of(&path)?;
     // Held while preparing: a lock screen that opens meanwhile waits for this one instead of making a second.
     let mut kept = PICTURE.lock();
     if let Some((_, bytes)) = kept.as_ref().filter(|(s, _)| *s == stamp) {
         return Some(bytes.clone());
     }
-    if size > MAX_BYTES {
-        return None;
-    }
-    let mut picture = image::load_from_memory(&std::fs::read(&path).ok()?).ok()?;
+    let mut picture = decode(&path)?;
     if picture.width().max(picture.height()) > MAX_SIDE {
         picture = picture.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle);
     }
@@ -350,8 +365,7 @@ fn current_path() -> Option<PathBuf> {
         return Some(p);
     }
     // Slideshow, Spotlight or a deleted original: Windows keeps the picture on screen here (a JPEG, no extension).
-    let copy = PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
-    copy.is_file().then_some(copy)
+    system_copy()
 }
 
 #[cfg(target_os = "macos")]

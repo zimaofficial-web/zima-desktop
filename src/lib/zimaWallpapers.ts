@@ -407,19 +407,31 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
     const colors = settingsWallColors({ theme, accent });
     if (follow) {
       let busy = false;
+      let refused = 0;
+      let tried = "";
       const paint = async () => {
         const stamp = follow === "wallpaper" ? ((await ipc.wallpaperSample())?.stamp ?? "") : "";
-        const key = JSON.stringify(["follow", follow, stamp, greeting, colors, w, h]);
+        const key = JSON.stringify(["follow-2", follow, stamp, greeting, colors, w, h]);
         if (stopped || localStorage.getItem(LOCK_KEY) === key) return;
-        const jpeg = await (await import("./lockPicture")).renderLockPicture(follow, colors, w, h, greeting);
-        if (stopped) return;
-        // Noted first: Windows refusing (a work PC's policy) is said once, not every half minute.
+        if (key !== tried) refused = 0;
+        else if (refused >= 3) return;
+        tried = key;
+        try {
+          const jpeg = await (await import("./lockPicture")).renderLockPicture(follow, colors, w, h, greeting);
+          if (stopped) return;
+          await ipc.setLockScreen(jpeg);
+        } catch (e) {
+          // Windows can be busy: try again on the next rounds. Refused three times (a work PC's policy): say so once, and
+          // leave it until something changes or Zima starts again.
+          if (++refused >= 3) throw e;
+          window.setTimeout(run, 10_000);
+          return;
+        }
         localStorage.setItem(LOCK_KEY, key);
-        await ipc.setLockScreen(jpeg);
       };
       let stopped = false;
       const run = () => {
-        if (busy) return;
+        if (busy || stopped) return;
         busy = true;
         void paint()
           .catch((e) => report.current(errorMessage(e)))
