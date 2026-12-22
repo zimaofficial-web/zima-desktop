@@ -757,7 +757,7 @@ function LockScreen({ s }: { s: Settings }) {
         />
       </Row>
       <p className="px-0.5 pb-1 pt-0.5 text-[11.5px] leading-snug lb-muted">
-        {td("lock.clockNote", "Windows always shows its own clock on the lock screen, so Zima doesn't add one here (it would just sit under Windows' clock and freeze). For a live clock with your own font, size and glass, use the Cover screen below — open it any time from search (\u201clock\u201d) or the Zima menu.")}
+        {td("lock.clockNote", "Windows always shows its own clock on the lock screen, so Zima doesn't add one here (it would just sit under Windows' clock and freeze). For a live clock with your own font, size and glass, use the Zima cover screen — open it by searching \u201ccover\u201d.")}
       </p>
       <Row label={t("lock.clean")} hint={t("lock.cleanHint")}>
         <Toggle label={t("lock.clean")} checked={s.lockScreenClean ?? false} onChange={(v) => update((x) => ({ ...x, lockScreenClean: v }))} />
@@ -806,7 +806,7 @@ function CoverSection({ s }: { s: Settings }) {
     serif: t("font.serif"),
   };
   return (
-    <Section title={td("cover.title", "Lock / cover screen")} description={td("cover.desc", "A full-screen clock Zima draws and fully controls. Open it from search (\u201clock\u201d) or the Zima menu. Your Windows PIN lock still works underneath.")}>
+    <Section title={td("cover.title", "Zima cover screen")} description={td("cover.desc", "A full-screen clock Zima draws and fully controls. Open it by searching \u201ccover\u201d or with Show now. It is separate from the Windows lock screen, which keeps your PIN.")}>
       <Row label={td("cover.clock", "Clock")}>
         <Segmented value={s.coverClock ?? "digital"} options={clockOpts} onChange={(v) => update((x) => ({ ...x, coverClock: v }))} />
       </Row>

@@ -4,7 +4,7 @@
 // (Win+L / the PIN still work underneath). Dismiss on click, any key or Esc → closes the window.
 
 import { Music } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ClockFace } from "./ClockFace";
 import { fontStackFor } from "../engine/ThemeEngine";
 import { useI18n } from "../i18n";
@@ -68,6 +68,26 @@ export function CoverScreen() {
   // A moving Zima wallpaper behind the clock when the background isn't the plain theme gradient.
   useMovingWallpaper(canvas, bg === "theme" ? "flow" : bg, colors, { fps: bg === "theme" ? 0 : settings?.ecoMode ? 12 : 24, speed: 1, scale: 0.66 });
 
+  // The biggest size at or under the chosen one that fits: XL with seconds is wider than a laptop screen.
+  const card = useRef<HTMLDivElement | null>(null);
+  const [fitted, setFitted] = useState(size);
+  const digits = String(now.getHours() % 12 || 12).length;
+  useLayoutEffect(() => {
+    const fit = () => {
+      const face = card.current?.firstElementChild as HTMLElement | null;
+      if (!card.current || !face) return;
+      const shown = Number(card.current.dataset.size);
+      const box = face.getBoundingClientRect();
+      if (!shown || !box.width || !box.height) return;
+      const room = { w: window.innerWidth * 0.92 - (glass ? 100 : 0), h: window.innerHeight * 0.5 };
+      setFitted(Math.floor(Math.min(size, (room.w * shown) / box.width, (room.h * shown) / box.height)));
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [size, mode, seconds, font, glass, digits]);
+
   const dismiss = () => {
     if (closing) return;
     setClosing(true);
@@ -117,6 +137,8 @@ export function CoverScreen() {
         }}
       >
         <div
+          ref={card}
+          data-size={fitted}
           style={
             glass
               ? {
@@ -132,7 +154,7 @@ export function CoverScreen() {
               : { display: "flex" }
           }
         >
-          <ClockFace now={now} mode={mode} size={size} seconds={seconds} fontFamily={font} color="#fff" />
+          <ClockFace now={now} mode={mode} size={fitted} seconds={seconds} fontFamily={font} color="#fff" />
         </div>
         <div style={{ fontFamily: font, fontSize: 22, fontWeight: 500, opacity: 0.85, textShadow: "0 2px 8px rgb(0 0 0 / 0.4)" }}>{dateText}</div>
         {settings?.coverWeather && <WeatherLine fontFamily={font} />}

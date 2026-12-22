@@ -46,12 +46,15 @@ fn build(app: &AppHandle) {
         return;
     };
     // The whole monitor (not just the work area), so the cover hides the taskbar while it is up.
-    let size = monitor.size();
-    let pos = monitor.position();
+    // The builder takes logical pixels: raw physical ones made the window 125-150 % of a scaled screen, so the
+    // clock sat off to the lower right.
+    let scale = monitor.scale_factor();
+    let size = monitor.size().to_logical::<f64>(scale);
+    let pos = monitor.position().to_logical::<f64>(scale);
     let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?window=cover".into()))
         .title("Zima")
-        .inner_size(size.width as f64, size.height as f64)
-        .position(pos.x as f64, pos.y as f64)
+        .inner_size(size.width, size.height)
+        .position(pos.x, pos.y)
         .decorations(false)
         .transparent(true)
         .skip_taskbar(true)

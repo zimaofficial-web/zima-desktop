@@ -44,12 +44,24 @@ function DeskCard({ id, layout, setLayout }: { id: DeskWidgetId; layout: DeskLay
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return;
-    const next = clampCard(pos.x, pos.y, r.width, r.height, window.innerWidth, window.innerHeight);
-    if (Math.round(next.x) !== Math.round(pos.x) || Math.round(next.y) !== Math.round(pos.y)) {
-      setLayout((p) => ({ ...p, [id]: { ...p[id], x: next.x, y: next.y } }));
-    }
+    // offsetWidth, not the bounding box: the card is still scaled down by its entrance animation. Again whenever the
+    // card or the board changes size (a longer song title, another resolution).
+    const settle = () => {
+      const [w, h] = [el.offsetWidth, el.offsetHeight];
+      if (w <= 0 || h <= 0) return;
+      setLayout((p) => {
+        const next = clampCard(p[id].x, p[id].y, w, h, window.innerWidth, window.innerHeight);
+        if (Math.round(next.x) === Math.round(p[id].x) && Math.round(next.y) === Math.round(p[id].y)) return p;
+        return { ...p, [id]: { ...p[id], x: next.x, y: next.y } };
+      });
+    };
+    const ro = new ResizeObserver(settle);
+    ro.observe(el);
+    window.addEventListener("resize", settle);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", settle);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

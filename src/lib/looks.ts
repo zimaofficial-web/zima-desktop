@@ -105,8 +105,6 @@ const ZIMA: Look = {
     desktopWidgets: false,
     zimaWallpaper: "flow",
     liveWallpaper: false,
-    lockScreen: "",
-    lockScreenLogo: true,
   },
 };
 
@@ -136,16 +134,14 @@ const CLEAN: Look = {
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,
-    lockScreen: "",
-    lockScreenLogo: true,
-    lockScreenGreeting: "",
   },
 };
 
 /** Horizon — Zima at its most alive: dark ocean glass, glass bulge, music ambiance + beat motion and the
  *  Dynamic Island. Visual-only, like every built-in Look: it never turns on the live wallpaper or the
  *  desktop-widgets overlay, so switching to it stays instant and can't block the desktop. The vivid
- *  *static* Zima wallpaper is on; the moving one and the lock-screen picture are left to the user. */
+ *  *static* Zima wallpaper is on; the moving one is left to the user. No built-in Look names the lock-screen
+ *  fields at all: an empty value there would remove the picture the user chose. */
 const HORIZON: Look = {
   id: "builtin.horizon",
   name: "Horizon",
@@ -170,8 +166,6 @@ const HORIZON: Look = {
     desktopWidgets: false,
     zimaWallpaper: "waves",
     liveWallpaper: false,
-    lockScreen: "",
-    lockScreenLogo: true,
   },
 };
 
@@ -201,8 +195,6 @@ const NOTCH: Look = {
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,
-    lockScreen: "",
-    lockScreenLogo: true,
   },
 };
 
@@ -232,8 +224,6 @@ const CUPERTINO: Look = {
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,
-    lockScreen: "",
-    lockScreenLogo: true,
   },
 };
 
@@ -263,8 +253,6 @@ const MIDNIGHT: Look = {
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,
-    lockScreen: "",
-    lockScreenLogo: true,
   },
 };
 

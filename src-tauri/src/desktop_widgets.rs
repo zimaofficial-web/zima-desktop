@@ -45,11 +45,16 @@ fn build(app: &AppHandle) {
         return;
     };
     // The board covers the monitor's work area (above the taskbar); the page places cards inside it.
+    // Logical pixels, as the builder expects: physical ones made the board larger than a scaled screen, and the cards
+    // on its right landed off the visible part.
     let work = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let size = work.size.to_logical::<f64>(scale);
+    let pos = work.position.to_logical::<f64>(scale);
     let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?window=desk".into()))
         .title("Zima Widgets")
-        .inner_size(work.size.width as f64, work.size.height as f64)
-        .position(work.position.x as f64, work.position.y as f64)
+        .inner_size(size.width, size.height)
+        .position(pos.x, pos.y)
         .decorations(false)
         .transparent(true)
         .skip_taskbar(true)
