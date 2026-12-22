@@ -15,6 +15,8 @@ import {
   Bug,
   Power,
   Ruler,
+  Search,
+  SlidersHorizontal,
   Settings as SettingsIcon,
   Trash2,
   Zap,
@@ -23,6 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { WindowsButton } from "./SystemMenu";
+import { ControlsCard } from "./ControlsCard";
 import { IslandHead, IslandPlayer } from "./IslandCard";
 import { IslandFace, LiveIsland } from "./LiveIsland";
 import { openSettings, WidgetBoundary } from "./ui";
@@ -32,9 +35,11 @@ import { APP_ICON_THEMES, GLASS_TINTS, SIZE_ORDER, SIZES, THEMES, THEME_ORDER, c
 import { LANGUAGES, useI18n } from "../i18n";
 import { pushDragCapture, useHitRegion } from "../lib/hitRegions";
 import { GLASS_BULGE, MAG_HEADROOM, attachMagnifier } from "../lib/magnify";
+import { barSet, onBarNow, withOnBar } from "../lib/barSet";
 import { patchSettings, useSettings } from "../lib/hooks";
+import { usePhone } from "../lib/phone";
 import { ISLAND_RADIUS, useIslandBar, useIslandMorph } from "../lib/islandBar";
-import { broadcast, ipc, isExtraDock, subscribe, type HitRect } from "../lib/ipc";
+import { acquireWinKey, broadcast, ipc, isExtraDock, subscribe, type HitRect } from "../lib/ipc";
 import { setMiniPlayerSpot } from "../widgets/MediaController";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { clamp } from "../lib/format";
@@ -144,9 +149,13 @@ export function DockContainer() {
   // « Pleine largeur »: a top / bottom bar across the whole edge, flush with it, square corners (like the taskbar).
   // « Island as taskbar »: the bar is a small pill that grows into a card (lib/islandBar.ts). Not on a side dock.
   const island = !vertical && (settings?.islandTaskbar ?? false);
+  /** « Apps on hover »: the icons are put away until the pointer is on the bar. */
+  const hoverApps = !vertical && !island && (settings?.appsOnHover ?? false);
   const full = !vertical && !island && (settings?.fullWidth ?? false);
   const edgeGap = useHub((s) => s.dockLayout?.edgeMargin) ?? (full ? 0 : settings?.dockOffset ?? 10);
   const [layout, setLayout] = useState<LayoutItem[] | null>(null);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [instant, setInstant] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; instanceId: string | null } | null>(null);
@@ -157,7 +166,28 @@ export function DockContainer() {
   // Alt+Space on a dock with no Search widget shown: the search opens as a palette over the bar.
   const [searchPalette, setSearchPalette] = useState(false);
   const hasSearch = useRef(false);
-  hasSearch.current = !!layout?.some((i) => i.widgetId === "search") && !settings?.disabledModules?.includes("search");
+  // Which widgets are on the bar; the others are in the Controls card (lib/barSet.ts). The island has its own pages.
+  const enabledItems = (layout ?? []).filter((i) => getWidget(i.widgetId) && !settings?.disabledModules?.includes(i.widgetId));
+  const { reachable: phoneHere } = usePhone(!island && enabledItems.some((i) => i.widgetId === "phone"));
+  const musicHere = useHub((s) => s.media.available && !!s.media.title);
+  const barNow = settings ? barSet(settings) : [];
+  const onBar = (widgetId: string) => island || onBarNow(widgetId, barNow, { music: musicHere, phone: phoneHere === true });
+  const tucked = settings ? enabledItems.filter((i) => !onBar(i.widgetId)) : [];
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const closeControls = useCallback(() => setControlsOpen(false), []);
+  const controlsBtn = useRef<HTMLButtonElement | null>(null);
+  hasSearch.current = enabledItems.some((i) => i.widgetId === "search") && onBar("search");
+  // « La touche Windows ouvre la recherche » with the search field off the bar: the floating search answers.
+  const winKeyPalette = !isExtraDock && !!settings?.winKeySearch && !settings.winKeyMenu && !hasSearch.current;
+  useEffect(() => {
+    if (!winKeyPalette) return;
+    const release = acquireWinKey();
+    const off = subscribe("winkey:press", () => setSearchPalette(true));
+    return () => {
+      off();
+      release();
+    };
+  }, [winKeyPalette]);
   useEffect(
     () =>
       subscribe("search:summon", (label) => {
@@ -206,9 +236,9 @@ export function DockContainer() {
   const scrollTarget = useRef<number | null>(null);
   const scrollAnim = useRef(0);
 
-  const { open: islandOpen, openNow: openIsland, page: islandPage, setPage: setIslandPage } = useIslandBar(pillRef, island, !!drag || !!menu || searchPalette);
+  const { open: islandOpen, openNow: openIsland, page: islandPage, setPage: setIslandPage } = useIslandBar(pillRef, island || hoverApps, controlsOpen || !!drag || !!menu || searchPalette);
   const islandClosed = island && !islandOpen;
-  useIslandMorph(pillRef, island, islandOpen ? islandPage : "closed", position === "bottom" ? "bottom" : "top");
+  const appsHidden = hoverApps && !islandOpen;
 
   useHitRegion(pillRef, !fullscreen);
   useHitRegion(headroomRef, !fullscreen && magnifying);
@@ -253,6 +283,8 @@ export function DockContainer() {
   // Settings › Apparence dial; cards stay concentric (radius − padding − 1, never below 8).
   // Never rounder than a full capsule: the SDF and the concentric cards both assume r <= height / 2.
   const dockRadius = full ? 0 : island ? ISLAND_RADIUS : Math.min(settings?.dockRadius ?? size.radius, size.height / 2);
+
+  useIslandMorph(pillRef, island || (hoverApps && !full), !islandOpen ? "closed" : island ? islandPage : "open", position === "bottom" ? "bottom" : "top", dockRadius);
 
   useEffect(() => {
     if (clear || island) setGlassActive(false);
@@ -300,7 +332,13 @@ export function DockContainer() {
       if (!stored) void ipc.saveLayout(clean);
     });
     return subscribe("layout:changed", ({ source, layout: next }) => {
-      if (source !== getCurrentWindow().label) setLayout(sanitizeLayout(next));
+      if (source === getCurrentWindow().label) return;
+      const clean = sanitizeLayout(next);
+      // A widget just added (picker, recipe) goes on the bar: that is where it was asked for.
+      const before = layoutRef.current;
+      const added = clean.map((i) => i.widgetId).filter((id) => before && !before.some((b) => b.widgetId === id));
+      if (added.length && !isExtraDock) void patchSettings((s) => withOnBar(s, added, true));
+      setLayout(clean);
     });
   }, []);
 
@@ -359,14 +397,14 @@ export function DockContainer() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  const fitKey = JSON.stringify([layout?.map((i) => [i.instanceId, i.span]), viewWidth, settings?.size, settings?.language, vertical, full, island, settings?.disabledModules]);
+  const fitKey = JSON.stringify([layout?.map((i) => [i.instanceId, i.span]), viewWidth, settings?.size, settings?.language, vertical, full, island, islandOpen, tucked.length, settings?.disabledModules]);
   useLayoutEffect(() => setCompact(new Set()), [fitKey]);
   const fitRef = useRef<() => void>(() => undefined);
   fitRef.current = () => {
     const el = scrollRef.current;
     if (!el || vertical || island || !layout) return;
     if (el.scrollWidth - el.clientWidth <= 1) return;
-    const shown = layout.filter((i) => !settings?.disabledModules?.includes(i.widgetId));
+    const shown = enabledItems.filter((i) => onBar(i.widgetId));
     const next = nextToCompact(shown, compact, (id) => getWidget(id)?.sizes);
     if (next) setCompact((prev) => new Set(prev).add(next));
   };
@@ -381,6 +419,27 @@ export function DockContainer() {
     for (const child of el.children) ro.observe(child);
     return () => ro.disconnect();
   }, [layout, compact]);
+
+  // Full-width bar: the apps sit in the middle of the screen, as far as the widgets at the end leave room (CSS alone
+  // centres them in what those leave, off to the start).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!full || !el) return;
+    const apps = el.querySelector<HTMLElement>('[data-widget="apps"]');
+    if (!apps) return;
+    const centre = () => {
+      const strip = el.getBoundingClientRect();
+      const free = parseFloat(getComputedStyle(apps).marginInlineEnd) || 0;
+      const off = window.innerWidth / 2 - (strip.left + apps.offsetLeft - el.scrollLeft + apps.offsetWidth / 2);
+      apps.style.left = `${Math.round(clamp(off, -free, free))}px`;
+    };
+    const ro = new ResizeObserver(centre);
+    for (const node of [el, ...el.children]) ro.observe(node);
+    return () => {
+      ro.disconnect();
+      apps.style.left = "";
+    };
+  }, [full, layout, tucked.length, compact]);
 
   // ------------------------------------------------------------ strip edge fade
 
@@ -606,6 +665,15 @@ export function DockContainer() {
           })),
         });
       }
+      if (!island && inst.widgetId !== "apps") {
+        const kept = barNow.includes(inst.widgetId);
+        items.push({
+          id: "tuck",
+          label: kept ? i18n.td("bar.tuck", "Move to Controls") : i18n.td("bar.keep", "Keep on the bar"),
+          icon: kept ? SlidersHorizontal : PanelBottom,
+          onSelect: () => void patchSettings((s) => withOnBar(s, [inst.widgetId], !kept)),
+        });
+      }
       items.push({
         id: "remove",
         label: t("menu.removeWidget", { name }),
@@ -764,8 +832,9 @@ export function DockContainer() {
         data-orient={vertical ? "vertical" : undefined}
         data-full={full ? position : undefined}
         data-island={island ? (islandOpen ? "open" : "closed") : undefined}
-        data-page={islandOpen ? islandPage : undefined}
+        data-page={island && islandOpen ? islandPage : undefined}
         data-edge={island ? position : undefined}
+        data-apps={appsHidden ? "hidden" : undefined}
         data-outline={settings?.barOutline === false ? "off" : undefined}
         data-ambient={ambient.length > 0 ? "on" : "off"}
         data-glass={glass && glassActive ? (solid ? "solid" : "live") : undefined}
@@ -804,8 +873,8 @@ export function DockContainer() {
         />
         <WindowsButton />
         {islandClosed && <IslandFace onOpen={openIsland} />}
-        {islandOpen && <IslandHead page={islandPage} onPage={setIslandPage} />}
-        {islandOpen && islandPage === "music" && <IslandPlayer />}
+        {island && islandOpen && <IslandHead page={islandPage} onPage={setIslandPage} />}
+        {island && islandOpen && islandPage === "music" && <IslandPlayer />}
         {!island && <LiveIsland position={position} />}
         <div ref={magLabelRef} className="lb-mag-label" style={position === "bottom" ? { bottom: `calc(100% + ${MAG_HEADROOM}px)` } : { top: `calc(100% + ${MAG_HEADROOM}px)` }} />
         {/* Vertical headroom inside the horizontal scroller so magnified icons are not clipped. */}
@@ -822,7 +891,7 @@ export function DockContainer() {
         >
           {(layout ?? []).map((item, index) => {
             const def = getWidget(item.widgetId);
-            if (!def || settings?.disabledModules?.includes(def.id)) return null;
+            if (!def || settings?.disabledModules?.includes(def.id) || !onBar(def.id)) return null;
             // Side dock: every tile at 1x1; widgets that only exist wide stay in the layout but are not shown.
             const span = !vertical || item.span === "auto" ? shownSpan(item, compact) : def.sizes.includes("1x1") ? "1x1" : null;
             if (!span) return null;
@@ -852,6 +921,21 @@ export function DockContainer() {
             </button>
           )}
         </div>
+        {tucked.length > 0 && (
+          <button
+            ref={controlsBtn}
+            type="button"
+            data-no-drag
+            data-testid="controls-button"
+            className="lb-card lb-controls-btn lb-focus"
+            aria-expanded={controlsOpen}
+            aria-label={i18n.td("bar.controls", "Controls")}
+            title={i18n.td("bar.controls", "Controls")}
+            onClick={() => setControlsOpen((o) => !o)}
+          >
+            <SlidersHorizontal size={17} strokeWidth={2.2} />
+          </button>
+        )}
         {/* Thin « show desktop » strip at the end of the bar (right / bottom), like Windows: Windows' own toggle, like Win+D. */}
         <button
           className="lb-desktop-strip lb-focus"
@@ -869,6 +953,28 @@ export function DockContainer() {
           </div>
         )}
       </div>
+      {tucked.length > 0 && (
+        <ControlsCard anchor={controlsBtn} open={controlsOpen} onClose={closeControls} position={position} label={i18n.td("bar.controls", "Controls")} onContextMenu={onContextMenu}>
+          {tucked.map((item) => {
+            // The search field works from anywhere as the floating palette: its tile opens that one.
+            if (item.widgetId === "search") {
+              return (
+                <button key={item.instanceId} type="button" data-instance={item.instanceId} className="lb-card lb-focus lb-controls-search" onClick={() => { setControlsOpen(false); setSearchPalette(true); }}>
+                  <Search size={15} strokeWidth={2.4} /> {t("search.placeholder")}
+                </button>
+              );
+            }
+            const Component = getWidget(item.widgetId)!.component;
+            return (
+              <div key={item.instanceId} data-instance={item.instanceId} data-widget={item.widgetId} data-span={item.span} className="relative flex min-w-0 items-center">
+                <WidgetBoundary span={item.span}>
+                  <Component instance={item} span={item.span} />
+                </WidgetBoundary>
+              </div>
+            );
+          })}
+        </ControlsCard>
+      )}
       {searchPalette && (
         <SearchWidget instance={SEARCH_PALETTE} span="1x1" palette={{ anchor: pillRef, onClose: () => setSearchPalette(false) }} />
       )}

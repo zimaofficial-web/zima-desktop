@@ -59,6 +59,7 @@ export const SAFE_APPEARANCE: Partial<Settings> = {
   position: "bottom",
   dynamicIsland: false,
   islandTaskbar: false,
+  appsOnHover: false,
   desktopWidgets: false,
   liveWallpaper: false,
   lockScreen: "",

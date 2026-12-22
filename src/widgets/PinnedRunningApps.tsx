@@ -565,7 +565,9 @@ export function PinnedRunningApps({ preview: previewProp }: WidgetProps) {
             : apps.flatMap((a) => {
                 const el = document.querySelector(`[data-app-id="${CSS.escape(a.id)}"] [data-mag-icon]`);
                 if (!el) return [];
-                const rect = toScreen(el.getBoundingClientRect(), origin);
+                // Icons put away (closed island, « apps on hover »): windows minimize into the bar itself.
+                const own = el.getBoundingClientRect();
+                const rect = toScreen(own.width > 0 ? own : (el.closest(".lb-pill") ?? el).getBoundingClientRect(), origin);
                 return a.windows.map((w): [number, ScreenRect] => [w.hwnd, rect]);
               });
           const key = JSON.stringify(icons);

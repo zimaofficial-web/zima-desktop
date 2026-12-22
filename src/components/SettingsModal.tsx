@@ -53,6 +53,7 @@ import { STARTER_RECIPES, applyRecipeSettings, parseRecipe, recipeFrom, type Rec
 import { AI_PROVIDERS, useHub } from "../engine/DataHub";
 import { appIconUrl, DEFAULT_FROST_LEVEL, GLASS_STYLE_ORDER, GLASS_STYLES, GLASS_TINT_ORDER, GLASS_TINTS, SIZE_ORDER, SIZES, THEMES, THEME_ORDER, activeGlassStyle } from "../engine/ThemeEngine";
 import { patchSettings, useLocalState, useSettings } from "../lib/hooks";
+import { barSet, withOnBar } from "../lib/barSet";
 import { allLooks, applyLook, captureLook, looksMatch, newLookId, type Look } from "../lib/looks";
 import { clamp, formatPercent } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOverview } from "../lib/ipc";
@@ -63,7 +64,7 @@ import { drawWallpaper, drawZimaMark, LIVE_WALLPAPER_ENABLED, settingsWallColors
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
-import type { AccountStatus, AppEntry, AutomationSettings, Capability, Language, ProviderId, Settings, TaskbarMode, UiFont } from "../types/zima";
+import type { LayoutItem, AccountStatus, AppEntry, AutomationSettings, Capability, Language, ProviderId, Settings, TaskbarMode, UiFont } from "../types/zima";
 
 type Tab = "general" | "appearance" | "widgets" | "modules" | "calendar" | "devices" | "accounts" | "integrations" | "automations" | "advanced" | "report";
 
@@ -867,6 +868,51 @@ function CoverSection({ s }: { s: Settings }) {
   );
 }
 
+/** Which widgets the current Look keeps on the bar; the others are in its Controls card. */
+function BarSection({ s }: { s: Settings }) {
+  const i18n = useI18n();
+  const { td } = i18n;
+  const [layout, setLayout] = useState<LayoutItem[]>([]);
+  useEffect(() => {
+    void ipc.getLayout().then((l) => setLayout(sanitizeLayout(l)));
+    return subscribe("layout:changed", ({ layout: l }) => setLayout(sanitizeLayout(l)));
+  }, []);
+  const set = barSet(s);
+  const ids = [...new Set(layout.map((i) => i.widgetId))].filter((id) => id !== "apps" && !s.disabledModules?.includes(id));
+  return (
+    <Section title={td("bar.title", "On the bar")} description={td("bar.desc", "Pick what stays on the bar. Everything else waits behind the Controls button. Each Look remembers its own choice.")}>
+      <div className="flex flex-wrap gap-2 py-1">
+        {ids.map((id) => {
+          const def = getWidget(id);
+          if (!def) return null;
+          const on = set.includes(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={on}
+              className="lb-focus flex items-center gap-1.5 rounded-full border-none px-3 py-1.5 text-[12px] font-semibold"
+              style={{
+                background: on ? "color-mix(in srgb, var(--set-accent) 26%, transparent)" : "color-mix(in oklch, var(--lb-text) 6%, transparent)",
+                boxShadow: on ? "inset 0 0 0 1px var(--set-accent)" : "inset 0 0 0 1px color-mix(in oklch, var(--lb-text) 10%, transparent)",
+                color: "var(--lb-text)",
+              }}
+              onClick={() => update((x) => withOnBar(x, [id], !on))}
+            >
+              <def.icon size={13} strokeWidth={2.4} /> {widgetName(def, i18n)}
+            </button>
+          );
+        })}
+      </div>
+      {(s.position === "bottom" || s.position === "top") && !s.islandTaskbar && (
+        <Row label={td("bar.hover", "Show apps only on hover")} hint={td("bar.hoverHint", "The app icons stay hidden until you point at the bar.")}>
+          <Toggle label={td("bar.hover", "Show apps only on hover")} checked={s.appsOnHover ?? false} onChange={(v) => update((x) => ({ ...x, appsOnHover: v }))} />
+        </Row>
+      )}
+    </Section>
+  );
+}
+
 /** Saveable appearance profiles: built-in Zima / Windows-clean looks plus the user's own, one click to switch. */
 function LooksSection({ s }: { s: Settings }) {
   const { t, td } = useI18n();
@@ -877,7 +923,10 @@ function LooksSection({ s }: { s: Settings }) {
 
   const saveCurrent = () => {
     const name = draftName.trim().slice(0, 32) || t("looks.untitled");
-    setSaved([...(saved ?? []), { id: newLookId(), name, settings: captureLook(s) }]);
+    const id = newLookId();
+    setSaved([...(saved ?? []), { id, name, settings: captureLook(s) }]);
+    // The new Look keeps the bar it was saved with, and is the one in use.
+    update((cur) => ({ ...cur, look: id, barSets: { ...cur.barSets, [id]: [...barSet(cur)] } }));
     setDraftName("");
     setNaming(false);
   };
@@ -973,6 +1022,7 @@ function AppearanceTab({ s }: { s: Settings }) {
   return (
     <Bento>
       <LooksSection s={s} />
+      <BarSection s={s} />
       <Section title={t("settings.glassStyle")} description={t("settings.glassStyleHint")}>
         <div className="flex flex-wrap gap-2 py-1" role="radiogroup" aria-label={t("settings.glassStyle")}>
           {GLASS_STYLE_ORDER.map((id) => {
@@ -2418,6 +2468,8 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   showLyrics: false,
   dynamicIsland: false,
   islandTaskbar: false,
+  appsOnHover: false,
+  barSets: {},
   coverClock: "digital",
   coverClockSize: "l",
   coverFont: "system",

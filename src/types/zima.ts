@@ -180,6 +180,12 @@ export interface Settings {
   /** Island as taskbar: the Dynamic Island stays up as a launcher hub (clock when idle, pinned apps +
    *  media controls when expanded). Implies the island is on. Off by default; the Horizon look sets it. */
   islandTaskbar: boolean;
+  /** Id of the Look last picked ("" before any): whose bar set is in use (lib/barSet.ts). */
+  look: string;
+  /** Widgets kept on the bar per Look id, once the user changed that Look's own set; the others are in Controls. */
+  barSets: Record<string, string[]>;
+  /** The app icons show only while the pointer is on the bar (top / bottom docks). The Notch look sets it. */
+  appsOnHover: boolean;
   /** Desktop widgets: a summon-over-the-screen board of draggable cards (clock, now playing, weather). Off by default. */
   desktopWidgets: boolean;
   /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */

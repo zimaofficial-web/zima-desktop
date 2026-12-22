@@ -25,6 +25,8 @@ export const LOOK_KEYS = [
   "showLyrics",
   "dynamicIsland",
   "islandTaskbar",
+  "appsOnHover",
+  "fullWidth",
   "desktopWidgets",
   "captureVisible",
   "zimaWallpaper",
@@ -67,7 +69,7 @@ export function sanitizeLookSettings(raw: unknown): LookSettings {
 
 /** Apply a Look onto the current settings: only the captured appearance keys change, everything else stays. */
 export function applyLook(current: Settings, look: Look): Settings {
-  return { ...current, ...sanitizeLookSettings(look.settings) };
+  return { ...current, ...sanitizeLookSettings(look.settings), look: look.id };
 }
 
 /** True when `current` already matches every field the Look defines (so the card shows as active). */
@@ -102,6 +104,8 @@ const ZIMA: Look = {
     showLyrics: true,
     dynamicIsland: true,
     islandTaskbar: false,
+    appsOnHover: false,
+    fullWidth: false,
     desktopWidgets: false,
     zimaWallpaper: "flow",
     liveWallpaper: false,
@@ -131,6 +135,8 @@ const CLEAN: Look = {
     showLyrics: false,
     dynamicIsland: false,
     islandTaskbar: false,
+    appsOnHover: false,
+    fullWidth: true,
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,
@@ -163,6 +169,8 @@ const HORIZON: Look = {
     showLyrics: true,
     dynamicIsland: true,
     islandTaskbar: true,
+    appsOnHover: false,
+    fullWidth: false,
     desktopWidgets: false,
     zimaWallpaper: "waves",
     liveWallpaper: false,
@@ -192,6 +200,8 @@ const NOTCH: Look = {
     showLyrics: true,
     dynamicIsland: true,
     islandTaskbar: false,
+    appsOnHover: true,
+    fullWidth: false,
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,
@@ -221,6 +231,8 @@ const CUPERTINO: Look = {
     showLyrics: false,
     dynamicIsland: false,
     islandTaskbar: false,
+    appsOnHover: false,
+    fullWidth: false,
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,
@@ -250,6 +262,8 @@ const MIDNIGHT: Look = {
     showLyrics: false,
     dynamicIsland: false,
     islandTaskbar: false,
+    appsOnHover: false,
+    fullWidth: false,
     desktopWidgets: false,
     zimaWallpaper: "",
     liveWallpaper: false,

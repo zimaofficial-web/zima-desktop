@@ -555,6 +555,80 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   border: var(--lb-border);
   backdrop-filter: blur(20px) saturate(170%);
 }
+/* Controls (lib/barSet.ts): one button on the bar, and the card with the widgets kept off it. */
+.lb-controls-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  aspect-ratio: 1;
+  height: calc(var(--lb-height) - 2 * var(--lb-padding));
+  margin-inline-start: var(--lb-gap);
+  padding: 0;
+  border: none;
+  color: var(--lb-text);
+  cursor: pointer;
+}
+.lb-pill[data-orient="vertical"] .lb-controls-btn {
+  margin: var(--lb-gap) 0 0;
+}
+.lb-controls {
+  --lb-height: 58px;
+  --lb-padding: 4px;
+  --lb-gap: 8px;
+  --lb-card-radius: 16px;
+  --lb-unit: 79px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: dense;
+  gap: 8px;
+  padding: 16px;
+  overflow: hidden auto;
+  border-radius: 24px;
+  color: var(--lb-text);
+}
+.lb-controls > [data-span="2x1"] {
+  grid-column: span 2;
+}
+.lb-controls > [data-span="3x1"],
+.lb-controls > .lb-controls-search {
+  grid-column: 1 / -1;
+}
+.lb-controls > [data-instance] > .lb-card {
+  width: 100% !important;
+}
+.lb-controls .lb-card:not(.lb-media-cover) {
+  background: color-mix(in oklch, var(--lb-text) 8%, transparent);
+}
+.lb-controls [data-fit] {
+  justify-content: center;
+}
+.lb-controls-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: none;
+  color: var(--lb-muted);
+  cursor: pointer;
+}
+/* « Apps on hover »: put away, still mounted. */
+.lb-pill[data-apps="hidden"] [data-widget="apps"] {
+  display: none;
+}
+/* Full-width bar: apps in the middle, the rest together at the end, like the Windows taskbar. */
+.lb-pill[data-full] > .lb-strip {
+  flex: 1;
+}
+.lb-pill[data-full] [data-widget="apps"] {
+  margin-inline: auto;
+}
+.lb-pill[data-full] > .lb-controls-btn {
+  margin-inline-end: 12px;
+}
+
 /* Island as taskbar (lib/islandBar.ts): the bar itself, one black pill in every theme. */
 .lb-pill[data-island] {
   --lb-text: #f5f5f7;

@@ -232,6 +232,12 @@ pub struct Settings {
     /// Island as taskbar: the Dynamic Island stays up as a launcher hub — the clock when idle, pinned apps
     /// and media controls when expanded. Implies the island is on. Off by default; the Horizon look sets it.
     pub island_taskbar: bool,
+    /// Id of the Look last picked ("" before any): whose bar set is in use.
+    pub look: String,
+    /// Widgets kept on the bar per Look id, once the user changed that Look's own set; the others are in Controls.
+    pub bar_sets: std::collections::BTreeMap<String, Vec<String>>,
+    /// The app icons show only while the pointer is on the bar. The Notch look sets it.
+    pub apps_on_hover: bool,
     /// Desktop widgets: a summon-over-the-screen board of draggable cards (clock, now playing, weather).
     /// Off by default; Windows only. (Positions and which cards show are kept by the board's own page.)
     pub desktop_widgets: bool,
@@ -374,6 +380,9 @@ impl Default for Settings {
             show_lyrics: false,
             dynamic_island: false,
             island_taskbar: false,
+            look: String::new(),
+            bar_sets: Default::default(),
+            apps_on_hover: false,
             desktop_widgets: false,
             icon_style: "original".into(),
             ui_font: "system".into(),

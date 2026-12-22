@@ -81,7 +81,7 @@ export function useIslandBar(pill: RefObject<HTMLDivElement | null>, enabled: bo
  * Springs the island between its sizes: the pill, and one per page. Growing only unveils it (clip-path), so the page is
  * laid out once at its real size; shrinking animates the box, whose content is already the smaller one.
  */
-export function useIslandMorph(pill: RefObject<HTMLDivElement | null>, enabled: boolean, view: string, edge: "top" | "bottom"): void {
+export function useIslandMorph(pill: RefObject<HTMLDivElement | null>, enabled: boolean, view: string, edge: "top" | "bottom", radius: number): void {
   const size = useRef<{ w: number; h: number } | null>(null);
   const running = useRef<Animation | null>(null);
 
@@ -111,7 +111,9 @@ export function useIslandMorph(pill: RefObject<HTMLDivElement | null>, enabled: 
       const x = Math.max(0, (to.w - from.w) / 2);
       const y = Math.max(0, to.h - from.h);
       const inset = edge === "top" ? `0px ${x}px ${y}px` : `${y}px ${x}px 0px`;
-      running.current = el.animate([{ clipPath: `inset(${inset} round ${Math.min(from.h / 2, ISLAND_RADIUS)}px)` }, { clipPath: `inset(0px 0px 0px round ${Math.min(to.h / 2, ISLAND_RADIUS)}px)` }], { duration: ms, easing });
+      running.current = el.animate([{ clipPath: `inset(${inset} round ${Math.min(from.h / 2, radius)}px)` }, { clipPath: `inset(0px 0px 0px round ${Math.min(to.h / 2, radius)}px)` }], { duration: ms, easing });
+      // The magnifier measured the icons while they were hidden: let it measure them again.
+      running.current.onfinish = () => el.dispatchEvent(new Event("scroll"));
     } else {
       running.current = el.animate(
         [
@@ -121,5 +123,5 @@ export function useIslandMorph(pill: RefObject<HTMLDivElement | null>, enabled: 
         { duration: 300, easing: "cubic-bezier(0.3, 0, 0.1, 1)" },
       );
     }
-  }, [pill, enabled, view, edge]);
+  }, [pill, enabled, view, edge, radius]);
 }
