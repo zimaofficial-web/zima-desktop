@@ -1,15 +1,20 @@
-// Zima wallpapers: three designs drawn on a canvas in the theme's colours. Settings › Appearance sets one as the
-// system wallpaper (redrawn when the theme or accent changes) and, on Windows, can play it slowly moving behind the
-// desktop icons (the « wallpaper » window). `t` is time in seconds: 0 gives the still picture.
+// Zima wallpapers: keeps the desktop and lock screen on the picture chosen in Settings › Appearance (the collection,
+// wallpaperGallery.ts), and draws three designs on a canvas in the theme's colours. Those are the cover screen's moving
+// backgrounds; they used to be offered as wallpapers, and whoever still has one keeps it, redrawn when the theme or
+// accent changes. `t` is time in seconds: 0 gives the still picture.
 
 import { useEffect, useRef } from "react";
 import { THEMES } from "../engine/ThemeEngine";
 import type { Settings } from "../types/zima";
 import { fromOklch, parseHex, toHex, toOklch } from "./ambient";
 import { errorMessage, ipc } from "./ipc";
+import { galleryId } from "./wallpaperGallery";
 
 export type ZimaDesign = "flow" | "line" | "waves";
 export const ZIMA_DESIGNS: ZimaDesign[] = ["flow", "line", "waves"];
+
+export const LIGHT_INK = "#F4F3F1";
+const DARK_INK = "#17150F";
 
 export interface WallColors {
   base: string;
@@ -36,7 +41,7 @@ export function wallColors(surface: string, dark: boolean, accent: string): Wall
   return {
     base: oklch(b.l, b.c, b.h),
     raised: oklch(isDark ? Math.min(b.l + 0.1, 0.5) : b.l - 0.06, Math.max(b.c, 0.03), b.h),
-    ink: isDark ? "#F4F3F1" : "#17150F",
+    ink: isDark ? LIGHT_INK : DARK_INK,
     accent: oklch(isDark ? 0.66 : 0.6, Math.max(a.c, 0.1), a.h),
     second: oklch(isDark ? 0.55 : 0.72, Math.max(a.c * 0.85, 0.09), a.h + 38),
     third: oklch(isDark ? 0.46 : 0.8, Math.max(a.c * 0.75, 0.08), a.h - 55),
@@ -203,6 +208,47 @@ export function drawZimaMark(g: CanvasRenderingContext2D, x: number, y: number, 
   g.restore();
 }
 
+/** A personal greeting, baked low-centre so it clears Windows' own clock (top) and spotlight tips (corner). */
+export function drawGreeting(g: CanvasRenderingContext2D, w: number, h: number, greeting: string, ink: string): void {
+  const line = greeting.trim().slice(0, 48);
+  if (!line) return;
+  const fontPx = Math.round(h * 0.03);
+  g.save();
+  g.font = `600 ${fontPx}px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  g.shadowColor = ink === LIGHT_INK ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.45)";
+  g.shadowBlur = Math.round(fontPx * 0.5);
+  g.shadowOffsetY = Math.round(fontPx * 0.08);
+  g.globalAlpha = 0.95;
+  g.fillStyle = ink;
+  g.fillText(line, Math.round(w / 2), Math.round(h * 0.84));
+  g.restore();
+}
+
+/** A picture of the collection for the lock screen: as it is, or with the greeting on it. */
+async function lockPicture(id: string, greeting: string): Promise<Uint8Array> {
+  const jpeg = new Uint8Array(await ipc.galleryPicture(id));
+  if (!greeting.trim()) return jpeg;
+  const image = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
+  const { width: w, height: h } = image;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d");
+  if (!g) throw new Error("no canvas");
+  g.drawImage(image, 0, 0);
+  image.close();
+  // Dark letters on the few light pictures.
+  const under = g.getImageData(Math.round(w * 0.35), Math.round(h * 0.81), Math.round(w * 0.3), Math.round(h * 0.04)).data;
+  let sum = 0;
+  for (let i = 0; i < under.length; i += 4) sum += under[i] * 0.3 + under[i + 1] * 0.59 + under[i + 2] * 0.11;
+  drawGreeting(g, w, h, greeting, sum / (under.length / 4) > 150 ? DARK_INK : LIGHT_INK);
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.93));
+  if (!blob) throw new Error("could not encode the picture");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 /**
  * A still picture of `design` at `w` × `h` pixels, as JPEG bytes (what the system wallpaper is set to). `logo` adds the
  * Zima mark in the top-left corner (the lock screen picture: Windows puts its clock in the middle and its own
@@ -231,29 +277,8 @@ export async function renderWallpaper(
     drawZimaMark(g, Math.round(h * 0.05), Math.round(h * 0.05), size, colors.ink);
     g.globalAlpha = 1;
   }
-  drawLockGreeting(g, w, h, greeting, colors.ink);
+  drawGreeting(g, w, h, greeting, colors.ink);
   return jpegOf(g);
-}
-
-/** A personal greeting, low-centre so it clears Windows' own clock (top) and spotlight tips (corner). */
-export function drawLockGreeting(g: CanvasRenderingContext2D, w: number, h: number, greeting: string, ink: string): void {
-  const line = greeting.trim().slice(0, 48);
-  if (line) {
-    const fontPx = Math.round(h * 0.03);
-    g.font = `600 ${fontPx}px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`;
-    g.textAlign = "center";
-    g.textBaseline = "alphabetic";
-    const x = Math.round(w / 2);
-    const y = Math.round(h * 0.84);
-    g.save();
-    g.shadowColor = "rgba(0,0,0,0.45)";
-    g.shadowBlur = Math.round(fontPx * 0.5);
-    g.shadowOffsetY = Math.round(fontPx * 0.08);
-    g.globalAlpha = 0.95;
-    g.fillStyle = ink;
-    g.fillText(line, x, y);
-    g.restore();
-  }
 }
 
 /** The canvas as JPEG bytes, with a little grain so the gradients never band on 8-bit screens. */
@@ -291,7 +316,7 @@ const LAST_KEY = "zima.wallpaper.applied";
  */
 /** The moving (live) wallpaper is temporarily disabled: its desktop overlay can make clicks stop
  *  working on some Windows builds. Zima never activates it while this is false, and turns off any one an
- *  earlier build left running. Flip to true (and un-hide the Settings toggle) to bring it back. */
+ *  earlier build left running. Flip to true (and give it a Settings toggle again) to bring it back. */
 export const LIVE_WALLPAPER_ENABLED = false;
 
 export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onError: (msg: string) => void): void {
@@ -312,6 +337,20 @@ export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onErr
       }
       return;
     }
+    // A finished picture of the collection: the same whatever the theme, accent or screen.
+    const picture = galleryId(design);
+    if (picture !== null) {
+      if (localStorage.getItem(LAST_KEY) === design) return;
+      let stale = false;
+      ipc
+        .galleryApply(picture)
+        .then(() => !stale && localStorage.setItem(LAST_KEY, design))
+        .catch((e) => !stale && report.current(errorMessage(e)));
+      return () => {
+        stale = true;
+      };
+    }
+    const drawn = design as ZimaDesign;
     const dpr = window.devicePixelRatio || 1;
     const w = Math.min(3840, Math.round(window.screen.width * dpr));
     const h = Math.min(2400, Math.round(window.screen.height * dpr));
@@ -320,7 +359,7 @@ export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onErr
     if (localStorage.getItem(LAST_KEY) === key) return;
     // A moment's wait: dragging the accent picker sends many colours.
     const timer = window.setTimeout(() => {
-      renderWallpaper(design, colors, w, h)
+      renderWallpaper(drawn, colors, w, h)
         .then((jpeg) => ipc.setWallpaper(jpeg))
         .then(() => localStorage.setItem(LAST_KEY, key))
         .catch((e) => report.current(errorMessage(e)));
@@ -332,7 +371,7 @@ export function useZimaWallpaperSync(s: Settings | null, enabled: boolean, onErr
   // overlay an earlier build left running and frees the desktop.
   useEffect(() => {
     if (!enabled) return;
-    void ipc.liveWallpaper(LIVE_WALLPAPER_ENABLED && !!design && live).catch(() => undefined);
+    void ipc.liveWallpaper(LIVE_WALLPAPER_ENABLED && !!design && galleryId(design) === null && live).catch(() => undefined);
   }, [enabled, design, live]);
 }
 
@@ -395,10 +434,11 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
       };
     }
     if (!design) return;
-    const key = JSON.stringify([design, logo, greeting, colors, w, h]);
+    const picture = galleryId(design);
+    const key = JSON.stringify(picture !== null ? [design, greeting] : [design, logo, greeting, colors, w, h]);
     if (localStorage.getItem(LOCK_KEY) === key) return;
     const timer = window.setTimeout(() => {
-      renderWallpaper(design, colors, w, h, logo, greeting)
+      (picture !== null ? lockPicture(picture, greeting) : renderWallpaper(design as ZimaDesign, colors, w, h, logo, greeting))
         .then((jpeg) => ipc.setLockScreen(jpeg))
         .then(() => localStorage.setItem(LOCK_KEY, key))
         .catch((e) => report.current(errorMessage(e)));

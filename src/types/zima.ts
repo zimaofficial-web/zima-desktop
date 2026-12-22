@@ -141,12 +141,13 @@ export interface Settings {
   iconStyle: "original" | "tinted";
   /** The UI typeface across the whole shell (dock, widgets, menus). "rounded" uses the bundled Nunito. */
   uiFont: UiFont;
-  /** Zima wallpaper set as the system wallpaper in the theme's colours ("" = the user's own picture). */
-  zimaWallpaper: "" | "flow" | "line" | "waves";
+  /** Zima wallpaper set as the system wallpaper: a picture of the collection (src/lib/wallpaperGallery.ts), or "" for
+   *  the user's own. The three drawn designs are no longer offered, but whoever has one keeps it. */
+  zimaWallpaper: "" | "flow" | "line" | "waves" | `picture:${string}`;
   /** The Zima wallpaper moves behind the desktop icons (Windows). */
   liveWallpaper: boolean;
-  /** Windows lock screen picture drawn by Zima ("" = the user's own). */
-  lockScreen?: "" | "flow" | "line" | "waves";
+  /** Windows lock screen picture set by Zima, chosen like the wallpaper ("" = the user's own). */
+  lockScreen?: Settings["zimaWallpaper"];
   /** The Zima mark in a corner of the lock screen picture. */
   lockScreenLogo?: boolean;
   /** Windows' tips and fun facts off over the lock screen. */

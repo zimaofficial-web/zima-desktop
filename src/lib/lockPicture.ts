@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { paletteFrom, veilFor } from "./ambient";
 import { ipc } from "./ipc";
 import type { Settings } from "../types/zima";
-import { drawLockGreeting, drawWallpaper, jpegOf, type WallColors } from "./zimaWallpapers";
+import { LIGHT_INK, drawGreeting, drawWallpaper, jpegOf, type WallColors } from "./zimaWallpapers";
 
 export type LockBackground = NonNullable<Settings["coverBackground"]>;
 
@@ -87,6 +87,6 @@ export async function renderLockPicture(bg: LockBackground, colors: WallColors, 
   else drawWallpaper(g, w, h, bg, colors, 0);
   g.fillStyle = `rgba(0, 0, 0, ${veil})`;
   g.fillRect(0, 0, w, h);
-  drawLockGreeting(g, w, h, greeting, "#fff");
+  drawGreeting(g, w, h, greeting, LIGHT_INK);
   return jpegOf(g);
 }

@@ -38,6 +38,7 @@ tauri-plugin-updater = "2"
 zima-link = { path = "../crates/zima-link" }
 chacha20poly1305 = "0.10"
 getrandom = "0.2"
+sha2 = "0.10"
 arboard = "3"
 
 # Windows only: the Win32 / WinRT bindings behind src/win32 and src/graphics.

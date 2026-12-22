@@ -12,7 +12,7 @@ import { patchSettings, useSettings } from "./lib/hooks";
 import { listen } from "@tauri-apps/api/event";
 import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "./lib/wallpaper";
 import { broadcast, ipc, isExtraDock, subscribe } from "./lib/ipc";
-import { settingsWallColors, useLockScreenSync, useMovingWallpaper, useZimaWallpaperSync } from "./lib/zimaWallpapers";
+import { settingsWallColors, useLockScreenSync, useMovingWallpaper, useZimaWallpaperSync, ZIMA_DESIGNS } from "./lib/zimaWallpapers";
 import { installTooltips } from "./lib/tooltips";
 import { useFocusWatcher } from "./lib/focus";
 import { useAlarmWatcher } from "./lib/alarms";
@@ -192,7 +192,7 @@ function WallpaperWindow() {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const colors = settingsWallColors({ theme: settings?.theme ?? "liquid-glass", accent: settings?.accent ?? "#0A84FF" });
   // Slow and light: 24 frames a second (12 in eco mode), two thirds of the pixels.
-  useMovingWallpaper(canvas, settings?.zimaWallpaper || "flow", colors, { fps: settings?.ecoMode ? 12 : 24, speed: 1, scale: 0.66 });
+  useMovingWallpaper(canvas, ZIMA_DESIGNS.find((d) => d === settings?.zimaWallpaper) ?? "flow", colors, { fps: settings?.ecoMode ? 12 : 24, speed: 1, scale: 0.66 });
   return <canvas ref={canvas} style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", display: "block" }} />;
 }
 
