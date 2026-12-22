@@ -37,7 +37,11 @@ pub async fn set_lock_screen_clean(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || clean::set(on)).await.map_err(|e| e.to_string())?
 }
 
+/// One restore or change at a time (the picker and the settings sync can both ask for a restore).
+static CHANGE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 fn save_and_apply(bytes: &[u8]) -> Result<(), String> {
+    let _one = CHANGE.lock();
     let dir = folder();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     remember_original(&dir);
@@ -74,13 +78,24 @@ fn remember_original(dir: &std::path::Path) {
     let _ = std::fs::write(marker, saved.map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
 }
 
+/// The user's own picture back, or Windows' standard one when there was none to keep (Spotlight, or Zima's picture
+/// left by an earlier install). Without it, « Your own » did nothing and Zima's picture stayed.
 fn restore() -> Result<bool, String> {
+    let _one = CHANGE.lock();
     let dir = folder();
     let marker = dir.join("original.txt");
-    let Ok(saved) = std::fs::read_to_string(&marker) else { return Ok(false) };
+    let saved = match std::fs::read_to_string(&marker) {
+        Ok(saved) => saved,
+        // No marker (an earlier version already dropped it): only act when Windows still names a picture of Zima's.
+        Err(_) if winrt::shown_path().is_some_and(|p| p.starts_with(&dir)) => String::new(),
+        Err(_) => return Ok(false),
+    };
     let path = PathBuf::from(saved.trim());
     let restored = if path.is_file() {
         winrt::set_image(&path)?;
+        true
+    } else if let Some(standard) = standard_picture() {
+        winrt::set_image(&standard)?;
         true
     } else {
         false
@@ -90,6 +105,12 @@ fn restore() -> Result<bool, String> {
         let _ = std::fs::remove_file(&path);
     }
     Ok(restored)
+}
+
+/// The lock screen picture Windows itself starts with.
+fn standard_picture() -> Option<PathBuf> {
+    let p = PathBuf::from(std::env::var_os("SystemRoot")?).join("Web").join("Screen").join("img100.jpg");
+    p.is_file().then_some(p)
 }
 
 /// Uninstall (`zima --restore-taskbar`): the user's picture and Windows' tips back, nothing of Zima left behind.
@@ -127,14 +148,18 @@ mod winrt {
         })
     }
 
-    /// The picture Windows shows now, when it is a file (none for Spotlight's rotating pictures it can't name).
-    pub fn current_image() -> Option<PathBuf> {
+    /// The path Windows names for the picture, even when that file is gone.
+    pub fn shown_path() -> Option<PathBuf> {
         on_mta(|| {
             let uri = LockScreen::OriginalImageFile().ok()?;
             let raw = uri.RawUri().ok()?.to_string();
-            let path = super::uri_to_path(&raw)?;
-            path.is_file().then_some(path)
+            super::uri_to_path(&raw)
         })
+    }
+
+    /// The picture Windows shows now, when it is a file (none for Spotlight's rotating pictures it can't name).
+    pub fn current_image() -> Option<PathBuf> {
+        shown_path().filter(|p| p.is_file())
     }
 }
 
@@ -165,6 +190,9 @@ mod winrt {
     use std::path::{Path, PathBuf};
     pub fn set_image(_: &Path) -> Result<(), String> {
         Err("not available on this system".to_string())
+    }
+    pub fn shown_path() -> Option<PathBuf> {
+        None
     }
     pub fn current_image() -> Option<PathBuf> {
         None

@@ -633,7 +633,8 @@ function ZimaWallpapers({ s }: { s: Settings }) {
   const chosen = s.zimaWallpaper ?? "";
   const pick = (zimaWallpaper: "" | ZimaDesign) => {
     update((x) => ({ ...x, zimaWallpaper }));
-    if (!zimaWallpaper && chosen) void ipc.restoreWallpaper().catch(() => undefined);
+    // Even when « your own » is already ticked: an earlier version could untick Zima's picture and leave it on screen.
+    if (!zimaWallpaper) void ipc.restoreWallpaper().catch((e) => window.alert(errorMessage(e)));
   };
   const tile = (id: "" | ZimaDesign, label: string, body: ReactNode) => (
     <button
@@ -711,7 +712,10 @@ function LockScreen({ s }: { s: Settings }) {
       aria-checked={chosen === id}
       data-testid={`lock-${id || "own"}`}
       className="lb-focus flex w-[118px] flex-col items-center gap-1.5 rounded-xl border-none bg-transparent p-0"
-      onClick={() => update((x) => ({ ...x, lockScreen: id }))}
+      onClick={() => {
+        update((x) => ({ ...x, lockScreen: id }));
+        if (!id) void ipc.restoreLockScreen().catch((e) => window.alert(errorMessage(e)));
+      }}
     >
       <span
         className="block h-[66px] w-full overflow-hidden rounded-[12px]"

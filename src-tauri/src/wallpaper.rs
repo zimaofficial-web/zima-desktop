@@ -56,9 +56,30 @@ fn folder() -> PathBuf {
     crate::storage::db::data_dir().join("wallpapers")
 }
 
-/// The user's own picture before Zima's, kept in this file (one line, the path).
+/// Where the user's own picture was before Zima's (one line, the path). Its bytes are copied to `own_copy`.
 fn previous_file() -> PathBuf {
     folder().join("previous.txt")
+}
+
+/// A copy of the user's own picture. Needed because Windows' `TranscodedWallpaper` (what a slideshow or Spotlight
+/// shows) is overwritten by the next wallpaper, Zima's included: its path alone would « restore » Zima's picture.
+fn own_copy() -> PathBuf {
+    folder().join("own-wallpaper")
+}
+
+/// One restore or change at a time (the picker and the settings sync can both ask for a restore).
+static CHANGE: Mutex<()> = Mutex::new(());
+
+/// One of Zima's pictures: in its data folder, or the copy an uninstall leaves in Pictures\Zima. Only by path, so it
+/// also answers for a file that is already gone.
+fn is_ours(p: &std::path::Path) -> bool {
+    let kept = p.file_name().and_then(|n| n.to_str()).is_some_and(is_kept_name) && p.parent().and_then(|d| d.file_name()).is_some_and(|d| d == "Zima");
+    p.starts_with(folder()) || kept
+}
+
+/// A saved path that can still be the user's own picture (older versions could note one of Zima's, or Windows' cache).
+fn is_usable_previous(p: &std::path::Path) -> bool {
+    !is_ours(p) && p.file_name().is_none_or(|n| n != "TranscodedWallpaper") && p.is_file()
 }
 
 /// Makes the JPEG in the request body the desktop wallpaper (raw bytes, so a 4K picture never goes through JSON).
@@ -73,11 +94,13 @@ pub async fn set_wallpaper(request: tauri::ipc::Request<'_>) -> Result<(), Strin
 }
 
 fn save_and_apply(bytes: &[u8]) -> Result<(), String> {
+    let _one = CHANGE.lock();
     let dir = folder();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    // Remember the user's own picture once (never one of ours).
-    if !previous_file().exists() {
-        if let Some(own) = current_path().filter(|p| !p.starts_with(&dir)) {
+    // Remember the user's own picture (never one of ours): only while theirs is the one on screen.
+    if !shown_path().is_some_and(|p| is_ours(&p)) {
+        if let Some(own) = current_path().filter(|p| !is_ours(p)) {
+            let _ = std::fs::copy(&own, own_copy());
             let _ = std::fs::write(previous_file(), own.to_string_lossy().as_bytes());
         }
     }
@@ -99,22 +122,62 @@ fn save_and_apply(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Puts the user's own picture back (the one before the first Zima wallpaper).
+/// Puts the user's own picture back (the one before the first Zima wallpaper), or Windows' standard one when theirs is
+/// gone. False when the desktop isn't showing a Zima picture: there is nothing to undo.
 #[tauri::command]
 pub async fn restore_wallpaper() -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let Ok(previous) = std::fs::read_to_string(previous_file()) else { return Ok(false) };
-        let path = PathBuf::from(previous.trim());
-        if !path.is_file() {
-            let _ = std::fs::remove_file(previous_file());
-            return Ok(false);
-        }
-        apply(&path)?;
+    tauri::async_runtime::spawn_blocking(restore).await.map_err(|e| e.to_string())?
+}
+
+fn restore() -> Result<bool, String> {
+    let _one = CHANGE.lock();
+    let forget = || {
         let _ = std::fs::remove_file(previous_file());
-        Ok(true)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+        let _ = std::fs::remove_file(own_copy());
+    };
+    if !shown_path().is_some_and(|p| is_ours(&p)) {
+        forget();
+        return Ok(false);
+    }
+    let previous = std::fs::read_to_string(previous_file()).ok().map(|p| PathBuf::from(p.trim())).filter(|p| is_usable_previous(p));
+    let target = match previous {
+        Some(p) => p,
+        None if own_copy().is_file() => {
+            // Out of Zima's folder (which goes with the app), and under a new name so Windows doesn't show a cached one.
+            let stamp = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            let dir = restored_dir().ok_or("no folder for the restored picture")?;
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let path = dir.join(format!("Restored wallpaper {stamp}.jpg"));
+            std::fs::copy(own_copy(), &path).map_err(|e| e.to_string())?;
+            path
+        }
+        None => standard_picture().ok_or("your earlier wallpaper is no longer on this computer")?,
+    };
+    apply(&target)?;
+    forget();
+    Ok(true)
+}
+
+#[cfg(windows)]
+fn restored_dir() -> Option<PathBuf> {
+    pictures_dir().map(|p| p.join("Zima"))
+}
+
+#[cfg(not(windows))]
+fn restored_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Pictures").join("Zima"))
+}
+
+/// The picture Windows itself starts with.
+#[cfg(windows)]
+fn standard_picture() -> Option<PathBuf> {
+    let p = PathBuf::from(std::env::var_os("SystemRoot")?).join(r"Web\Wallpaper\Windows\img0.jpg");
+    p.is_file().then_some(p)
+}
+
+#[cfg(not(windows))]
+fn standard_picture() -> Option<PathBuf> {
+    None
 }
 
 #[cfg(windows)]
@@ -235,18 +298,27 @@ fn pictures_dir() -> Option<PathBuf> {
     known.map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Pictures"))).filter(|p| p.is_dir())
 }
 
+/// The path the system names for the wallpaper, even when that file is gone.
 #[cfg(windows)]
-fn current_path() -> Option<PathBuf> {
+fn shown_path() -> Option<PathBuf> {
     use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
     let mut buf = [0u16; 1024];
     // SAFETY: the buffer outlives the call and its length (in characters) is passed with it.
-    let ok = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, buf.len() as u32, Some(buf.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }.is_ok();
-    if ok {
-        let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        let p = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
-        if !p.as_os_str().is_empty() && p.is_file() {
-            return Some(p);
-        }
+    let asked = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, buf.len() as u32, Some(buf.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    asked.ok()?;
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    (n > 0).then(|| PathBuf::from(String::from_utf16_lossy(&buf[..n])))
+}
+
+#[cfg(not(windows))]
+fn shown_path() -> Option<PathBuf> {
+    current_path()
+}
+
+#[cfg(windows)]
+fn current_path() -> Option<PathBuf> {
+    if let Some(p) = shown_path().filter(|p| p.is_file()) {
+        return Some(p);
     }
     // Slideshow, Spotlight or a deleted original: Windows keeps the picture on screen here (a JPEG, no extension).
     let copy = PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
@@ -298,7 +370,25 @@ fn file_path(uri: &str) -> PathBuf {
 
 #[cfg(all(test, unix, not(target_os = "macos")))]
 mod tests {
-    use super::{is_kept_name, kept_name};
+    use super::{folder, is_kept_name, is_ours, is_usable_previous, kept_name};
+    use std::path::Path;
+
+    #[test]
+    fn zima_pictures_are_never_taken_for_the_users_own() {
+        assert!(is_ours(&folder().join("zima-1765000000000.jpg")));
+        assert!(is_ours(&Path::new("/home/me/Pictures/Zima").join(kept_name(1765000000000))));
+        assert!(!is_ours(Path::new("/home/me/Pictures/Zima/Restored wallpaper 1765000000000.jpg")));
+        assert!(!is_ours(Path::new("/home/me/Pictures/holiday.jpg")));
+        let dir = std::env::temp_dir().join(format!("zima-wall-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, usable) in [("holiday.jpg", true), ("TranscodedWallpaper", false)] {
+            let p = dir.join(name);
+            std::fs::write(&p, b"x").unwrap();
+            assert_eq!(is_usable_previous(&p), usable, "{name}");
+        }
+        assert!(!is_usable_previous(&dir.join("gone.jpg")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn kept_copies_are_recognised_and_nothing_else() {
