@@ -40,12 +40,17 @@ export function useLockWallpaper(enabled: boolean): LockWallpaper | null {
       setShown({ url, veil: veilFor(sample.rgba), accent: paletteFrom(sample.rgba).accent });
       if (old) window.setTimeout(() => URL.revokeObjectURL(old), 2000);
     };
-    const run = () => void read().catch(() => undefined);
-    run();
-    const timer = window.setInterval(run, 15_000);
+    // Every second until the first picture is there (10 tries: a plain colour has none), then only to follow changes.
+    let tries = 0;
+    let timer = 0;
+    const run = async () => {
+      await read().catch(() => undefined);
+      if (alive) timer = window.setTimeout(() => void run(), !stamp && ++tries < 10 ? 1000 : 15_000);
+    };
+    void run();
     return () => {
       alive = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
   }, [enabled]);

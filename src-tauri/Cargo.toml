@@ -69,3 +69,13 @@ custom-protocol = ["tauri/custom-protocol"]
 # `tauri dev` builds this crate optimized. Dependencies stay at the default.
 [profile.dev.package.zima]
 opt-level = 3
+
+# Decoding and resizing a 4K wallpaper (theme colours, lock screen): 6 s unoptimized, and slow at "z" too.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3

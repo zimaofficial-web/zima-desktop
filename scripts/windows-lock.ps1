@@ -1,6 +1,6 @@
 # Lock screen test (CI): starts a debug Zima that shows its lock screen after 20 s (ZIMA_PROBE_LOCK), with locking only
 # written to exit.log (ZIMA_POWER_DRY_RUN: a really locked runner could not go on). The page must cover the screen, stay
-# until it is touched, then ask Windows to lock exactly once and go. Run twice: a key, then another window in front.
+# until it is touched, then ask Windows to lock exactly once and go. Run three times: a key, another window in front, a key again.
 # Usage: pwsh scripts/windows-lock.ps1 <zima.exe> <output folder>
 param([string]$Exe, [string]$Out)
 $ErrorActionPreference = "Stop"
@@ -33,7 +33,7 @@ $wall = Join-Path $env:TEMP "lock-wall.jpg"
 $b = New-Object System.Drawing.Bitmap 3840, 2160; $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::FromArgb(0, 60, 220))
 $b.Save($wall, [System.Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $b.Dispose()
 [void][Zima.Wl]::SetWall(0x14, 0, $wall, 3)
-foreach ($way in "key", "other-window") {
+foreach ($way in "key", "other-window", "key-again") {
   $before = Locks
   $p = Start-Process -FilePath $Exe -PassThru
   $up = $false
@@ -46,7 +46,7 @@ foreach ($way in "key", "other-window") {
   Start-Sleep -Seconds 4
   if ($up -and -not (PageUp $p.Id)) { $fail += "${way}: the lock screen left by itself" }
   if ((Locks) -ne $before) { $fail += "${way}: Windows was locked before anyone touched it" }
-  if ($way -eq "key") { [System.Windows.Forms.SendKeys]::SendWait(" ") } else { $n = Start-Process notepad -PassThru; Start-Sleep 2; try { (New-Object -ComObject WScript.Shell).AppActivate($n.Id) | Out-Null } catch {} }
+  if ($way -like "key*") { [System.Windows.Forms.SendKeys]::SendWait(" ") } else { $n = Start-Process notepad -PassThru; Start-Sleep 2; try { (New-Object -ComObject WScript.Shell).AppActivate($n.Id) | Out-Null } catch {} }
   Start-Sleep -Seconds 6
   Shot "$way-after"
   if ((Locks) -ne $before + 1) { $fail += "${way}: expected 1 lock, got $((Locks) - $before)" }

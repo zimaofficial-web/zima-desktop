@@ -42,7 +42,9 @@ fn stamp_of(path: &std::path::Path) -> Option<(String, u64)> {
 fn sample() -> Option<WallpaperSample> {
     let path = current_path()?;
     let (stamp, size) = stamp_of(&path)?;
-    if let Some(hit) = CACHE.lock().as_ref().filter(|c| c.stamp == stamp) {
+    // Held while decoding: the dock, the lock screen and the watch all ask at the start, once is enough.
+    let mut kept = CACHE.lock();
+    if let Some(hit) = kept.as_ref().filter(|c| c.stamp == stamp) {
         return Some(hit.clone());
     }
     if size > MAX_BYTES {
@@ -53,7 +55,7 @@ fn sample() -> Option<WallpaperSample> {
     let picture = image::load_from_memory(&bytes).ok()?;
     let rgba = picture.thumbnail_exact(SIDE, SIDE).into_rgba8().into_raw();
     let out = WallpaperSample { stamp, side: SIDE, rgba };
-    *CACHE.lock() = Some(out.clone());
+    *kept = Some(out.clone());
     Some(out)
 }
 
