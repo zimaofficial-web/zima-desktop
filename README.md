@@ -35,10 +35,10 @@ from your desktop picture and follows it when you change it (the same picture ne
 get a *wallpaper* tint too. **App icons › Tinted** draws the dock and Start menu icons in the accent colour, and a
 change of colours spreads out from where you clicked, the icons popping one after another.
 
-**New: Zima wallpapers.** Settings › Appearance › **Zima wallpapers**: *Flow*, *Line* (the Zima link line and its
-dot) or *Waves*, drawn in your theme's colours and set as your desktop wallpaper; change the theme or accent and the
-wallpaper is redrawn to match. *Your own* puts your previous picture back. On Windows, **Moving** plays the wallpaper
-slowly behind your desktop icons (off by default; a little more power).
+**New: Zima wallpapers.** Settings › Appearance › **Zima wallpapers**: a collection of 30 finished 4K pictures in five
+series (*Silk*, *Horizon*, *Glass*, *Orbit*, *Calm*), for your desktop and, on Windows, your lock screen. Each is
+downloaded once from this repository, when you choose it, and kept on your PC. *Your own* puts your previous picture
+back.
 
 **New: music rhythm (Windows).** While a song plays, the dock moves with it, in the cover's colours (or your accent):
 **Pulse** (the glow breathes on the beat, the default), **Bounce** (the bar swells slightly) or **Light bar** (a thin
@@ -225,7 +225,7 @@ An unsigned NSIS installer is sometimes flagged by one or two antivirus heuristi
 | Registry `NotifyIconSettings` / `TrayNotify\IconStreams` | List the hidden notification-area icons. | When the ^ chevron opens |
 | SetupAPI, `DeviceIoControl` (disk number), `CM_Request_Device_EjectW` | List USB sticks and drives, "Safely remove hardware". Nothing is forced: a drive in use is refused. | Only with the Eject USB widget |
 
-Zima never reads or writes another process's memory, injects no code and creates no remote threads. Network: GitHub Releases (updates) and the services you configure (Open-Meteo weather by default). No telemetry.
+Zima never reads or writes another process's memory, injects no code and creates no remote threads. Network: GitHub (updates, and a collection wallpaper when you choose one) and the services you configure (Open-Meteo weather by default). No telemetry.
 
 ## Code signing policy
 

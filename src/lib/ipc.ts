@@ -106,6 +106,12 @@ export const ipc = {
   setLockScreen: (jpeg: Uint8Array) => invoke<void>("set_lock_screen", jpeg),
   restoreLockScreen: () => invoke<boolean>("restore_lock_screen"),
   setLockScreenClean: (on: boolean) => invoke<void>("set_lock_screen_clean", { on }),
+  /** Downloads a picture of the Zima collection, unless it is already here. */
+  galleryFetch: (id: string) => invoke<void>("gallery_fetch", { id }),
+  /** The bytes (JPEG) of a picture of the Zima collection. */
+  galleryPicture: (id: string) => invoke<ArrayBuffer>("gallery_picture", { id }),
+  /** Makes a picture of the Zima collection the system wallpaper (downloads it first when needed). */
+  galleryApply: (id: string) => invoke<void>("gallery_apply", { id }),
   /** Puts back the user's own picture from before the first Zima wallpaper; false if there was none to restore. */
   restoreWallpaper: () => invoke<boolean>("restore_wallpaper"),
   /** Starts / stops the moving wallpaper behind the desktop icons (Windows); resolves to whether it runs. */

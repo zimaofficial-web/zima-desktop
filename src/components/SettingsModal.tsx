@@ -60,7 +60,7 @@ import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOver
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAmbientColors } from "../lib/useAmbient";
 import { usesWallpaper, useWallpaperPalette, useWallpaperSync } from "../lib/wallpaper";
-import { drawWallpaper, drawZimaMark, LIVE_WALLPAPER_ENABLED, settingsWallColors, useMovingWallpaper, ZIMA_DESIGNS, type WallColors, type ZimaDesign } from "../lib/zimaWallpapers";
+import { GALLERY, GALLERY_SERIES, galleryId, gallerySetting, type GallerySetting } from "../lib/wallpaperGallery";
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
@@ -620,34 +620,55 @@ function GeneralTab({ s }: { s: Settings }) {
 
 const IS_WINDOWS = /windows/i.test(navigator.userAgent);
 
-/** A Zima wallpaper tile: the design moving, in the current theme's colours. */
-function WallTile({ design, colors }: { design: ZimaDesign; colors: WallColors }) {
-  const canvas = useRef<HTMLCanvasElement | null>(null);
-  useMovingWallpaper(canvas, design, colors, { fps: 20, speed: 10, scale: 1 });
-  return <canvas ref={canvas} className="block h-full w-full" />;
-}
-
-/** Settings › Appearance › Zima wallpapers: your own picture, or a Zima design in the theme's colours (moving on Windows). */
-function ZimaWallpapers({ s }: { s: Settings }) {
+/**
+ * The Zima wallpaper collection, for the desktop and the lock screen: the user's own picture first, then one series at a
+ * time. A picture is downloaded before it is chosen, so a failure leaves the current one chosen and on screen.
+ */
+function GalleryPicker(props: {
+  chosen: Settings["zimaWallpaper"];
+  onPick: (setting: "" | GallerySetting) => void;
+  label: string;
+  failed: string;
+  testid: string;
+  ownLabel: string;
+  ownHint: string;
+  /** Drawn over each picture (the lock screen's clock). */
+  overlay?: ReactNode;
+}) {
   const { t } = useI18n();
-  const colors = settingsWallColors(s);
-  const chosen = s.zimaWallpaper ?? "";
-  const pick = (zimaWallpaper: "" | ZimaDesign) => {
-    update((x) => ({ ...x, zimaWallpaper }));
-    // Even when « your own » is already ticked: an earlier version could untick Zima's picture and leave it on screen.
-    if (!zimaWallpaper) void ipc.restoreWallpaper().catch((e) => window.alert(errorMessage(e)));
+  const { chosen, onPick } = props;
+  const [series, setSeries] = useState(() => GALLERY.find((p) => p.id === galleryId(chosen))?.series ?? GALLERY_SERIES[0]);
+  const [loading, setLoading] = useState<string | null>(null);
+  /** The last picture clicked: a slow download must not undo a later choice. */
+  const wanted = useRef<string | null>(null);
+  const pickOwn = () => {
+    wanted.current = null;
+    setLoading(null);
+    onPick("");
   };
-  const tile = (id: "" | ZimaDesign, label: string, body: ReactNode) => (
+  const pickPicture = async (id: string) => {
+    wanted.current = id;
+    setLoading(id);
+    try {
+      await ipc.galleryFetch(id);
+      if (wanted.current === id) onPick(gallerySetting(id));
+    } catch (e) {
+      if (wanted.current === id) window.alert(`${props.failed}: ${errorMessage(e)}`);
+    } finally {
+      if (wanted.current === id) setLoading(null);
+    }
+  };
+  const tile = (id: "" | GallerySetting, label: string, body: ReactNode, choose: () => void) => (
     <button
       key={id || "own"}
       role="radio"
       aria-checked={chosen === id}
-      data-testid={`wall-${id || "own"}`}
+      data-testid={`${props.testid}-${galleryId(id) ?? "own"}`}
       className="lb-focus flex w-[118px] flex-col items-center gap-1.5 rounded-xl border-none bg-transparent p-0"
-      onClick={() => pick(id)}
+      onClick={choose}
     >
       <span
-        className="block h-[66px] w-full overflow-hidden rounded-[12px]"
+        className="relative block h-[66px] w-full overflow-hidden rounded-[12px]"
         style={{ outline: chosen === id ? "2px solid var(--set-accent)" : "1px solid var(--g-hair)", outlineOffset: chosen === id ? 3 : 0, transition: "outline-color 200ms" }}
       >
         {body}
@@ -658,92 +679,89 @@ function ZimaWallpapers({ s }: { s: Settings }) {
     </button>
   );
   return (
-    <Section title={t("wall.title")} description={t("wall.desc")}>
-      <div className="flex flex-wrap gap-2.5 py-2" role="radiogroup" aria-label={t("wall.title")}>
+    <>
+      <div className="self-start pt-1">
+        <Segmented value={series} options={GALLERY_SERIES.map((x) => ({ value: x, label: x }))} onChange={setSeries} />
+      </div>
+      <div className="flex flex-wrap gap-2.5 py-2" role="radiogroup" aria-label={props.label} aria-busy={loading !== null}>
         {tile(
           "",
-          t("wall.own"),
-          <span className="grid h-full w-full place-items-center text-[11px] lb-muted" style={{ background: "color-mix(in oklch, var(--lb-text) 6%, transparent)" }}>
-            {t("wall.ownHint")}
+          props.ownLabel,
+          <span className="grid h-full w-full place-items-center px-2 text-center text-[11px] lb-muted" style={{ background: "color-mix(in oklch, var(--lb-text) 6%, transparent)" }}>
+            {props.ownHint}
           </span>,
+          pickOwn,
         )}
-        {ZIMA_DESIGNS.map((d) => tile(d, t(`wall.${d}`), <WallTile design={d} colors={colors} />))}
+        {GALLERY.filter((p) => p.series === series).map((p) =>
+          tile(
+            gallerySetting(p.id),
+            p.name,
+            <>
+              <img src={`/wallpapers/${p.id}.webp`} alt="" loading="lazy" draggable={false} className="block h-full w-full object-cover" />
+              {props.overlay}
+              {loading === p.id && (
+                <span role="status" className="absolute inset-0 grid place-items-center text-[11px]" style={{ background: "rgb(0 0 0 / 0.55)", color: "#fff" }}>
+                  {t("wall.downloading")}
+                </span>
+              )}
+            </>,
+            () => void pickPicture(p.id),
+          ),
+        )}
       </div>
-      {/* Live (moving) wallpaper is temporarily hidden — see LIVE_WALLPAPER_ENABLED. */}
-      {LIVE_WALLPAPER_ENABLED && (
-        <Row label={t("wall.live")} hint={IS_WINDOWS ? t("wall.liveHint") : t("wall.liveOther")}>
-          <Toggle label={t("wall.live")} checked={IS_WINDOWS && (s.liveWallpaper ?? false)} disabled={!IS_WINDOWS || !chosen} onChange={(v) => update((x) => ({ ...x, liveWallpaper: v }))} />
-        </Row>
-      )}
+    </>
+  );
+}
+
+/** Settings › Appearance › Zima wallpapers: your own picture, or one of the collection. */
+function ZimaWallpapers({ s }: { s: Settings }) {
+  const { t } = useI18n();
+  return (
+    <Section title={t("wall.title")} description={t("wall.desc")}>
+      <GalleryPicker
+        chosen={s.zimaWallpaper ?? ""}
+        onPick={(zimaWallpaper) => {
+          update((x) => ({ ...x, zimaWallpaper }));
+          // Even when « your own » is already ticked: an earlier version could untick Zima's picture and leave it on screen.
+          if (!zimaWallpaper) void ipc.restoreWallpaper().catch((e) => window.alert(errorMessage(e)));
+        }}
+        label={t("wall.title")}
+        failed={t("wall.failed")}
+        testid="wall"
+        ownLabel={t("wall.own")}
+        ownHint={t("wall.ownHint")}
+      />
     </Section>
   );
 }
 
-/** A lock screen tile: the design with the mark, under a clock like Windows' own, so the result is recognisable. */
-function LockTile({ design, colors, logo }: { design: ZimaDesign; colors: WallColors; logo: boolean }) {
-  const canvas = useRef<HTMLCanvasElement | null>(null);
-  useEffect(() => {
-    const el = canvas.current;
-    const g = el?.getContext("2d");
-    if (!el || !g) return;
-    el.width = 236;
-    el.height = 132;
-    drawWallpaper(g, el.width, el.height, design, colors, 0);
-    if (logo) drawZimaMark(g, 7, 7, 10, colors.ink);
-    g.fillStyle = colors.dark ? "rgb(255 255 255 / 0.92)" : "rgb(20 20 20 / 0.85)";
-    g.textAlign = "center";
-    g.font = "600 30px Segoe UI Variable, Segoe UI, system-ui, sans-serif";
-    g.fillText("9:41", el.width / 2, 52);
-    g.font = "500 10px Segoe UI Variable, Segoe UI, system-ui, sans-serif";
-    g.fillText("Thursday, December 10", el.width / 2, 68);
-  }, [design, colors, logo]);
-  return <canvas ref={canvas} className="block h-full w-full" />;
-}
+/** A clock like Windows' own over a lock screen tile, so the result is recognisable. */
+const LOCK_CLOCK = (
+  <span className="absolute inset-x-0 top-[10px] flex flex-col items-center leading-none" style={{ color: "#fff", textShadow: "0 1px 3px rgb(0 0 0 / 0.55)" }}>
+    <span className="text-[15px] font-semibold">9:41</span>
+    <span className="pt-0.5 text-[5px] font-medium">Thursday, December 10</span>
+  </span>
+);
 
-/** Settings › Appearance › Lock screen (Windows): the picture in a Zima design, and Windows' tips off. */
+/** Settings › Appearance › Lock screen (Windows): a picture of the collection, and Windows' tips off. */
 function LockScreen({ s }: { s: Settings }) {
   const { t, td } = useI18n();
-  const colors = settingsWallColors(s);
   const chosen = s.lockScreen ?? "";
-  const logo = s.lockScreenLogo ?? true;
-  const tile = (id: "" | ZimaDesign, label: string, body: ReactNode) => (
-    <button
-      key={id || "own"}
-      role="radio"
-      aria-checked={chosen === id}
-      data-testid={`lock-${id || "own"}`}
-      className="lb-focus flex w-[118px] flex-col items-center gap-1.5 rounded-xl border-none bg-transparent p-0"
-      onClick={() => {
-        update((x) => ({ ...x, lockScreen: id }));
-        if (!id) void ipc.restoreLockScreen().catch((e) => window.alert(errorMessage(e)));
-      }}
-    >
-      <span
-        className="block h-[66px] w-full overflow-hidden rounded-[12px]"
-        style={{ outline: chosen === id ? "2px solid var(--set-accent)" : "1px solid var(--g-hair)", outlineOffset: chosen === id ? 3 : 0, transition: "outline-color 200ms" }}
-      >
-        {body}
-      </span>
-      <span className="text-[11.5px]" style={{ fontWeight: chosen === id ? 650 : 450, color: chosen === id ? "var(--lb-text)" : "var(--lb-muted)" }}>
-        {label}
-      </span>
-    </button>
-  );
   return (
     <Section title={t("lock.title")} description={t("lock.desc")}>
-      <div className="flex flex-wrap gap-2.5 py-2" role="radiogroup" aria-label={t("lock.title")}>
-        {tile(
-          "",
-          t("lock.own"),
-          <span className="grid h-full w-full place-items-center px-2 text-center text-[11px] lb-muted" style={{ background: "color-mix(in oklch, var(--lb-text) 6%, transparent)" }}>
-            {t("lock.ownHint")}
-          </span>,
-        )}
-        {ZIMA_DESIGNS.map((d) => tile(d, t(`wall.${d}`), <LockTile design={d} colors={colors} logo={logo} />))}
-      </div>
-      <Row label={t("lock.logo")} hint={t("lock.logoHint")}>
-        <Toggle label={t("lock.logo")} checked={logo} disabled={!chosen} onChange={(v) => update((x) => ({ ...x, lockScreenLogo: v }))} />
-      </Row>
+      <GalleryPicker
+        chosen={chosen}
+        onPick={(lockScreen) => {
+          update((x) => ({ ...x, lockScreen }));
+          if (!lockScreen) void ipc.restoreLockScreen().catch((e) => window.alert(errorMessage(e)));
+        }}
+        label={t("lock.title")}
+        failed={t("lock.failed")}
+        testid="lock"
+        ownLabel={t("lock.own")}
+        ownHint={t("lock.ownHint")}
+        overlay={LOCK_CLOCK}
+      />
       <Row label={t("lock.greeting")} hint={t("lock.greetingHint")}>
         <input
           type="text"

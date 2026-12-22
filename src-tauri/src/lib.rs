@@ -4,6 +4,7 @@ mod cover;
 mod desktop_icons;
 mod desktop_widgets;
 mod diagnostics;
+mod gallery;
 #[cfg_attr(not(windows), path = "unix/graphics.rs")]
 mod graphics;
 mod i18n;
@@ -199,6 +200,9 @@ pub fn run() {
             wallpaper::wallpaper_sample,
             wallpaper::set_wallpaper,
             wallpaper::restore_wallpaper,
+            gallery::gallery_fetch,
+            gallery::gallery_picture,
+            gallery::gallery_apply,
             lockscreen::set_lock_screen,
             lockscreen::restore_lock_screen,
             lockscreen::set_lock_screen_clean,

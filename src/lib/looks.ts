@@ -107,7 +107,7 @@ const ZIMA: Look = {
     appsOnHover: false,
     fullWidth: false,
     desktopWidgets: false,
-    zimaWallpaper: "flow",
+    zimaWallpaper: "picture:01-silk-sapphire",
     liveWallpaper: false,
   },
 };
@@ -172,7 +172,7 @@ const HORIZON: Look = {
     appsOnHover: false,
     fullWidth: false,
     desktopWidgets: false,
-    zimaWallpaper: "waves",
+    zimaWallpaper: "picture:29-calm-tide",
     liveWallpaper: false,
   },
 };

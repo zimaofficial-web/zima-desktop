@@ -93,7 +93,7 @@ pub async fn set_wallpaper(request: tauri::ipc::Request<'_>) -> Result<(), Strin
     tauri::async_runtime::spawn_blocking(move || save_and_apply(&bytes)).await.map_err(|e| e.to_string())?
 }
 
-fn save_and_apply(bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn save_and_apply(bytes: &[u8]) -> Result<(), String> {
     let _one = CHANGE.lock();
     let dir = folder();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
