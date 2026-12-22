@@ -700,12 +700,14 @@ function LockTile({ design, colors, logo }: { design: ZimaDesign; colors: WallCo
   return <canvas ref={canvas} className="block h-full w-full" />;
 }
 
-/** Settings › Appearance › Lock screen (Windows): the picture in a Zima design, and Windows' tips off. */
+/** Settings › Appearance › Windows' lock screen: tips off, and (while Zima's lock screen is off) a picture in a Zima design. */
 function LockScreen({ s }: { s: Settings }) {
   const { t, td } = useI18n();
   const colors = settingsWallColors(s);
   const chosen = s.lockScreen ?? "";
   const logo = s.lockScreenLogo ?? true;
+  /** Zima's lock screen is off: the picture is picked here. */
+  const own = !(s.coverLock ?? true);
   const tile = (id: "" | ZimaDesign, label: string, body: ReactNode) => (
     <button
       key={id || "own"}
@@ -730,7 +732,9 @@ function LockScreen({ s }: { s: Settings }) {
     </button>
   );
   return (
-    <Section title={t("lock.title")} description={t("lock.desc")}>
+    <Section title={td("lock.windows", "Windows' own lock screen")} description={own ? t("lock.desc") : td("lock.follows", "This is what Win+L shows. Windows draws its own clock there and no app can change that, so Zima gives it the same background and greeting as your lock screen above.")}>
+      {own && (
+        <>
       <div className="flex flex-wrap gap-2.5 py-2" role="radiogroup" aria-label={t("lock.title")}>
         {tile(
           "",
@@ -757,9 +761,8 @@ function LockScreen({ s }: { s: Settings }) {
           style={{ background: "var(--g-field, color-mix(in oklch, var(--lb-text) 8%, transparent))", color: "var(--lb-text)" }}
         />
       </Row>
-      <p className="px-0.5 pb-1 pt-0.5 text-[11.5px] leading-snug lb-muted">
-        {td("lock.clockNote", "Windows always shows its own clock on the lock screen, so Zima doesn't add one here (it would just sit under Windows' clock and freeze). For a live clock with your own font, size and glass, use the Zima cover screen — open it by searching \u201ccover\u201d.")}
-      </p>
+        </>
+      )}
       <Row label={t("lock.clean")} hint={t("lock.cleanHint")}>
         <Toggle label={t("lock.clean")} checked={s.lockScreenClean ?? false} onChange={(v) => update((x) => ({ ...x, lockScreenClean: v }))} />
       </Row>
@@ -790,7 +793,8 @@ function CoverSection({ s }: { s: Settings }) {
     { value: "center", label: td("cover.center", "Center") },
     { value: "bottom", label: t("menu.bottom") },
   ];
-  const bgOpts: Array<{ value: "theme" | "flow" | "line" | "waves"; label: string }> = [
+  const bgOpts: Array<{ value: "wallpaper" | "theme" | "flow" | "line" | "waves"; label: string }> = [
+    { value: "wallpaper", label: td("cover.bgWallpaper", "My wallpaper") },
     { value: "theme", label: td("cover.bgTheme", "Theme") },
     { value: "flow", label: t("wall.flow") },
     { value: "line", label: t("wall.line") },
@@ -807,7 +811,23 @@ function CoverSection({ s }: { s: Settings }) {
     serif: t("font.serif"),
   };
   return (
-    <Section title={td("cover.title", "Zima cover screen")} description={td("cover.desc", "A full-screen clock Zima draws and fully controls. Open it by searching \u201ccover\u201d or with Show now. It is separate from the Windows lock screen, which keeps your PIN.")}>
+    <Section title={t("lock.title")} description={td("cover.desc2", "Your lock screen, drawn by Zima: pick the clock, font, size and background. Windows asks for your PIN after it.")}>
+      {IS_WINDOWS && (
+        <>
+          <Row label={td("cover.use", "Use as my lock screen")} hint={td("cover.useHint", "Lock in the Zima menu or the search bar shows this screen. A key or click then opens Windows' PIN page.")}>
+            <Toggle label={td("cover.use", "Use as my lock screen")} checked={s.coverLock ?? true} onChange={(v) => update((x) => ({ ...x, coverLock: v }))} />
+          </Row>
+          {(s.coverLock ?? true) && (
+            <Row label={td("cover.idle", "Lock when I'm away")} hint={td("cover.idleHint", "After this many minutes without mouse or keyboard. Never during a video, a call or a full-screen app.")}>
+              <Segmented
+                value={String(s.coverIdle ?? 0)}
+                options={[{ value: "0", label: td("cover.never", "Never") }, ...["3", "5", "10", "15"].map((m) => ({ value: m, label: `${m} min` }))]}
+                onChange={(v) => update((x) => ({ ...x, coverIdle: Number(v) }))}
+              />
+            </Row>
+          )}
+        </>
+      )}
       <Row label={td("cover.clock", "Clock")}>
         <Segmented value={s.coverClock ?? "digital"} options={clockOpts} onChange={(v) => update((x) => ({ ...x, coverClock: v }))} />
       </Row>
@@ -839,7 +859,7 @@ function CoverSection({ s }: { s: Settings }) {
         <Toggle label={td("cover.glass", "Glass card")} checked={s.coverGlass ?? true} onChange={(v) => update((x) => ({ ...x, coverGlass: v }))} />
       </Row>
       <Row label={td("cover.background", "Background")}>
-        <Segmented value={s.coverBackground ?? "theme"} options={bgOpts} onChange={(v) => update((x) => ({ ...x, coverBackground: v }))} />
+        <Segmented value={s.coverBackground ?? "wallpaper"} options={bgOpts} onChange={(v) => update((x) => ({ ...x, coverBackground: v }))} />
       </Row>
       <Row label={t("lock.greeting")} hint={td("cover.greetingHint", "A line shown under the clock.")}>
         <input
@@ -859,7 +879,7 @@ function CoverSection({ s }: { s: Settings }) {
       <Row label={td("cover.weather", "Weather")} hint={td("cover.weatherHint", "Temperature and conditions for your weather city.")}>
         <Toggle label={td("cover.weather", "Weather")} checked={s.coverWeather ?? false} onChange={(v) => update((x) => ({ ...x, coverWeather: v }))} />
       </Row>
-      <Row label={td("cover.preview", "Show it now")} hint={td("cover.previewHint", "Open the cover screen \u2014 click or press any key to close.")}>
+      <Row label={td("cover.preview", "Show it now")} hint={td("cover.previewHint", "A preview: it closes on a click or key, without locking.")}>
         <button className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]" onClick={() => void ipc.coverScreen(true).catch(() => undefined)}>
           <Lock size={12} /> {td("cover.show", "Show now")}
         </button>
@@ -2475,7 +2495,9 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   coverFont: "system",
   coverSeconds: false,
   coverGlass: true,
-  coverBackground: "theme",
+  coverBackground: "wallpaper",
+  coverLock: true,
+  coverIdle: 0,
   coverGreeting: "",
   coverNowPlaying: false,
   coverWeather: false,

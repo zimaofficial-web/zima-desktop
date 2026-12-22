@@ -49,7 +49,7 @@ jobs:
       - run: npm run build
       - name: Frontend self-checks (search, calculator, recipes, dock apps, dock fit, glass, colours)
         shell: bash
-        run: for c in search calc recipes dock-apps dock-fit glass ambient toggles wifi phone charging icon-tint lyrics island desk looks safemode appearance instant alarms bar-set; do node --import ./scripts/ts-resolve.mjs scripts/check-$c.mjs; done
+        run: for c in search calc recipes dock-apps dock-fit glass ambient toggles wifi phone charging icon-tint lyrics island desk looks safemode appearance instant alarms bar-set lock-picture; do node --import ./scripts/ts-resolve.mjs scripts/check-$c.mjs; done
       # control_panel_is_in_the_index needs a desktop Windows (GitHub's runners are Windows Server, whose
       # AppsFolder has no Control Panel): run it on a PC with `cargo test --lib control_panel`.
       - run: cargo test --lib -- --skip control_panel_is_in_the_index
@@ -124,6 +124,9 @@ jobs:
       - name: Run Zima with the Windows taskbar kept, and check the dock sits above it
         shell: pwsh
         run: pwsh scripts/windows-smoke.ps1 src-tauri/target/debug/zima.exe smoke-out/taskbar-kept native
+      - name: Show the lock screen, and check that touching it locks Windows
+        shell: pwsh
+        run: pwsh scripts/windows-lock.ps1 src-tauri/target/debug/zima.exe smoke-out/lock
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -121,6 +121,8 @@ export const ipc = {
   desktopIconsVisible: () => invoke<boolean>("desktop_icons_visible"),
   /** Shows / hides all Windows desktop icons; resolves to whether they are shown. */
   setDesktopIcons: (show: boolean) => invoke<boolean>("set_desktop_icons", { show }),
+  /** The current wallpaper as JPEG bytes (empty when it can't be read). */
+  wallpaperPicture: () => invoke<ArrayBuffer>("wallpaper_picture"),
   wallpaperSample: () => invoke<{ stamp: string; side: number; rgba: number[] } | null>("wallpaper_sample"),
   /** `icon`: the dock icon's screen rect [l, t, r, b] in physical px, for the genie minimize / restore. */
   activateWindow: (hwnd: number, icon?: [number, number, number, number]) => invoke<void>("activate_window", { hwnd, icon: icon ?? null }),

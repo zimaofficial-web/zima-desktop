@@ -555,6 +555,16 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   border: var(--lb-border);
   backdrop-filter: blur(20px) saturate(170%);
 }
+/* Lock screen: the wallpaper fades in once read. */
+.lb-cover-picture {
+  animation: lb-cover-in 260ms ease-out;
+}
+@keyframes lb-cover-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Controls (lib/barSet.ts): one button on the bar, and the card with the widgets kept off it. */
 .lb-controls-btn {
   position: relative;

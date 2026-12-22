@@ -175,7 +175,7 @@ pub const MAX_DOCK_OFFSET: f64 = 48.0;
 pub const MAX_CUSTOM_CSS: usize = 32 * 1024;
 
 /// Current settings document revision.
-pub const SCHEMA: u32 = 8;
+pub const SCHEMA: u32 = 9;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -261,7 +261,7 @@ pub struct Settings {
     /// the time it was last set (refreshed each minute while unlocked); Windows' own live clock stays on top.
     pub lock_screen_clock: String,
     /// Cover screen: clock face ("digital" | "analog"), size ("s"|"m"|"l"|"xl"), font (UI font id or
-    /// ""=follow UI font), seconds, glass card, background ("theme"|"flow"|"line"|"waves"), and greeting.
+    /// ""=follow UI font), seconds, glass card, background ("wallpaper"|"theme"|"flow"|"line"|"waves"), and greeting.
     pub cover_clock: String,
     pub cover_clock_size: String,
     pub cover_font: String,
@@ -274,6 +274,11 @@ pub struct Settings {
     pub cover_weather: bool,
     /// Cover screen: vertical place of the clock block ("top" | "center" | "bottom").
     pub cover_position: String,
+    /// « Use as my lock screen »: « Lock » shows the cover screen, and Windows is locked once it is touched (cover.rs).
+    /// The picture of Windows' own lock screen (Win+L) follows it.
+    pub cover_lock: bool,
+    /// Minutes without mouse or keyboard before it shows by itself; 0 = never.
+    pub cover_idle: u32,
     /// The dock moves with the music playing: "off" | "pulse" (the glow breathes, default) | "bounce" (the bar swells
     /// on the beat) | "bar" (a light line along its edge). Windows.
     pub music_rhythm: String,
@@ -398,11 +403,13 @@ impl Default for Settings {
             cover_font: String::new(),
             cover_seconds: false,
             cover_glass: true,
-            cover_background: "theme".to_string(),
+            cover_background: "wallpaper".to_string(),
             cover_greeting: String::new(),
             cover_now_playing: false,
             cover_weather: false,
             cover_position: "center".to_string(),
+            cover_lock: true,
+            cover_idle: 0,
             music_rhythm: "pulse".into(),
             glass_bulge: true,
             capture_visible: false,
@@ -516,6 +523,10 @@ impl Settings {
             // Revision 8: the Windows taskbar is hidden for everyone once (Zima 2.0.2), whatever was picked before.
             // A choice made after that, the emergency hotkey included, is kept.
             settings.taskbar_mode = "completely_hidden".into();
+        }
+        if stored < 9 && settings.cover_background == "theme" {
+            // Revision 9: the lock screen follows the wallpaper (the default was the theme's plain gradient).
+            settings.cover_background = "wallpaper".into();
         }
         settings.glass_frost_level = if settings.glass_frost_level.is_finite() { settings.glass_frost_level.clamp(0.0, 1.0) } else { DEFAULT_FROST_LEVEL };
         settings.dock_radius = if settings.dock_radius.is_finite() { settings.dock_radius.clamp(8.0, 34.0) } else { 22.0 };
@@ -718,6 +729,16 @@ mod tests {
     }
 
     #[test]
+    fn the_lock_screen_moves_to_the_wallpaper_once() {
+        let (s, changed) = Settings::parse(r#"{"schema":8,"coverBackground":"theme"}"#);
+        assert!(changed && s.cover_lock);
+        assert_eq!((s.cover_background.as_str(), s.cover_idle), ("wallpaper", 0));
+        // A design picked before is kept, and so is the gradient picked after.
+        assert_eq!(Settings::parse(r#"{"schema":8,"coverBackground":"waves"}"#).0.cover_background, "waves");
+        assert_eq!(Settings::parse(r#"{"schema":9,"coverBackground":"theme"}"#).0.cover_background, "theme");
+    }
+
+    #[test]
     fn meeting_pause_moves_to_two_minutes_and_ai_warnings_gain_a_critical_level() {
         let (s, changed) = Settings::parse(r#"{"schema":2,"automations":{"preMeetingPause":{"enabled":true,"minutes":5}}}"#);
         assert!(changed);
@@ -772,7 +793,7 @@ mod tests {
         let (s, _) = Settings::parse(r#"{"schema":5,"glassFrostLevel":0.45}"#);
         assert_eq!(s.glass_frost_level, 0.45);
         // A current document keeps its level (clamped) and theme.
-        let (s, changed) = Settings::parse(r#"{"schema":8,"theme":"white","glassFrostLevel":3.0}"#);
+        let (s, changed) = Settings::parse(r#"{"schema":9,"theme":"white","glassFrostLevel":3.0}"#);
         assert!(!changed);
         assert_eq!((s.theme.as_str(), s.glass_frost_level), ("white", 1.0));
         // The removed Midnight Obsidian theme loads as Obsidian Black.

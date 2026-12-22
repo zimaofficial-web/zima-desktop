@@ -171,3 +171,15 @@ export function paletteFrom(rgba: ArrayLike<number>): WallpaperPalette {
     tints: dominantColors(rgba, 3).map(oklchCss),
   };
 }
+
+/** How much black goes over the picture so that white text reads on it: little on a dark one, more on a bright one. */
+export function veilFor(rgba: ArrayLike<number>): number {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    sum += (0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]) / 255;
+    n++;
+  }
+  const brightness = n ? sum / n : 0.3;
+  return Math.min(0.62, Math.max(0.18, 1 - 0.38 / Math.max(brightness, 0.01)));
+}

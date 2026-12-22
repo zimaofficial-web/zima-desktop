@@ -1,7 +1,6 @@
-// Zima cover screen (?window=cover): a full-screen screen Zima fully controls — a big clock (digital or
-// analog), the date and an optional greeting, over the theme's glass or a moving Zima wallpaper. The user
-// summons it (search "lock", the Zima menu); it is a cover / standby screen, NOT the Windows secure lock
-// (Win+L / the PIN still work underneath). Dismiss on click, any key or Esc → closes the window.
+// Zima's lock screen (?window=cover): a big clock (digital or analog), the date and an optional greeting, over the
+// user's wallpaper, the theme's gradient or a moving Zima design. With `&lock=1` it is the lock screen: a click or a
+// key locks Windows, whose PIN page follows (src-tauri/src/cover.rs guards it). Without, the preview from Settings.
 
 import { Music } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -11,6 +10,7 @@ import { useI18n } from "../i18n";
 import { useMedia, useNow, useProvider, useSettings } from "../lib/hooks";
 import { settingsWallColors, useMovingWallpaper } from "../lib/zimaWallpapers";
 import { ipc } from "../lib/ipc";
+import { useLockWallpaper } from "../lib/lockPicture";
 import type { WeatherData } from "../types/zima";
 import { conditionKey, deg, WeatherGlyph } from "../widgets/WeatherWidget";
 
@@ -48,7 +48,12 @@ function WeatherLine({ fontFamily }: { fontFamily: string }) {
   );
 }
 
+/** The real lock screen, not the preview. */
+const LOCK = new URLSearchParams(window.location.search).get("lock") === "1";
+const OPENED = Date.now();
+
 export function CoverScreen() {
+  const { td } = useI18n();
   const settings = useSettings();
   const nowMs = useNow(1000, true);
   const now = new Date(nowMs);
@@ -59,14 +64,16 @@ export function CoverScreen() {
   const size = CLOCK_PX[settings?.coverClockSize ?? "l"] ?? CLOCK_PX.l;
   const seconds = settings?.coverSeconds ?? false;
   const glass = settings?.coverGlass ?? true;
-  const bg = settings?.coverBackground ?? "theme";
+  const bg = settings?.coverBackground ?? "wallpaper";
   const greeting = (settings?.coverGreeting ?? "").trim();
   const position = settings?.coverPosition ?? "center";
   const font = fontStackFor(settings?.coverFont ?? settings?.uiFont ?? "system");
   const colors = settingsWallColors({ theme: settings?.theme ?? "liquid-glass", accent: settings?.accent ?? "#0A84FF" });
 
-  // A moving Zima wallpaper behind the clock when the background isn't the plain theme gradient.
-  useMovingWallpaper(canvas, bg === "theme" ? "flow" : bg, colors, { fps: bg === "theme" ? 0 : settings?.ecoMode ? 12 : 24, speed: 1, scale: 0.66 });
+  const wallpaper = useLockWallpaper(bg === "wallpaper");
+  const moving = bg !== "theme" && bg !== "wallpaper";
+  // A moving Zima wallpaper behind the clock when one of its designs is picked.
+  useMovingWallpaper(canvas, moving ? bg : "flow", colors, { fps: !moving ? 0 : settings?.ecoMode ? 12 : 24, speed: 1, scale: 0.66 });
 
   // The biggest size at or under the chosen one that fits: XL with seconds is wider than a laptop screen.
   const card = useRef<HTMLDivElement | null>(null);
@@ -90,15 +97,20 @@ export function CoverScreen() {
 
   const dismiss = () => {
     if (closing) return;
+    // The key or click that opened it (« Lock » in the menu, Enter in the search) is not somebody coming back.
+    if (LOCK && Date.now() - OPENED < 700) return;
+    // Stays opaque: the desktop must not show before Windows has locked.
+    if (LOCK) return void ipc.coverScreen(false).catch(() => undefined);
     setClosing(true);
     window.setTimeout(() => void ipc.coverScreen(false).catch(() => undefined), 180);
   };
 
+  const latest = useRef(dismiss);
+  latest.current = dismiss;
   useEffect(() => {
-    const onKey = () => dismiss();
+    const onKey = (e: KeyboardEvent) => !e.repeat && latest.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const dateText = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -120,9 +132,19 @@ export function CoverScreen() {
         userSelect: "none",
       }}
     >
-      {bg !== "theme" && <canvas ref={canvas} style={{ position: "absolute", inset: 0, width: "100vw", height: "100vh", opacity: 0.9 }} />}
+      {wallpaper && (
+        <img
+          key={wallpaper.url}
+          src={wallpaper.url}
+          alt=""
+          draggable={false}
+          className="lb-cover-picture"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      )}
+      {moving && <canvas ref={canvas} style={{ position: "absolute", inset: 0, width: "100vw", height: "100vh", opacity: 0.9 }} />}
       {/* a soft dark veil so the clock stays legible over any background */}
-      <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.35))" }} />
+      <div style={{ position: "absolute", inset: 0, background: wallpaper ? `rgb(0 0 0 / ${wallpaper.veil})` : colors.dark ? "linear-gradient(180deg, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.35))" : "rgb(0 0 0 / 0.5)" }} />
       <div
         style={{
           position: "relative",
@@ -144,7 +166,8 @@ export function CoverScreen() {
               ? {
                   padding: mode === "analog" ? "32px" : "26px 48px",
                   borderRadius: 32,
-                  background: "rgb(255 255 255 / 0.08)",
+                  // The wallpaper's own colour in the glass.
+                  background: wallpaper?.accent ? `color-mix(in srgb, ${wallpaper.accent} 22%, rgb(255 255 255 / 0.08))` : "rgb(255 255 255 / 0.08)",
                   boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.25), 0 24px 60px rgb(0 0 0 / 0.35)",
                   backdropFilter: "blur(24px) saturate(1.3)",
                   WebkitBackdropFilter: "blur(24px) saturate(1.3)",
@@ -162,7 +185,7 @@ export function CoverScreen() {
         {greeting && <div style={{ fontFamily: font, fontSize: 28, fontWeight: 600, textShadow: "0 2px 10px rgb(0 0 0 / 0.5)" }}>{greeting}</div>}
       </div>
       <div style={{ position: "absolute", bottom: 28, left: 0, right: 0, textAlign: "center", fontFamily: font, fontSize: 13, opacity: 0.6 }}>
-        Press any key or click to dismiss
+        {LOCK ? td("cover.unlock", "Press any key or click to unlock") : td("cover.close", "Press any key or click to close")}
       </div>
     </div>
   );

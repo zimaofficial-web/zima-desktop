@@ -163,8 +163,8 @@ export interface Settings {
   coverSeconds?: boolean;
   /** Cover screen: a frosted glass card behind the clock. */
   coverGlass?: boolean;
-  /** Cover screen background: "theme" = the theme's gradient; or a moving Zima wallpaper design. */
-  coverBackground?: "theme" | "flow" | "line" | "waves";
+  /** Cover screen background: the user's own wallpaper, the theme's gradient, or a moving Zima wallpaper design. */
+  coverBackground?: "wallpaper" | "theme" | "flow" | "line" | "waves";
   /** A short greeting shown on the cover screen ("" = none). */
   coverGreeting?: string;
   /** Cover screen: title and artist of the playing track under the clock (hidden when nothing plays). */
@@ -173,6 +173,10 @@ export interface Settings {
   coverWeather?: boolean;
   /** Cover screen: where the clock block sits vertically. */
   coverPosition?: "top" | "center" | "bottom";
+  /** « Use as my lock screen »: « Lock » shows the cover screen, then locks Windows once it is touched (Windows only). */
+  coverLock?: boolean;
+  /** Minutes away before it shows by itself; 0 = never. */
+  coverIdle?: number;
   /** Live synced lyrics for the now-playing track (Now Playing widget, Dynamic Island). Off by default. */
   showLyrics: boolean;
   /** Dynamic Island: a persistent pill above the dock for the playing track, expanding on hover. Off by default. */

@@ -1193,7 +1193,7 @@ pub fn foreground_info(hwnd: HWND) -> Option<ForegroundInfo> {
     }
 }
 
-fn d3d_fullscreen() -> bool {
+pub fn d3d_fullscreen() -> bool {
     match unsafe { SHQueryUserNotificationState() } {
         Ok(state) => state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE || state == QUNS_BUSY,
         Err(_) => false,

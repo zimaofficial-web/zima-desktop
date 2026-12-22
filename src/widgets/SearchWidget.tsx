@@ -262,13 +262,16 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
           .slice(0, 5)
       : [];
   const clipItems: Item[] = fq.length >= 3 ? clips.filter((c) => c.kind === "text" && fold(c.text).includes(fq)).slice(0, 3).map((clip) => ({ kind: "clip" as const, clip })) : [];
+  // « Lock » itself shows Zima's lock screen when it is in use: not offered twice.
+  const coverLock = IS_WINDOWS && (settings?.coverLock ?? true);
+  const locks = ACTIONS.some((a) => a.id === "lock" && matchesWord(q, [...a.words, t(a.label)]));
   const items: Item[] = isPath
     ? paths.map((hit) => ({ kind: "path" as const, hit }))
     : [
         ...(calc ? [{ kind: "calc" as const, ...calc }] : []),
         ...(appearance ? [{ kind: "appearance" as const, cmd: appearance }] : []),
         ...(alarm ? [{ kind: "alarm" as const, cmd: alarm }] : []),
-        ...(q && matchesWord(q, COVER_WORDS) ? [{ kind: "cover" as const }] : []),
+        ...(q && matchesWord(q, COVER_WORDS) && !(coverLock && locks) ? [{ kind: "cover" as const }] : []),
         ...hits.map((hit) => ({ kind: "app" as const, hit })),
         ...windowItems,
         ...toggleMatches(q).map((id) => ({ kind: "action" as const, id })),
@@ -386,7 +389,7 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
       return;
     }
     if (item.kind === "cover") {
-      void ipc.coverScreen(true).catch((e) => setError(errorMessage(e)));
+      void (coverLock ? ipc.powerAction("lock") : ipc.coverScreen(true)).catch((e) => setError(errorMessage(e)));
       dismiss();
       return;
     }

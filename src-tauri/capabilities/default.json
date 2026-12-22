@@ -12,6 +12,7 @@
     "mini-player",
     "wallpaper",
     "cover",
+    "cover-*",
     "desk",
     "visualizer"
   ],

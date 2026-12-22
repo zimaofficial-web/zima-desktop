@@ -231,7 +231,12 @@ export async function renderWallpaper(
     drawZimaMark(g, Math.round(h * 0.05), Math.round(h * 0.05), size, colors.ink);
     g.globalAlpha = 1;
   }
-  // A personal greeting, baked low-centre so it clears Windows' own clock (top) and spotlight tips (corner).
+  drawLockGreeting(g, w, h, greeting, colors.ink);
+  return jpegOf(g);
+}
+
+/** A personal greeting, low-centre so it clears Windows' own clock (top) and spotlight tips (corner). */
+export function drawLockGreeting(g: CanvasRenderingContext2D, w: number, h: number, greeting: string, ink: string): void {
   const line = greeting.trim().slice(0, 48);
   if (line) {
     const fontPx = Math.round(h * 0.03);
@@ -245,11 +250,16 @@ export async function renderWallpaper(
     g.shadowBlur = Math.round(fontPx * 0.5);
     g.shadowOffsetY = Math.round(fontPx * 0.08);
     g.globalAlpha = 0.95;
-    g.fillStyle = colors.ink;
+    g.fillStyle = ink;
     g.fillText(line, x, y);
     g.restore();
   }
-  // A little grain so the gradients never band on 8-bit screens.
+}
+
+/** The canvas as JPEG bytes, with a little grain so the gradients never band on 8-bit screens. */
+export async function jpegOf(g: CanvasRenderingContext2D): Promise<Uint8Array> {
+  const canvas = g.canvas;
+  const { width: w, height: h } = canvas;
   const grain = g.getImageData(0, 0, w, h);
   const d = grain.data;
   for (let i = 0; i < d.length; i += 4) {
@@ -333,17 +343,19 @@ const LOCK_KEY = "zima.lockscreen.applied";
  * when the theme or accent changes, and Windows' tips off or back. Windows keeps the lock screen and the sign-in.
  */
 export function useLockScreenSync(s: Settings | null, enabled: boolean, onError: (msg: string) => void): void {
+  // Zima's lock screen in use: Windows' own (Win+L) shows the same background and greeting. Otherwise the picked design.
+  const follow = (s?.coverLock ?? true) ? (s?.coverBackground ?? "wallpaper") : null;
   const design = s?.lockScreen ?? "";
   const logo = s?.lockScreenLogo ?? true;
   const clean = s?.lockScreenClean ?? false;
-  const greeting = s?.lockScreenGreeting ?? "";
+  const greeting = (follow ? s?.coverGreeting : s?.lockScreenGreeting) ?? "";
   const theme = s?.theme;
   const accent = s?.accent;
   const report = useRef(onError);
   report.current = onError;
   useEffect(() => {
     if (!enabled || !theme || !accent) return;
-    if (!design) {
+    if (!design && !follow) {
       if (localStorage.getItem(LOCK_KEY)) {
         localStorage.removeItem(LOCK_KEY);
         void ipc.restoreLockScreen().catch(() => undefined);
@@ -354,6 +366,35 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
     const w = Math.min(3840, Math.round(window.screen.width * dpr));
     const h = Math.min(2400, Math.round(window.screen.height * dpr));
     const colors = settingsWallColors({ theme, accent });
+    if (follow) {
+      let busy = false;
+      const paint = async () => {
+        const stamp = follow === "wallpaper" ? ((await ipc.wallpaperSample())?.stamp ?? "") : "";
+        const key = JSON.stringify(["follow", follow, stamp, greeting, colors, w, h]);
+        if (stopped || localStorage.getItem(LOCK_KEY) === key) return;
+        const jpeg = await (await import("./lockPicture")).renderLockPicture(follow, colors, w, h, greeting);
+        if (stopped) return;
+        // Noted first: Windows refusing (a work PC's policy) is said once, not every half minute.
+        localStorage.setItem(LOCK_KEY, key);
+        await ipc.setLockScreen(jpeg);
+      };
+      let stopped = false;
+      const run = () => {
+        if (busy) return;
+        busy = true;
+        void paint()
+          .catch((e) => report.current(errorMessage(e)))
+          .finally(() => (busy = false));
+      };
+      const first = window.setTimeout(run, 900);
+      const again = follow === "wallpaper" ? window.setInterval(run, 30_000) : 0;
+      return () => {
+        stopped = true;
+        window.clearTimeout(first);
+        window.clearInterval(again);
+      };
+    }
+    if (!design) return;
     const key = JSON.stringify([design, logo, greeting, colors, w, h]);
     if (localStorage.getItem(LOCK_KEY) === key) return;
     const timer = window.setTimeout(() => {
@@ -363,7 +404,7 @@ export function useLockScreenSync(s: Settings | null, enabled: boolean, onError:
         .catch((e) => report.current(errorMessage(e)));
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [enabled, design, logo, greeting, theme, accent]);
+  }, [enabled, follow, design, logo, greeting, theme, accent]);
   const cleanApplied = useRef<boolean | null>(null);
   useEffect(() => {
     if (!enabled || cleanApplied.current === clean) return;

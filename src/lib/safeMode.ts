@@ -63,6 +63,7 @@ export const SAFE_APPEARANCE: Partial<Settings> = {
   desktopWidgets: false,
   liveWallpaper: false,
   lockScreen: "",
+  coverLock: false,
   glassBulge: false,
   clearMode: false,
 };

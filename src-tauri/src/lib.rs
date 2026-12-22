@@ -197,6 +197,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             wallpaper::wallpaper_sample,
+            wallpaper::wallpaper_picture,
             wallpaper::set_wallpaper,
             wallpaper::restore_wallpaper,
             lockscreen::set_lock_screen,
@@ -481,9 +482,20 @@ pub fn run() {
                 let _ = index_handle.emit("apps-index-updated", hits.len());
             });
             win32::screen_time::start(handle.clone());
+            #[cfg(windows)]
+            cover::start_idle_watch(handle.clone());
             win32::telemetry::start(handle.clone());
             providers::api_poller::start(handle.clone());
             link::app::start(&handle);
+            // Development builds: `ZIMA_PROBE_LOCK=1` shows the lock screen 20 s after the start, for the smoke test.
+            #[cfg(all(debug_assertions, windows))]
+            if std::env::var_os("ZIMA_PROBE_LOCK").is_some() {
+                let probe = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(20));
+                    let _ = cover::lock(&probe);
+                });
+            }
             // Development builds: `ZIMA_OPEN=settings:devices` opens a window (and tab) at launch, for screenshots.
             #[cfg(debug_assertions)]
             if let Ok(spec) = std::env::var("ZIMA_OPEN") {

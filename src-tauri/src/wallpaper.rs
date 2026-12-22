@@ -52,6 +52,29 @@ fn sample() -> Option<WallpaperSample> {
     Some(out)
 }
 
+/// The current wallpaper as a JPEG no larger than the lock screen needs, or no bytes when it can't be read.
+#[tauri::command]
+pub async fn wallpaper_picture() -> tauri::ipc::Response {
+    let bytes = tauri::async_runtime::spawn_blocking(picture).await.ok().flatten().unwrap_or_default();
+    tauri::ipc::Response::new(bytes)
+}
+
+fn picture() -> Option<Vec<u8>> {
+    const MAX_SIDE: u32 = 2560;
+    let path = current_path()?;
+    if std::fs::metadata(&path).ok()?.len() > MAX_BYTES {
+        return None;
+    }
+    let mut picture = image::load_from_memory(&std::fs::read(&path).ok()?).ok()?;
+    if picture.width().max(picture.height()) > MAX_SIDE {
+        picture = picture.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle);
+    }
+    let mut out = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88);
+    picture.to_rgb8().write_with_encoder(encoder).ok()?;
+    Some(out)
+}
+
 fn folder() -> PathBuf {
     crate::storage::db::data_dir().join("wallpapers")
 }

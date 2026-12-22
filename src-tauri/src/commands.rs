@@ -699,8 +699,15 @@ pub async fn set_hotspot(on: bool) -> Result<(), String> {
 /// Windows-button power section ("lock" | "sleep" | "restart" | "shutdown"). The menu confirms
 /// restart / shut down before calling this.
 #[tauri::command]
-pub async fn power_action(action: String) -> Result<(), String> {
+pub async fn power_action(app: AppHandle, action: String) -> Result<(), String> {
     let action = crate::win32::power::PowerAction::parse(&action).ok_or_else(|| format!("unknown power action '{action}'"))?;
+    // « Use as my lock screen »: Zima's page first, Windows' lock as soon as it is touched (cover.rs).
+    #[cfg(windows)]
+    if action == crate::win32::power::PowerAction::Lock && app.state::<AppState>().settings.read().cover_lock {
+        return crate::cover::lock(&app);
+    }
+    #[cfg(not(windows))]
+    let _ = app;
     blocking(move || crate::win32::power::run(action)).await
 }
 
