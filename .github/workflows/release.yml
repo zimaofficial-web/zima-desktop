@@ -1,11 +1,8 @@
 name: release
-# Push a tag like v0.2.0 to build the installers for Windows, macOS and Linux and attach them to one draft
-# GitHub Release ("Zima v0.2.0"). Write the notes, then publish it (docs/RELEASING.md).
-# Or run it by hand (Actions › release › Run workflow): choose the version, the systems, and whether to publish
+# Run it by hand (Actions › release › Run workflow): choose the version, the systems, and whether to publish
 # at once; the notes come from docs/releases/<version>.md when that file exists.
+# Not on tags: publishing a draft creates its tag, and that rebuilt and replaced the tested installers (v1.1.12).
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -76,7 +73,7 @@ jobs:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: Zima ${{ env.RELEASE_TAG }}
           releaseBody: ${{ env.RELEASE_BODY }}
-          releaseDraft: ${{ github.event_name == 'push' || !inputs.publish }}
+          releaseDraft: ${{ !inputs.publish }}
           releaseCommitish: ${{ github.sha }}
           args: ${{ matrix.args }} ${{ env.HAS_UPDATER_KEY == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
           includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}

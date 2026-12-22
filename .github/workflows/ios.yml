@@ -1,6 +1,7 @@
 name: iOS (Zima Link)
 on:
   push:
+    branches: ["**"]
     paths: ["ios/**", "crates/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 jobs:

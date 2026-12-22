@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prepares a rendered collection for the app: python3 publish.py OUT (the folder render.py wrote)
 
-- design/wallpapers/desktop/ID.jpg: the pictures the app downloads when one is chosen (src-tauri/src/gallery.rs)
+- design/wallpapers/desktop/ID.jpg: the full pictures. Copy them to wallpapers/ in the public zima-downloads repository:
+  the app downloads them from there when one is chosen (src-tauri/src/gallery.rs)
 - public/wallpapers/ID.webp: the small previews that ship with the app
 - src/lib/wallpaperGallery.json: names and checksums, read by both the interface and the backend
 

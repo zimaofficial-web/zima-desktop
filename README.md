@@ -7,9 +7,7 @@ and clock in one liquid-glass bar. Part of Zima, with the Zima launcher on Andro
 |---|---|---|
 | Full dock | Early preview | Early preview |
 
-**⬇ Download for Windows: [Zima 0.5.0 installer (.exe)](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64-setup.exe)**
-· [MSI](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64_en-US.msi)
-· [all versions and systems](https://github.com/zimaofficial-web/zima-desktop/releases/latest) · [how to install](#download)
+**⬇ Download for Windows: the newest installer](https://github.com/zimaofficial-web/zima-downloads)** · [how to install](#download)
 
 **✉ [Join the Zima waiting list](https://forms.gle/w9U9NefZxMAjWBdCA)**: be among the first to try Zima 1.0, or sign up to test it
 before release. The waiting list opens on 14 December.
@@ -66,14 +64,11 @@ speakers are, about 30 times a second; nothing is recorded or stored. Slower in 
 
 ## Download
 
-Every version is on the [Releases page](https://github.com/zimaofficial-web/zima-desktop/releases/latest). Under
-**Assets**, pick the file for your system.
+The public [zima-downloads](https://github.com/zimaofficial-web/zima-downloads) repository has the newest installer. This repository, with the code, is private.
 
 ### Windows
 
-1. Download the installer: [**Zima_0.5.0_x64-setup.exe**](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64-setup.exe)
-   (or the [MSI](https://github.com/zimaofficial-web/zima-desktop/releases/download/v0.5.0/Zima_0.5.0_x64_en-US.msi)
-   for managed PCs). Newer versions appear on the [Releases page](https://github.com/zimaofficial-web/zima-desktop/releases/latest).
+1. Download the installer: [**zima-downloads**](https://github.com/zimaofficial-web/zima-downloads).
 2. Run it. If SmartScreen warns you (the app is not signed), click **More info**, then **Run anyway**.
 3. The bar appears at the bottom of the screen. Press **Ctrl + Alt + Shift + R** at any time to close Zima and get the Windows taskbar back.
 

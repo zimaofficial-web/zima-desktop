@@ -1,6 +1,6 @@
 //! The Zima wallpaper collection: 30 finished pictures (design/wallpapers), chosen in Settings › Appearance. Only small
-//! previews ship with the app. A full picture is downloaded the first time it is chosen, from Zima's own repository,
-//! checked against the checksum built into the app, and kept, so it is only ever downloaded once.
+//! previews ship with the app. A full picture is downloaded the first time it is chosen, from Zima's public downloads
+//! repository (zima-downloads: this one is private), checked against the checksum built into the app, and kept, so it is only ever downloaded once.
 
 use crate::providers::api_poller::CLIENT;
 use serde::Deserialize;
@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-/// `HEAD` is the repository's default branch: released versions keep asking for these files, so they must stay there.
-const SOURCE: &str = "https://raw.githubusercontent.com/zimaofficial-web/zima-desktop/HEAD/design/wallpapers/desktop";
+/// `HEAD` is that repository's default branch: released versions keep asking for these files, so they must stay there.
+const SOURCE: &str = "https://raw.githubusercontent.com/zimaofficial-web/zima-downloads/HEAD/wallpapers";
 
 #[derive(Deserialize)]
 struct Picture {

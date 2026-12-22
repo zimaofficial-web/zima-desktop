@@ -2306,7 +2306,7 @@ function CustomCss({ value }: { value: string }) {
   );
 }
 
-const ISSUES_URL = "https://github.com/zimaofficial-web/zima-desktop/issues/new";
+const ISSUES_URL = "https://github.com/zimaofficial-web/zima-downloads/issues/new";
 /** GitHub refuses an issue body over 65 536 characters. */
 const ISSUE_BODY_MAX = 60_000;
 
