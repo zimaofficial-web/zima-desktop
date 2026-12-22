@@ -78,14 +78,16 @@ export function IslandPlayer() {
       <div className="relative min-w-0 flex-1">
         <div className="truncate text-[16px] font-semibold leading-snug">{media.title}</div>
         <div className="truncate text-[13px] lb-muted">{error ?? media.artist}</div>
-        {line && (
-          <div key={lyrics.index} className="lb-lyric-line mt-0.5 truncate text-[12.5px] font-semibold" style={{ color: "var(--lb-accent)" }}>
-            {line}
+        {lyrics.hasSynced && (
+          <div className="lb-lyric-rows">
+            <div key={lyrics.index} className="lb-lyric-line">
+              {line}
+            </div>
           </div>
         )}
         {media.durationMs > 0 && (
           <div className="mt-2">
-            {media.canSeek && <SeekBar media={media} onError={setError} />}
+            {media.canSeek && <SeekBar media={media} onError={setError} tip={false} />}
             <Times />
           </div>
         )}

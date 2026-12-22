@@ -23,21 +23,25 @@ export function installTooltips(): () => void {
     root.querySelectorAll("[title]").forEach(moveTitle);
   };
   scan(document.body);
+  let timer = 0;
+  let current: HTMLElement | null = null;
+  const tip = document.createElement("div");
   const observer = new MutationObserver((records) => {
     for (const r of records) {
-      if (r.type === "attributes") moveTitle(r.target as Element);
+      if (r.type === "attributes") {
+        moveTitle(r.target as Element);
+        // A label that changes while it shows (a song's time) follows.
+        if (r.target === current && !tip.hidden && current.dataset.tip) tip.textContent = current.dataset.tip;
+      }
       else r.addedNodes.forEach((n) => n instanceof Element && scan(n));
     }
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
 
-  const tip = document.createElement("div");
   tip.className = "lb-tip";
   tip.setAttribute("role", "tooltip");
   tip.hidden = true;
   document.body.append(tip);
-  let timer = 0;
-  let current: HTMLElement | null = null;
 
   const hide = () => {
     window.clearTimeout(timer);

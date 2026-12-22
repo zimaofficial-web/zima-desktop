@@ -61,22 +61,19 @@ export function useLyrics(media: MediaState, enabled: boolean): LyricsView {
     }
     if (reqKey.current === key) return; // same track, already fetched / fetching
     reqKey.current = key;
-    let alive = true;
     const durationSec = media.durationMs > 0 ? Math.round(media.durationMs / 1000) : null;
     ipc
       .fetchLyrics(media.title, media.artist, media.album ?? null, durationSec)
       .then((res) => {
-        if (!alive || reqKey.current !== key) return; // track changed under us
+        // Only the track decides: its length often arrives after its title, and must not discard this answer.
+        if (reqKey.current !== key) return;
         if (!res) return setState({ key, lines: [], instrumental: false });
         const lines = res.synced ? parseLrc(res.synced) : [];
         setState({ key, lines: hasWords(lines) ? lines : [], instrumental: res.instrumental });
       })
       .catch(() => {
-        if (alive && reqKey.current === key) setState({ key, lines: [], instrumental: false });
+        if (reqKey.current === key) setState({ key, lines: [], instrumental: false });
       });
-    return () => {
-      alive = false;
-    };
   }, [active, key, media.title, media.artist, media.album, media.durationMs]);
 
   const lines = state && state.key === key && !preview ? state.lines : [];

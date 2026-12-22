@@ -184,7 +184,8 @@ export function livePosition(media: MediaState, now: number): number {
   return Math.min(media.durationMs, media.positionMs + elapsed);
 }
 
-export function SeekBar({ media, onError }: { media: MediaState; onError: (message: string) => void }) {
+/** `tip`: the times on hover, for a bar that doesn't show them next to it. */
+export function SeekBar({ media, onError, tip = true }: { media: MediaState; onError: (message: string) => void; tip?: boolean }) {
   const { t } = useI18n();
   const preview = usePreview();
   const playing = media.status === "Playing";
@@ -209,7 +210,7 @@ export function SeekBar({ media, onError }: { media: MediaState; onError: (messa
       aria-valuemax={Math.round(media.durationMs / 1000)}
       aria-valuenow={Math.round(position / 1000)}
       aria-valuetext={label}
-      title={label}
+      title={tip ? label : undefined}
       data-no-drag
       dir="ltr"
       className="lb-seek lb-focus"

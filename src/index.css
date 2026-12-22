@@ -1313,7 +1313,30 @@ html[data-hidden="true"] *::after {
 .lb-lyric-line {
   display: inline-block;
   min-width: 0;
+  /* Never wider than its card: a long line ends in "…" instead of running out over the edge. */
+  max-width: 100%;
+  vertical-align: bottom;
   animation: lb-island-text 300ms ease both;
+}
+/* The open island has room for a long line: up to two rows, whose height is kept so the player never jumps. */
+.lb-lyric-rows {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 17px;
+  font-weight: 600;
+  /* The accent, lightened toward the text: pure blue is hard to read on the dark glass. */
+  color: color-mix(in oklch, var(--lb-accent) 50%, var(--lb-text));
+}
+.lb-lyric-rows > .lb-lyric-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 @media (prefers-reduced-motion: reduce) {
   .lb-lyric-line {
