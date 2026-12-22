@@ -224,6 +224,8 @@ export interface Settings {
   winKeyMenu: boolean;
   /** Alt+Space opens Zima search (off by default: Windows' window menu and PowerToys Run use it). */
   searchHotkey: boolean;
+  /** Windows: the volume keys show Zima's pop-up instead of Windows' own (default on). */
+  volumePopup?: boolean;
   /** "float": windows go under the dock; "reserve": maximized windows stop above it (never with auto-hide). */
   windowOverlap: "float" | "reserve";
   /** Distance between the dock and its screen edge, logical px (0..48). */

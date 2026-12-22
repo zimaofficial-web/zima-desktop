@@ -154,6 +154,7 @@ export const ipc = {
   /** « Nouvelle fenêtre »: starts the app again (a browser with its new-window switch), never focuses the open one. */
   launchNewWindow: (path: string) => invoke<void>("launch_new_window", { path }),
   /** "off", "on", or "taken" when another app already owns Alt+Space. */
+  volumePopupReady: () => invoke<void>("volume_popup_ready"),
   searchHotkeyStatus: () => invoke<"off" | "on" | "taken">("search_hotkey_status"),
   openFilesWith: (path: string, files: string[]) => invoke<void>("open_files_with", { path, files }),
   pinApp: (target: string, name: string, iconKey: string) => invoke<void>("pin_app", { target, name, iconKey }),
@@ -372,6 +373,9 @@ export interface AppEvents {
   "usb:changed": null;
   /** The laptop panel's brightness changed outside Zima (Fn keys, Windows' slider), in percent. */
   "brightness:changed": number;
+  /** A volume key was pressed: the pop-up shows this level, then fades (volume_popup.rs). */
+  "volume:show": { volume: number; muted: boolean };
+  "volume:hide": null;
   /** The launcher index changed (app installed / removed); payload = app count. */
   "apps-index-updated": number;
   "toast:push": ToastSpec;

@@ -89,6 +89,10 @@ pub fn update_settings(app: AppHandle, state: State<'_, AppState>, mut settings:
     if previous.search_hotkey != settings.search_hotkey {
         crate::win32::sentinel::set_search_hotkey(settings.search_hotkey);
     }
+    #[cfg(windows)]
+    if previous.volume_popup != settings.volume_popup {
+        crate::win32::sentinel::set_volume_keys(settings.volume_popup);
+    }
     if previous.launch_at_login != settings.launch_at_login {
         crate::win32::set_launch_at_login(settings.launch_at_login)?;
     }

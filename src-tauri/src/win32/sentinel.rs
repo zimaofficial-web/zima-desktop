@@ -17,6 +17,7 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_SPACE,
+    HOT_KEY_MODIFIERS, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GetClassNameW, GetMessageW,
@@ -45,6 +46,11 @@ pub const HOTKEY_REPORT_ID: i32 = 0x4C52; // "LR"
 const WM_APP_APPBARS: u32 = WM_APP + 0x30;
 /// Register (wParam 1) or release (0) Alt+Space on this thread: a hotkey belongs to the thread of its window.
 const WM_APP_SEARCH_HOTKEY: u32 = WM_APP + 0x32;
+/// The same for the volume keys.
+const WM_APP_VOLUME_KEYS: u32 = WM_APP + 0x34;
+const HOTKEY_VOLUME_UP_ID: i32 = 0x4C56; // "LV"
+const HOTKEY_VOLUME_DOWN_ID: i32 = 0x4C57;
+const HOTKEY_MUTE_ID: i32 = 0x4C58;
 
 #[derive(Debug, Clone, Copy)]
 pub enum SentinelEvent {
@@ -75,6 +81,8 @@ static THREAD_ID: AtomicU32 = AtomicU32::new(0);
 static HWND_SENTINEL: AtomicIsize = AtomicIsize::new(0);
 /// `searchHotkey` as last set, applied by the sentinel once it runs.
 static SEARCH_WANTED: AtomicBool = AtomicBool::new(false);
+/// `volumePopup`: the volume keys are wanted.
+static VOLUME_WANTED: AtomicBool = AtomicBool::new(false);
 /// 0 off, 1 registered, 2 another program holds Alt+Space (PowerToys Run, a launcher).
 static SEARCH_STATE: AtomicU8 = AtomicU8::new(0);
 
@@ -96,6 +104,38 @@ pub fn set_search_hotkey(on: bool) {
         unsafe {
             let _ = SendMessageTimeoutW(HWND(hwnd as *mut core::ffi::c_void), WM_APP_SEARCH_HOTKEY, WPARAM(on as usize), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None);
         }
+    }
+}
+
+/// Take the volume keys (`volumePopup`), or hand them back to Windows.
+pub fn set_volume_keys(on: bool) {
+    VOLUME_WANTED.store(on, Ordering::SeqCst);
+    let hwnd = HWND_SENTINEL.load(Ordering::SeqCst);
+    if hwnd != 0 {
+        // SAFETY: posted to our own window; a stale handle only makes the call fail.
+        let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut core::ffi::c_void)), WM_APP_VOLUME_KEYS, WPARAM(on as usize), LPARAM(0)) };
+    }
+}
+
+/// Sentinel thread. All three or none: with one held by another program, Windows' pop-up would mix with Zima's. Holding a
+/// key repeats, as in Windows, except for mute.
+fn apply_volume_keys(hwnd: HWND, on: bool) {
+    let keys = [
+        (HOTKEY_VOLUME_UP_ID, HOT_KEY_MODIFIERS(0), VK_VOLUME_UP),
+        (HOTKEY_VOLUME_DOWN_ID, HOT_KEY_MODIFIERS(0), VK_VOLUME_DOWN),
+        (HOTKEY_MUTE_ID, MOD_NOREPEAT, VK_VOLUME_MUTE),
+    ];
+    let release = || {
+        for (id, _, _) in keys {
+            // SAFETY: our own window; fails harmlessly when not registered.
+            let _ = unsafe { UnregisterHotKey(Some(hwnd), id) };
+        }
+    };
+    release();
+    // SAFETY: as above.
+    if on && !keys.iter().all(|&(id, mods, key)| unsafe { RegisterHotKey(Some(hwnd), id, mods, key.0 as u32) }.is_ok()) {
+        eprintln!("[zima] another program holds the volume keys: Windows keeps its volume pop-up");
+        release();
     }
 }
 
@@ -149,6 +189,19 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_APP_APPBARS => {
             super::appbar::sync();
+            LRESULT(0)
+        }
+        WM_HOTKEY if matches!(wparam.0 as i32, HOTKEY_VOLUME_UP_ID | HOTKEY_VOLUME_DOWN_ID | HOTKEY_MUTE_ID) => {
+            use crate::volume_popup::{Key, key};
+            key(match wparam.0 as i32 {
+                HOTKEY_VOLUME_UP_ID => Key::Up,
+                HOTKEY_VOLUME_DOWN_ID => Key::Down,
+                _ => Key::Mute,
+            });
+            LRESULT(0)
+        }
+        WM_APP_VOLUME_KEYS => {
+            apply_volume_keys(hwnd, wparam.0 != 0);
             LRESULT(0)
         }
         WM_APP_SEARCH_HOTKEY => {
@@ -333,6 +386,7 @@ pub fn start(callback: Callback) {
             let _ = UnregisterHotKey(Some(hwnd), HOTKEY_RESTORE_ID);
             let _ = UnregisterHotKey(Some(hwnd), HOTKEY_SEARCH_ID);
             let _ = UnregisterHotKey(Some(hwnd), HOTKEY_REPORT_ID);
+            apply_volume_keys(hwnd, false);
             let _ = DestroyWindow(hwnd);
         })
         .expect("spawn sentinel thread");

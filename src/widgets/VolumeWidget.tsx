@@ -78,7 +78,7 @@ export function volumeLevel(volume: number, muted: boolean): VolumeLevel {
   return "high";
 }
 
-function VolumeGlyph({ level, size }: { level: VolumeLevel; size: number }) {
+export function VolumeGlyph({ level, size }: { level: VolumeLevel; size: number }) {
   const Icon = level === "muted" ? VolumeX : level === "low" ? Volume : level === "medium" ? Volume1 : Volume2;
   return <Icon size={size} className="shrink-0" style={{ color: level === "muted" ? "var(--lb-red)" : "var(--lb-text)" }} />;
 }

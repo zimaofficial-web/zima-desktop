@@ -309,6 +309,8 @@ pub struct Settings {
     pub win_key_search: bool,
     /// A lone Windows key press opens Zima's Start menu instead of Windows' (on by default, Windows Start stays one more press away; wins over search).
     pub win_key_menu: bool,
+    /// Windows: the volume keys show Zima's pop-up instead of Windows' own (volume_popup.rs).
+    pub volume_popup: bool,
     /// Alt+Space opens Zima search (off by default: it is Windows' window menu and PowerToys Run's shortcut).
     pub search_hotkey: bool,
     /// "float": windows go under the dock (full-height work area); "reserve": the dock's band is taken off the
@@ -423,6 +425,7 @@ impl Default for Settings {
             app_volume_step: 5,
             win_key_search: false,
             win_key_menu: true, // on by default (also for WinGlass users, whose settings never had the key)
+            volume_popup: true,
             search_hotkey: false,
             window_overlap: "float".into(),
             dock_offset: DEFAULT_DOCK_OFFSET,

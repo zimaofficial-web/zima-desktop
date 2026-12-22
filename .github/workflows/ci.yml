@@ -120,6 +120,10 @@ jobs:
       - name: Show the lock screen, and check that touching it locks Windows
         shell: pwsh
         run: pwsh scripts/windows-lock.ps1 src-tauri/target/debug/zima.exe smoke-out/lock
+      - name: Press the volume keys, and check Zima's pop-up
+        if: always()
+        shell: pwsh
+        run: pwsh scripts/windows-volume.ps1 src-tauri/target/debug/zima.exe smoke-out/volume
       - name: Install, change Windows, upgrade and uninstall, and check everything is put back
         if: always()
         shell: pwsh

@@ -19,6 +19,8 @@ mod rhythm;
 mod screenshot;
 mod storage;
 mod updater;
+#[cfg(windows)]
+mod volume_popup;
 mod wallpaper;
 #[cfg_attr(not(windows), path = "unix/mod.rs")]
 mod win32;
@@ -242,6 +244,8 @@ pub fn run() {
             live_wallpaper::live_wallpaper,
             desktop_widgets::desktop_widgets,
             cover::cover_screen,
+            #[cfg(windows)]
+            volume_popup::volume_popup_ready,
             desktop_icons::tidy_desktop,
             desktop_icons::desktop_icons_visible,
             desktop_icons::set_desktop_icons,
@@ -426,6 +430,11 @@ pub fn run() {
             // A Zima killed before its guardian ran may have left its reserved bands behind.
             win32::appbar::repair_from_persisted();
             win32::sentinel::set_search_hotkey(settings.search_hotkey);
+            #[cfg(windows)]
+            {
+                volume_popup::start(handle.clone());
+                win32::sentinel::set_volume_keys(settings.volume_popup);
+            }
 
             window_manager::layout_windows(&handle);
             // The toast window is created by the first toast (`window_manager::push_toast`).

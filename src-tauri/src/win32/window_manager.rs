@@ -43,6 +43,9 @@ pub const EDGE_MARGIN: f64 = 10.0;
 pub const TOAST_GAP: f64 = 12.0;
 pub const TOAST_WIDTH: f64 = 440.0;
 pub const TOAST_HEIGHT: f64 = 380.0;
+/// The volume pop-up's window: the pill (VolumePopup.tsx) and room for its shadow.
+pub const VOLUME_WIDTH: f64 = 320.0;
+pub const VOLUME_HEIGHT: f64 = 96.0;
 pub const MAX_WIDTH_RATIO: f64 = 0.96;
 /// Widest vertical dock column (large size: as thick as the 70 px bar) plus room for the hover lift, logical px.
 pub const VERTICAL_THICKNESS: f64 = 80.0;
@@ -184,6 +187,28 @@ pub fn toast_geometry(monitor: MonitorRect, scale: f64, dock_height: f64, margin
         _ => monitor.y as f64 + monitor.height as f64 - pill_extent - height,
     };
     MonitorRect { x: x.round() as i32, y: y.round() as i32, width: width as u32, height: height as u32 }
+}
+
+/// The volume pop-up: centred, clear of a top or bottom dock, low on the screen beside a side one. `island`: room for the
+/// Dynamic Island, which sits between the dock and it.
+pub fn volume_geometry(monitor: MonitorRect, scale: f64, dock_height: f64, margin: f64, edge: DockEdge, island: bool) -> MonitorRect {
+    const ISLAND: f64 = 48.0;
+    let (width, height) = ((VOLUME_WIDTH * scale).round(), (VOLUME_HEIGHT * scale).round());
+    let clear = if edge.vertical() { 40.0 } else { margin + dock_height + if island { ISLAND } else { 0.0 } } * scale;
+    let x = monitor.x as f64 + (monitor.width as f64 - width) / 2.0;
+    let y = match edge {
+        DockEdge::Top => monitor.y as f64 + clear,
+        _ => monitor.y as f64 + monitor.height as f64 - clear - height,
+    };
+    MonitorRect { x: x.round() as i32, y: y.round() as i32, width: width as u32, height: height as u32 }
+}
+
+pub fn place_volume(app: &AppHandle, window: &WebviewWindow) {
+    let settings = app.state::<AppState>().settings.read().clone();
+    let Some(monitor) = pick_monitor(app, settings.monitor.as_deref()) else { return };
+    let (pos, size) = (monitor.position(), monitor.size());
+    let area = free_area(MonitorRect { x: pos.x, y: pos.y, width: size.width, height: size.height }, &settings.taskbar_mode);
+    place(window, volume_geometry(area, monitor.scale_factor(), settings.dock_height(), settings.edge_offset(), DockEdge::parse(&settings.position), settings.dynamic_island));
 }
 
 /// Edge a vertical drag snaps to: the half of the monitor the cursor is released in.

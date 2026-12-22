@@ -557,6 +557,11 @@ function GeneralTab({ s }: { s: Settings }) {
           <Toggle label={t("settings.winKeySearch")} checked={s.winKeySearch === true} onChange={(v) => update((x) => ({ ...x, winKeySearch: v, winKeyMenu: v ? false : x.winKeyMenu }))} />
         </Row>
         <SearchHotkeyRow on={s.searchHotkey === true} />
+        {IS_WINDOWS && (
+          <Row label={td("settings.volumePopup", "Zima volume pop-up")} hint={td("settings.volumePopupHint", "The volume keys show Zima's own pop-up instead of the Windows one.")}>
+            <Toggle label={td("settings.volumePopup", "Zima volume pop-up")} checked={s.volumePopup !== false} onChange={(v) => update((x) => ({ ...x, volumePopup: v }))} />
+          </Row>
+        )}
         <Row
           label={td("instant.title", "Instant open")}
           hint={td("instant.hint", "Type an app's exact name in search and it opens by itself — no Enter. You turn this on, so it's your choice.")}
@@ -2508,6 +2513,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   islandTaskbar: false,
   appsOnHover: false,
   barSets: {},
+  volumePopup: true,
   coverClock: "digital",
   coverClockSize: "l",
   coverFont: "system",
