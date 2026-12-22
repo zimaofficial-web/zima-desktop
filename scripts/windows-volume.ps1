@@ -20,13 +20,13 @@ function WaitUp([bool]$want, [int]$seconds) { foreach ($i in 1..($seconds * 10))
 Remove-Item Env:ZIMA_PROBE_DOCK, Env:ZIMA_PROBE_TASKBAR, Env:ZIMA_PROBE_LOCK -ErrorAction SilentlyContinue
 $env:ZIMA_PROBE_VOLUME = "1"
 $fail = @()
-$p = Start-Process -FilePath $Exe -PassThru
+$p = Start-Process -FilePath $Exe -PassThru -RedirectStandardError (Join-Path $Out "zima-errors.txt")
 Start-Sleep -Seconds 25
 $front = [Zima.Vo]::GetForegroundWindow()
 # The first press also creates the window; the others find it there.
 foreach ($press in @("up-first", 0xAF, 15), @("down", 0xAE, 2), @("mute", 0xAD, 2)) {
   Press $press[1]
-  if (-not (WaitUp $true $press[2])) { $fail += "$($press[0]): Zima's volume pop-up didn't show"; continue }
+  if (-not (WaitUp $true $press[2])) { $fail += "$($press[0]): Zima's volume pop-up didn't show"; Shot "$($press[0])-missing"; continue }
   Start-Sleep -Milliseconds 700
   Shot $press[0]
   if ([Zima.Vo]::GetForegroundWindow() -ne $front) { $fail += "$($press[0]): the pop-up took the keyboard" }
@@ -34,6 +34,7 @@ foreach ($press in @("up-first", 0xAF, 15), @("down", 0xAE, 2), @("mute", 0xAD, 
 }
 if ($p.HasExited) { $fail += "Zima ended" }
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+Get-Content (Join-Path $Out "zima-errors.txt") -ErrorAction SilentlyContinue | Select-Object -Last 20 | ForEach-Object { Write-Host "zima: $_" }
 $fail | ForEach-Object { Write-Host "FAIL $_" }
 if ($fail.Count -gt 0) { exit 1 }
 Write-Host "volume pop-up: ok"

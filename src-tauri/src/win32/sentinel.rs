@@ -361,8 +361,9 @@ pub fn start(callback: Callback) {
             let shown_hook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(taskbar_shown_hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
             THREAD_ID.store(GetCurrentThreadId(), Ordering::SeqCst);
             HWND_SENTINEL.store(hwnd.0 as isize, Ordering::SeqCst);
-            // Whatever was asked before this thread ran: Alt+Space and the reserved bands.
+            // Whatever was asked before this thread ran: Alt+Space, the volume keys and the reserved bands.
             apply_search_hotkey(hwnd, SEARCH_WANTED.load(Ordering::SeqCst));
+            apply_volume_keys(hwnd, VOLUME_WANTED.load(Ordering::SeqCst));
             super::appbar::sync();
             // Laptop panel brightness pushed by Windows (Fn keys): no polling. Desktops never send it.
             let brightness_note = RegisterPowerSettingNotification(HANDLE(hwnd.0), &brightness::VIDEO_CURRENT_BRIGHTNESS, DEVICE_NOTIFY_WINDOW_HANDLE).ok();
