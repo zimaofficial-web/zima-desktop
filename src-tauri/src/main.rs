@@ -17,5 +17,14 @@ fn main() {
         zima_lib::restore_taskbar();
         return;
     }
+    if args.iter().any(|a| a == zima_lib::LEAVE_FLAG) {
+        zima_lib::leave();
+        return;
+    }
+    #[cfg(debug_assertions)]
+    if let Some(pos) = args.iter().position(|a| a == "--probe-changes") {
+        zima_lib::probe_changes(&args[pos + 1]);
+        return;
+    }
     zima_lib::run()
 }

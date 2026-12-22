@@ -32,15 +32,20 @@ pub async fn wallpaper_sample() -> Option<WallpaperSample> {
     tauri::async_runtime::spawn_blocking(sample).await.ok().flatten()
 }
 
+/// What identifies the wallpaper's current picture (path, size, modified time), and its size.
+fn stamp_of(path: &std::path::Path) -> Option<(String, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
+    Some((format!("{}|{}|{}", path.display(), meta.len(), modified), meta.len()))
+}
+
 fn sample() -> Option<WallpaperSample> {
     let path = current_path()?;
-    let meta = std::fs::metadata(&path).ok()?;
-    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
-    let stamp = format!("{}|{}|{}", path.display(), meta.len(), modified);
+    let (stamp, size) = stamp_of(&path)?;
     if let Some(hit) = CACHE.lock().as_ref().filter(|c| c.stamp == stamp) {
         return Some(hit.clone());
     }
-    if meta.len() > MAX_BYTES {
+    if size > MAX_BYTES {
         return None;
     }
     let bytes = std::fs::read(&path).ok()?;
@@ -59,10 +64,25 @@ pub async fn wallpaper_picture() -> tauri::ipc::Response {
     tauri::ipc::Response::new(bytes)
 }
 
+/// The last picture made, kept: a 4K wallpaper takes too long to prepare once the lock screen is already up.
+static PICTURE: Mutex<Option<(String, Vec<u8>)>> = Mutex::new(None);
+
+/// Has the lock screen's picture ready before it is needed. Cheap when the wallpaper hasn't changed.
+pub fn prepare_picture() {
+    let _ = sample();
+    let _ = picture();
+}
+
 fn picture() -> Option<Vec<u8>> {
     const MAX_SIDE: u32 = 2560;
     let path = current_path()?;
-    if std::fs::metadata(&path).ok()?.len() > MAX_BYTES {
+    let (stamp, size) = stamp_of(&path)?;
+    // Held while preparing: a lock screen that opens meanwhile waits for this one instead of making a second.
+    let mut kept = PICTURE.lock();
+    if let Some((_, bytes)) = kept.as_ref().filter(|(s, _)| *s == stamp) {
+        return Some(bytes.clone());
+    }
+    if size > MAX_BYTES {
         return None;
     }
     let mut picture = image::load_from_memory(&std::fs::read(&path).ok()?).ok()?;
@@ -72,6 +92,7 @@ fn picture() -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88);
     picture.to_rgb8().write_with_encoder(encoder).ok()?;
+    *kept = Some((stamp, out.clone()));
     Some(out)
 }
 
@@ -93,7 +114,7 @@ fn own_copy() -> PathBuf {
 /// One restore or change at a time (the picker and the settings sync can both ask for a restore).
 static CHANGE: Mutex<()> = Mutex::new(());
 
-/// One of Zima's pictures: in its data folder, or the copy an uninstall leaves in Pictures\Zima. Only by path, so it
+/// One of Zima's pictures: in its data folder, or the copy an earlier version's uninstall left in Pictures\Zima. Only by path, so it
 /// also answers for a file that is already gone.
 fn is_ours(p: &std::path::Path) -> bool {
     let kept = p.file_name().and_then(|n| n.to_str()).is_some_and(is_kept_name) && p.parent().and_then(|d| d.file_name()).is_some_and(|d| d == "Zima");
@@ -250,39 +271,23 @@ fn file_uri(path: &std::path::Path) -> String {
     out
 }
 
-/// Zima is leaving (uninstaller, `zima --restore-taskbar`, the crash guardian) or its moving wallpaper stopped: the
-/// desktop keeps its picture. A Zima picture lives in Zima's data folder, which can go with the app, so it is copied to
-/// Pictures\Zima first and applied from there. Applying (even the same picture) also makes Explorer repaint the
-/// desktop layer the moving wallpaper was drawn in: killed with Zima, it left a black or frozen desktop.
-pub fn keep_after_zima() {
+/// Uninstall: the user's own picture is back, and the copies of Zima's that earlier versions left in Pictures\Zima go.
+pub fn restore_after_zima() {
+    if !matches!(restore(), Ok(true)) {
+        // Theirs is already on screen: applied again, so Explorer repaints what a moving wallpaper was drawn over.
+        repaint_desktop();
+    }
     #[cfg(windows)]
-    {
-        let Some(current) = current_path() else { return };
-        let target = if current.starts_with(folder()) {
-            let Some(pictures) = pictures_dir() else { return };
-            let dir = pictures.join("Zima");
-            if std::fs::create_dir_all(&dir).is_err() {
-                return;
+    if let Some(dir) = pictures_dir().map(|p| p.join("Zima")) {
+        let shown = shown_path();
+        for item in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let p = item.path();
+            if shown.as_ref() != Some(&p) && p.file_name().and_then(|n| n.to_str()).is_some_and(is_kept_name) {
+                let _ = std::fs::remove_file(p);
             }
-            let stamp = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-            let kept = dir.join(kept_name(stamp));
-            if std::fs::copy(&current, &kept).is_err() {
-                return;
-            }
-            // Earlier copies are no longer on screen.
-            if let Ok(read) = std::fs::read_dir(&dir) {
-                for item in read.flatten() {
-                    let p = item.path();
-                    if p != kept && p.file_name().and_then(|n| n.to_str()).is_some_and(is_kept_name) {
-                        let _ = std::fs::remove_file(p);
-                    }
-                }
-            }
-            kept
-        } else {
-            current
-        };
-        let _ = apply(&target);
+        }
+        // Only when empty (a restored wallpaper lives there too).
+        let _ = std::fs::remove_dir(dir);
     }
 }
 
@@ -294,13 +299,12 @@ pub fn repaint_desktop() {
     }
 }
 
-/// A new name each time (Windows shows a cached picture for a path it already knows).
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(test)]
 fn kept_name(stamp: u128) -> String {
     format!("Zima wallpaper {stamp}.jpg")
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+/// `Zima wallpaper 1765000000000.jpg`: what earlier versions called the copy they left behind.
 fn is_kept_name(name: &str) -> bool {
     name.strip_prefix("Zima wallpaper ").and_then(|r| r.strip_suffix(".jpg")).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }

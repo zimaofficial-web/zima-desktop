@@ -43,12 +43,44 @@ const TRAY_ID: &str = "zima-tray";
 /// `zima --restore-taskbar`: put the Windows taskbar back as it was, then exit (no window, no single-instance check).
 pub const RESTORE_TASKBAR_FLAG: &str = "--restore-taskbar";
 
-/// `zima --restore-taskbar` (the uninstaller runs it after closing Zima): the taskbar back as it was before Zima, and
-/// the desktop keeps its picture once Zima's files are gone, and the lock screen gets the user's own picture back.
+/// `zima --restore-taskbar` (run after Zima is closed for a newer version): the taskbar back as it was before Zima. The
+/// wallpaper, lock screen and desktop stay as the user has them, the next version takes over from here.
 pub fn restore_taskbar() {
     taskbar::repair_standalone();
-    wallpaper::keep_after_zima();
+    wallpaper::repaint_desktop();
+}
+
+/// `zima --leave`: the uninstaller, once Zima is closed and before its files go.
+pub const LEAVE_FLAG: &str = "--leave";
+
+/// Windows as it was before Zima: taskbar, wallpaper, lock screen picture and tips, desktop icons, start with Windows.
+/// Settings that are kept for a later install no longer claim a wallpaper or lock screen that isn't there.
+pub fn leave() {
+    taskbar::repair_standalone();
+    wallpaper::restore_after_zima();
     lockscreen::restore_after_zima();
+    desktop_icons::restore_after_zima();
+    let _ = win32::set_launch_at_login(false);
+    if let Ok(db) = Db::open() {
+        let mut settings = Settings::load(&db);
+        settings.zima_wallpaper = String::new();
+        settings.lock_screen = String::new();
+        settings.lock_screen_clean = false;
+        let _ = settings.save(&db);
+    }
+}
+
+/// Development builds, `zima --probe-changes <picture.jpg>`: makes the changes `--leave` has to undo (CI).
+#[cfg(debug_assertions)]
+pub fn probe_changes(picture: &str) {
+    let bytes = std::fs::read(picture).expect("the picture");
+    println!("wallpaper {:?}", wallpaper::save_and_apply(&bytes));
+    #[cfg(windows)]
+    {
+        println!("tidy {:?}", desktop_icons::tidy());
+        println!("hide {:?}", desktop_icons::set_icons(false));
+    }
+    println!("tips {:?}", tauri::async_runtime::block_on(lockscreen::set_lock_screen_clean(true)));
 }
 
 /// Entry point of the out-of-process taskbar guardian (see win32/guardian.rs).

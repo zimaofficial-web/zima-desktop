@@ -127,6 +127,14 @@ jobs:
       - name: Show the lock screen, and check that touching it locks Windows
         shell: pwsh
         run: pwsh scripts/windows-lock.ps1 src-tauri/target/debug/zima.exe smoke-out/lock
+      - name: Install, change Windows, upgrade and uninstall, and check everything is put back
+        if: always()
+        shell: pwsh
+        run: |
+          '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content nsis-only.json
+          npx tauri bundle --debug --bundles nsis --config nsis-only.json
+          if ($LASTEXITCODE) { exit 1 }
+          pwsh scripts/windows-uninstall.ps1 (Get-ChildItem src-tauri/target/debug/bundle/nsis/*-setup.exe)[0].FullName smoke-out/uninstall
       - if: always()
         uses: actions/upload-artifact@v4
         with:

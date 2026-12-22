@@ -7,12 +7,12 @@
 use windows::Win32::Foundation::POINT;
 use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider};
 use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+use windows::Win32::UI::Shell::Common::{ITEMIDLIST, STRRET};
 use windows::Win32::UI::Shell::{
-    IEnumIDList, IFolderView, IShellBrowser, IShellWindows, ILGetSize, SID_STopLevelBrowser, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
+    IEnumIDList, IFolderView, IShellBrowser, IShellFolder, IShellWindows, ILGetSize, SHGDN_FORPARSING, SID_STopLevelBrowser, StrRetToStrW, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
     SWFO_NEEDDISPATCH, ShellWindows,
 };
-use windows::core::Interface;
+use windows::core::{Interface, PWSTR};
 
 /// Each desktop item (its ID list, copied) and where it sat.
 pub struct Layout {
@@ -73,6 +73,60 @@ pub fn snapshot() -> Option<Layout> {
         }
         (!items.is_empty()).then_some(Layout { items })
     })
+}
+
+/// Every desktop icon's name (its full path, or the shell's id for This PC and the like) and position. By name, not ID
+/// list: an ID list also holds the item's size and date, so it no longer matches once the file has changed.
+pub fn named_positions() -> Option<Vec<(String, i32, i32)>> {
+    on_desktop(|view| unsafe {
+        if auto_arranged(view) {
+            return None;
+        }
+        let mut out = Vec::new();
+        each_named(view, |name, pidl| {
+            if let Ok(p) = view.GetItemPosition(pidl) {
+                out.push((name, p.x, p.y));
+            }
+        });
+        Some(out)
+    })
+}
+
+/// Moves the named icons there; names no longer on the desktop are skipped.
+pub fn place(positions: Vec<(String, i32, i32)>) {
+    on_desktop(move |view| unsafe {
+        if auto_arranged(view) {
+            return None;
+        }
+        each_named(view, |name, pidl| {
+            if let Some((_, x, y)) = positions.iter().find(|(n, _, _)| *n == name) {
+                let _ = view.SelectAndPositionItems(1, &pidl, Some(&POINT { x: *x, y: *y }), SVSI_POSITIONITEM.0 as u32);
+            }
+        });
+        Some(())
+    });
+}
+
+unsafe fn each_named(view: &IFolderView, mut f: impl FnMut(String, *const ITEMIDLIST)) {
+    unsafe {
+        let (Ok(folder), Ok(list)) = (view.GetFolder::<IShellFolder>(), view.Items::<IEnumIDList>(SVGIO_ALLVIEW)) else { return };
+        for _ in 0..10_000 {
+            let mut one = [std::ptr::null_mut::<ITEMIDLIST>()];
+            let mut fetched = 0u32;
+            if list.Next(&mut one, Some(&mut fetched)).is_err() || fetched == 0 {
+                break;
+            }
+            let pidl = one[0] as *const ITEMIDLIST;
+            let mut raw = STRRET::default();
+            let mut text = PWSTR::null();
+            if folder.GetDisplayNameOf(pidl, SHGDN_FORPARSING, &mut raw).is_ok() && StrRetToStrW(&mut raw, Some(pidl), &mut text).is_ok() {
+                let name = text.to_string().unwrap_or_default();
+                CoTaskMemFree(Some(text.0 as _));
+                f(name, pidl);
+            }
+            CoTaskMemFree(Some(pidl as _));
+        }
+    }
 }
 
 impl Layout {

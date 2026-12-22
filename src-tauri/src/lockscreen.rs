@@ -6,7 +6,7 @@
 //!   it on the sign-in screen);
 //! - `set_lock_screen_clean`: Windows' tips and fun facts off (the user's own values are kept and put back).
 //! The user's own picture is copied aside the first time, and `restore_lock_screen` (Settings, or the uninstaller
-//! through `zima --restore-taskbar`) puts it back. Other systems: nothing (the interface doesn't offer it there).
+//! through `zima --leave`) puts it back. Other systems: nothing (the interface doesn't offer it there).
 
 use std::path::PathBuf;
 
@@ -113,7 +113,7 @@ fn standard_picture() -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
-/// Uninstall (`zima --restore-taskbar`): the user's picture and Windows' tips back, nothing of Zima left behind.
+/// Uninstall (`zima --leave`): the user's picture and Windows' tips back, nothing of Zima left behind.
 pub fn restore_after_zima() {
     let _ = restore();
     let _ = clean::set(false);
