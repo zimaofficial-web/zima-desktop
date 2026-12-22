@@ -32,15 +32,20 @@ pub async fn wallpaper_sample() -> Option<WallpaperSample> {
     tauri::async_runtime::spawn_blocking(sample).await.ok().flatten()
 }
 
+/// What identifies the wallpaper's current picture (path, size, modified time), and its size.
+fn stamp_of(path: &std::path::Path) -> Option<(String, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
+    Some((format!("{}|{}|{}", path.display(), meta.len(), modified), meta.len()))
+}
+
 fn sample() -> Option<WallpaperSample> {
     let path = current_path()?;
-    let meta = std::fs::metadata(&path).ok()?;
-    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
-    let stamp = format!("{}|{}|{}", path.display(), meta.len(), modified);
+    let (stamp, size) = stamp_of(&path)?;
     if let Some(hit) = CACHE.lock().as_ref().filter(|c| c.stamp == stamp) {
         return Some(hit.clone());
     }
-    if meta.len() > MAX_BYTES {
+    if size > MAX_BYTES {
         return None;
     }
     let bytes = std::fs::read(&path).ok()?;
@@ -59,10 +64,25 @@ pub async fn wallpaper_picture() -> tauri::ipc::Response {
     tauri::ipc::Response::new(bytes)
 }
 
+/// The last picture made, kept: a 4K wallpaper takes too long to prepare once the lock screen is already up.
+static PICTURE: Mutex<Option<(String, Vec<u8>)>> = Mutex::new(None);
+
+/// Has the lock screen's picture ready before it is needed. Cheap when the wallpaper hasn't changed.
+pub fn prepare_picture() {
+    let _ = sample();
+    let _ = picture();
+}
+
 fn picture() -> Option<Vec<u8>> {
     const MAX_SIDE: u32 = 2560;
     let path = current_path()?;
-    if std::fs::metadata(&path).ok()?.len() > MAX_BYTES {
+    let (stamp, size) = stamp_of(&path)?;
+    // Held while preparing: a lock screen that opens meanwhile waits for this one instead of making a second.
+    let mut kept = PICTURE.lock();
+    if let Some((_, bytes)) = kept.as_ref().filter(|(s, _)| *s == stamp) {
+        return Some(bytes.clone());
+    }
+    if size > MAX_BYTES {
         return None;
     }
     let mut picture = image::load_from_memory(&std::fs::read(&path).ok()?).ok()?;
@@ -72,6 +92,7 @@ fn picture() -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88);
     picture.to_rgb8().write_with_encoder(encoder).ok()?;
+    *kept = Some((stamp, out.clone()));
     Some(out)
 }
 

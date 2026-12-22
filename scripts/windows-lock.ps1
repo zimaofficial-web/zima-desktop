@@ -27,14 +27,23 @@ function Locks { if (Test-Path $log) { @(Select-String -Path $log -Pattern "dry 
 $env:ZIMA_PROBE_LOCK = "1"; $env:ZIMA_POWER_DRY_RUN = "1"
 Remove-Item Env:ZIMA_PROBE_DOCK, Env:ZIMA_PROBE_TASKBAR -ErrorAction SilentlyContinue
 $fail = @()
+# A wallpaper of one plain colour, 4K like a real one: the lock screen has to be made of it.
+Add-Type -Namespace Zima -Name Wl -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SystemParametersInfoW")] public static extern bool SetWall(uint a, uint n, string p, uint f);'
+$wall = Join-Path $env:TEMP "lock-wall.jpg"
+$b = New-Object System.Drawing.Bitmap 3840, 2160; $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::FromArgb(0, 60, 220))
+$b.Save($wall, [System.Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $b.Dispose()
+[void][Zima.Wl]::SetWall(0x14, 0, $wall, 3)
 foreach ($way in "key", "other-window") {
   $before = Locks
   $p = Start-Process -FilePath $Exe -PassThru
   $up = $false
   foreach ($i in 1..90) { Start-Sleep -Milliseconds 500; if (PageUp $p.Id) { $up = $true; break } }
   if (-not $up) { $fail += "${way}: the lock screen never came to the front" }
-  Start-Sleep -Seconds 6
+  Start-Sleep -Seconds 2
   Shot "$way-up"
+  $seen = New-Object System.Drawing.Bitmap (Join-Path $Out "$way-up.png"); $px = $seen.GetPixel(40, 40); $seen.Dispose()
+  if ($px.B -lt 90 -or $px.B -lt 2 * $px.R) { $fail += "${way}: the wallpaper isn't behind the lock screen after 2 s ($px)" }
+  Start-Sleep -Seconds 4
   if ($up -and -not (PageUp $p.Id)) { $fail += "${way}: the lock screen left by itself" }
   if ((Locks) -ne $before) { $fail += "${way}: Windows was locked before anyone touched it" }
   if ($way -eq "key") { [System.Windows.Forms.SendKeys]::SendWait(" ") } else { $n = Start-Process notepad -PassThru; Start-Sleep 2; try { (New-Object -ComObject WScript.Shell).AppActivate($n.Id) | Out-Null } catch {} }

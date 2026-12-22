@@ -244,11 +244,14 @@ mod locking {
             let mut armed = true;
             loop {
                 std::thread::sleep(Duration::from_secs(3));
-                let minutes = {
+                let (minutes, wallpaper) = {
                     let state = app.state::<AppState>();
                     let s = state.settings.read();
-                    if s.cover_lock { s.cover_idle } else { 0 }
+                    (if s.cover_lock { s.cover_idle } else { 0 }, s.cover_lock && s.cover_background == "wallpaper")
                 };
+                if wallpaper {
+                    crate::wallpaper::prepare_picture();
+                }
                 let idle = crate::win32::screen_time::idle_ms();
                 if minutes == 0 || idle < minutes.saturating_mul(60_000) {
                     armed = true;
