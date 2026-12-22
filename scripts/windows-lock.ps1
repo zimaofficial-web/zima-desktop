@@ -1,6 +1,7 @@
 # Lock screen test (CI): starts a debug Zima that shows its lock screen after 20 s (ZIMA_PROBE_LOCK), with locking only
 # written to exit.log (ZIMA_POWER_DRY_RUN: a really locked runner could not go on). The page must cover the screen, stay
-# until it is touched, then ask Windows to lock exactly once and go. Run three times: a key, another window in front, a key again.
+# until it is touched, then ask Windows to lock exactly once and go. Run four times: a key, another window in front,
+# a key again, and a key on a page with no code in it ("dead"): one that never loads must not trap anyone.
 # Usage: pwsh scripts/windows-lock.ps1 <zima.exe> <output folder>
 param([string]$Exe, [string]$Out)
 $ErrorActionPreference = "Stop"
@@ -33,7 +34,8 @@ $wall = Join-Path $env:TEMP "lock-wall.jpg"
 $b = New-Object System.Drawing.Bitmap 3840, 2160; $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::FromArgb(0, 60, 220))
 $b.Save($wall, [System.Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $b.Dispose()
 [void][Zima.Wl]::SetWall(0x14, 0, $wall, 3)
-foreach ($way in "key", "other-window", "key-again") {
+foreach ($way in "key", "other-window", "key-again", "key-dead") {
+  $env:ZIMA_PROBE_LOCK = if ($way -eq "key-dead") { "dead" } else { "1" }
   $before = Locks
   $p = Start-Process -FilePath $Exe -PassThru
   $up = $false
@@ -42,7 +44,7 @@ foreach ($way in "key", "other-window", "key-again") {
   Start-Sleep -Seconds 2
   Shot "$way-up"
   $seen = New-Object System.Drawing.Bitmap (Join-Path $Out "$way-up.png"); $px = $seen.GetPixel(40, 40); $seen.Dispose()
-  if ($px.B -lt 90 -or $px.B -lt 2 * $px.R) { $fail += "${way}: the wallpaper isn't behind the lock screen after 2 s ($px)" }
+  if ($way -ne "key-dead" -and ($px.B -lt 90 -or $px.B -lt 2 * $px.R)) { $fail += "${way}: the wallpaper isn't behind the lock screen after 2 s ($px)" }
   Start-Sleep -Seconds 4
   if ($up -and -not (PageUp $p.Id)) { $fail += "${way}: the lock screen left by itself" }
   if ((Locks) -ne $before) { $fail += "${way}: Windows was locked before anyone touched it" }
@@ -55,6 +57,20 @@ foreach ($way in "key", "other-window", "key-again") {
   if ($n) { Stop-Process -Id $n.Id -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 2
 }
+# A PC too slow to open the page in time: Windows is locked without it, and the late page must not stay on the desktop.
+$env:ZIMA_PROBE_LOCK = "slow"
+$before = Locks
+$p = Start-Process -FilePath $Exe -PassThru
+$locked = $false
+foreach ($i in 1..100) { Start-Sleep -Milliseconds 500; if ((Locks) -gt $before) { $locked = $true; break } }
+if (-not $locked) { $fail += "slow: Windows was not locked while the page was still opening" }
+$seen = 0
+foreach ($i in 1..30) { Start-Sleep -Milliseconds 500; if (PageUp $p.Id) { $seen++ } else { $seen = 0 } }
+Shot "slow-after"
+if ($seen -gt 0) { $fail += "slow: the late lock screen stayed on the desktop" }
+if ((Locks) -ne $before + 1) { $fail += "slow: expected 1 lock, got $((Locks) - $before)" }
+if ($p.HasExited) { $fail += "slow: Zima ended" }
+Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 $fail | ForEach-Object { Write-Host "FAIL $_" }
 if ($fail.Count -gt 0) { exit 1 }
 Write-Host "lock screen: ok"
