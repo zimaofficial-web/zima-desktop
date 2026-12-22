@@ -23,7 +23,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { WindowsButton } from "./SystemMenu";
-import { LiveIsland } from "./LiveIsland";
+import { IslandFace, LiveIsland } from "./LiveIsland";
 import { openSettings, WidgetBoundary } from "./ui";
 import { createPortal } from "react-dom";
 import { getHub, useHub } from "../engine/DataHub";
@@ -32,6 +32,7 @@ import { LANGUAGES, useI18n } from "../i18n";
 import { pushDragCapture, useHitRegion } from "../lib/hitRegions";
 import { GLASS_BULGE, MAG_HEADROOM, attachMagnifier } from "../lib/magnify";
 import { patchSettings, useSettings } from "../lib/hooks";
+import { useIslandBar, useIslandMorph } from "../lib/islandBar";
 import { broadcast, ipc, isExtraDock, subscribe, type HitRect } from "../lib/ipc";
 import { setMiniPlayerSpot } from "../widgets/MediaController";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -140,7 +141,9 @@ export function DockContainer() {
   const fullscreen = useHub((s) => s.fullscreen);
   // « Distance du bord »: the backend sized the window with this margin (`dock:layout`), the setting until it says.
   // « Pleine largeur »: a top / bottom bar across the whole edge, flush with it, square corners (like the taskbar).
-  const full = !vertical && (settings?.fullWidth ?? false);
+  // « Island as taskbar »: the bar is a small pill that opens into the taskbar (lib/islandBar.ts). Not on a side dock.
+  const island = !vertical && (settings?.islandTaskbar ?? false);
+  const full = !vertical && !island && (settings?.fullWidth ?? false);
   const edgeGap = useHub((s) => s.dockLayout?.edgeMargin) ?? (full ? 0 : settings?.dockOffset ?? 10);
   const [layout, setLayout] = useState<LayoutItem[] | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -202,6 +205,10 @@ export function DockContainer() {
   const scrollTarget = useRef<number | null>(null);
   const scrollAnim = useRef(0);
 
+  const { open: islandOpen, openNow: openIsland } = useIslandBar(pillRef, island, !!drag || !!menu || searchPalette);
+  const islandClosed = island && !islandOpen;
+  useIslandMorph(pillRef, island, islandOpen, position === "bottom" ? "bottom" : "top");
+
   useHitRegion(pillRef, !fullscreen);
   useHitRegion(headroomRef, !fullscreen && magnifying);
 
@@ -214,7 +221,8 @@ export function DockContainer() {
   // « Effet de bulle »: solid themes also run the shader (over a flat colour) so their capsule can swell.
   const bulgeOn = settings?.glassBulge ?? true;
   // Fully transparent: no shader at all (it would paint a capsule), so no capture and no bulge either.
-  const glass = !clear && theme.id !== "transparent" && (theme.usesGlassShader || bulgeOn);
+  // The island is one opaque black pill: no capture of the desktop, which every step of its opening would restart.
+  const glass = !island && !clear && theme.id !== "transparent" && (theme.usesGlassShader || bulgeOn);
   // Extra docks paint the theme's surface unless « Verre liquide sur tous les écrans » gives them their own capture.
   // Snapshot mode (« Visible dans les captures ») has none for them (extra_loop): waiting for a frame left them on the
   // CSS fallback, without the shader and its bulge.
@@ -243,11 +251,11 @@ export function DockContainer() {
   }, [settings?.theme, settings?.glassFrostLevel, refraction, flat, settings?.barOutline]);
   // Settings › Apparence dial; cards stay concentric (radius − padding − 1, never below 8).
   // Never rounder than a full capsule: the SDF and the concentric cards both assume r <= height / 2.
-  const dockRadius = full ? 0 : Math.min(settings?.dockRadius ?? size.radius, size.height / 2);
+  const dockRadius = full ? 0 : island ? size.height / 2 : Math.min(settings?.dockRadius ?? size.radius, size.height / 2);
 
   useEffect(() => {
-    if (clear) setGlassActive(false);
-  }, [clear]);
+    if (clear || island) setGlassActive(false);
+  }, [clear, island]);
 
   // Until the first desktop frame the bar wears its theme tint: the dark smoke read as a black bar for a second or
   // two on slow PCs (#10). It comes only when no frame arrives at all (no capture), so the text stays readable.
@@ -706,6 +714,7 @@ export function DockContainer() {
     padding: vertical ? "var(--lb-padding-x) var(--lb-padding)" : "var(--lb-padding) var(--lb-padding-x)",
     maxWidth: "100%",
     maxHeight: "100%",
+    ...(islandClosed && { height: "auto", padding: 0, overflow: "hidden" }),
     // Exit: quick ease-in sink toward the edge with a soft blur (done before the backend's 300 ms
     // SW_HIDE). Entry: slightly longer rise with a small overshoot, scaled from the docked edge.
     transform: hidden
@@ -747,9 +756,10 @@ export function DockContainer() {
     >
       <div
         ref={pillRef}
-        className={`lb-pill pointer-events-auto relative flex items-center${vertical ? " flex-col" : ""}${clear ? " lb-clear" : ""}`}
+        className={`lb-pill pointer-events-auto relative flex items-center${vertical ? " flex-col" : ""}${clear && !island ? " lb-clear" : ""}`}
         data-orient={vertical ? "vertical" : undefined}
         data-full={full ? position : undefined}
+        data-island={island ? (islandOpen ? "open" : "closed") : undefined}
         data-outline={settings?.barOutline === false ? "off" : undefined}
         data-ambient={ambient.length > 0 ? "on" : "off"}
         data-glass={glass && glassActive ? (solid ? "solid" : "live") : undefined}
@@ -787,7 +797,8 @@ export function DockContainer() {
           style={{ [position]: 0, [INNER_SIDE[position]]: -MAG_HEADROOM }}
         />
         <WindowsButton />
-        <LiveIsland position={position} />
+        {islandClosed && <IslandFace onOpen={openIsland} />}
+        {!island && <LiveIsland position={position} />}
         <div ref={magLabelRef} className="lb-mag-label" style={position === "bottom" ? { bottom: `calc(100% + ${MAG_HEADROOM}px)` } : { top: `calc(100% + ${MAG_HEADROOM}px)` }} />
         {/* Vertical headroom inside the horizontal scroller so magnified icons are not clipped. */}
         <div

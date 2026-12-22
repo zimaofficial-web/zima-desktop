@@ -228,7 +228,7 @@ export function ProviderState(props: {
 const OPEN_MS = 180;
 const CLOSE_MS = 120;
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 

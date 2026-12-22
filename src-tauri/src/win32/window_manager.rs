@@ -1644,7 +1644,7 @@ pub fn start_fullscreen_watch(app: AppHandle) {
             let mut last_monitor_count = 0usize;
             let mut dwm = super::compositor::RestartWatch::default();
             loop {
-                let auto_on = app.state::<AppState>().settings.read().auto_hide_dock;
+                let auto_on = app.state::<AppState>().settings.read().slides_away();
                 let foreground_changed = wait_foreground_change(if auto_on { auto_poll.min(FULLSCREEN_POLL) } else { FULLSCREEN_POLL });
 
                 let Some(dock) = app.get_webview_window("dock") else { continue };
@@ -1694,7 +1694,7 @@ pub fn start_fullscreen_watch(app: AppHandle) {
                 let (enabled, auto_on, edge, dwell_on) = {
                     let s = app.state::<AppState>();
                     let s = s.settings.read();
-                    (s.hide_on_fullscreen, s.auto_hide_dock, DockEdge::parse(&s.position), s.fullscreen_dwell_reveal)
+                    (s.hide_on_fullscreen, s.slides_away(), DockEdge::parse(&s.position), s.fullscreen_dwell_reveal)
                 };
                 // The fullscreen rule keeps its own cadence even while auto-hide polls at 35 ms.
                 if foreground_changed || last_fullscreen_check.elapsed() >= FULLSCREEN_POLL {

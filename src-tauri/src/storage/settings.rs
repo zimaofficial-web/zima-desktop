@@ -539,7 +539,17 @@ impl Settings {
 
     /// The liquid-glass backdrop is captured only while the bar itself is drawn: Mode Clear removes it.
     pub fn uses_glass_capture(&self) -> bool {
-        matches!(self.theme.as_str(), "liquid-glass" | "matte-glass") && !self.clear_mode
+        matches!(self.theme.as_str(), "liquid-glass" | "matte-glass") && !self.clear_mode && !self.island_bar()
+    }
+
+    /// The bar is the small island pill (top / bottom docks only), which stays on screen and is never glass.
+    pub fn island_bar(&self) -> bool {
+        self.island_taskbar && !matches!(self.position.as_str(), "left" | "right")
+    }
+
+    /// Does the dock slide away when the cursor leaves it? The island never does: closed, it is already out of the way.
+    pub fn slides_away(&self) -> bool {
+        self.auto_hide_dock && !self.island_bar()
     }
 
     /// The dock's band comes off the work area: « Réserver l'espace » with a dock that stays on screen.
@@ -558,13 +568,13 @@ impl Settings {
             || self.monitor != previous.monitor
             || self.dock_all_monitors != previous.dock_all_monitors
             || self.dock_offset != previous.dock_offset
-            || self.full_width != previous.full_width
+            || self.full_bar() != previous.full_bar()
             || self.reserves_space() != previous.reserves_space()
     }
 
     /// A full-width bar: the setting on a top / bottom dock (side docks stay columns).
     pub fn full_bar(&self) -> bool {
-        self.full_width && !matches!(self.position.as_str(), "left" | "right")
+        self.full_width && !self.island_bar() && !matches!(self.position.as_str(), "left" | "right")
     }
 
     /// The dock's distance from its screen edge, logical px: a full-width bar sits flush with it.
@@ -629,6 +639,15 @@ mod tests {
         let (loaded, _) = Settings::parse(&format!(r#"{{"customCss":"{}"}}"#, "a".repeat(MAX_CUSTOM_CSS + 10)));
         assert_eq!(loaded.custom_css.len(), MAX_CUSTOM_CSS);
         assert!(!Settings::default().monitor_pinned, "the dock keeps following the cursor until a screen is picked");
+    }
+
+    #[test]
+    fn the_island_bar_stays_on_screen_and_is_never_glass() {
+        let island = Settings { island_taskbar: true, position: "top".into(), auto_hide_dock: true, full_width: true, ..Settings::default() };
+        assert!(island.island_bar() && !island.slides_away() && !island.full_bar() && !island.uses_glass_capture());
+        let side = Settings { position: "left".into(), ..island.clone() };
+        assert!(!side.island_bar() && side.slides_away());
+        assert!(Settings { island_taskbar: false, ..island }.slides_away());
     }
 
     #[test]

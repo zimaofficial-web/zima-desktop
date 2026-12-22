@@ -27,12 +27,7 @@ function flush(): void {
     rects.push([r.left, r.top, r.width, r.height]);
   }
   const capture = captureCount > 0;
-  const active = document.activeElement;
-  // Only fields you type in hold the dock: a file / checkbox / colour input keeps focus after use (the image
-  // frame's file picker did) and would keep an auto-hiding dock shown forever.
-  const textInput = active instanceof HTMLInputElement && !["file", "checkbox", "radio", "button", "submit", "range", "color"].includes(active.type);
-  const typing = document.hasFocus() && (textInput || active instanceof HTMLTextAreaElement);
-  const hold = capture || typing || [...holdElements].some((el) => el.isConnected);
+  const hold = isHeld();
   const cssWidth = window.innerWidth;
   const key = JSON.stringify([rects, capture, hold, cssWidth]);
   if (key === lastSent) return;
@@ -40,6 +35,16 @@ function flush(): void {
   void ipc.setHitRegions(rects, capture, hold, cssWidth).catch(() => {
     lastSent = "";
   });
+}
+
+/** A flyout, menu or drag is open, or a text field is being typed in: the dock must not hide (or close its island). */
+export function isHeld(): boolean {
+  const active = document.activeElement;
+  // Only fields you type in hold the dock: a file / checkbox / colour input keeps focus after use (the image
+  // frame's file picker did) and would keep an auto-hiding dock shown forever.
+  const textInput = active instanceof HTMLInputElement && !["file", "checkbox", "radio", "button", "submit", "range", "color"].includes(active.type);
+  const typing = document.hasFocus() && (textInput || active instanceof HTMLTextAreaElement);
+  return captureCount > 0 || typing || [...holdElements].some((el) => el.isConnected);
 }
 
 export function scheduleHitFlush(): void {
