@@ -1108,7 +1108,7 @@ function AppearanceTab({ s }: { s: Settings }) {
         <Row label={t("island.title")} hint={t("island.hint")}>
           <Toggle label={t("island.title")} checked={s.dynamicIsland} onChange={(v) => update((x) => ({ ...x, dynamicIsland: v }))} />
         </Row>
-        <Row label={td("island.taskbar", "Island as taskbar")} hint={td("island.taskbarHint", "The taskbar becomes a small island with the time and your music. Point at it and it opens into the full bar. It stays on screen, even with auto-hide on. Top or bottom only.")}>
+        <Row label={td("island.taskbar", "Island as taskbar")} hint={td("island.taskbarHint", "The taskbar becomes a small island with the time and your music. Point at it and it grows into a card with your music, apps and controls. It stays on screen, even with auto-hide on. Top or bottom only.")}>
           <Toggle label={td("island.taskbar", "Island as taskbar")} checked={s.islandTaskbar ?? false} onChange={(v) => update((x) => ({ ...x, islandTaskbar: v }))} />
         </Row>
         <Row label={t("desk.title")} hint={t("desk.hint")}>

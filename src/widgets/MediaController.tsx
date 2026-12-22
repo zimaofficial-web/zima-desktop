@@ -179,12 +179,12 @@ function sourceSession(apps: AppAudio[], sourceApp: string): AppAudio | undefine
 }
 
 /** Position now: the player's last report advanced by the time spent playing since. */
-function livePosition(media: MediaState, now: number): number {
+export function livePosition(media: MediaState, now: number): number {
   const elapsed = media.status === "Playing" && media.positionAt > 0 ? Math.max(0, now - media.positionAt) : 0;
   return Math.min(media.durationMs, media.positionMs + elapsed);
 }
 
-function SeekBar({ media, onError }: { media: MediaState; onError: (message: string) => void }) {
+export function SeekBar({ media, onError }: { media: MediaState; onError: (message: string) => void }) {
   const { t } = useI18n();
   const preview = usePreview();
   const playing = media.status === "Playing";

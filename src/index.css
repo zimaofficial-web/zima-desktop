@@ -569,6 +569,153 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
 .lb-pill[data-island="closed"] > :not(.lb-island-face, .lb-ambient, .lb-rhythm) {
   display: none !important;
 }
+.lb-pill[data-island="closed"] {
+  border-radius: 999px;
+}
+.lb-pill[data-island="open"] {
+  --lb-height: 58px;
+  --lb-padding: 4px;
+  --lb-gap: 8px;
+  --lb-card-radius: 16px;
+  --lb-icon: 34px;
+  /* Six units and their gaps across the card. */
+  --lb-unit: calc((min(476px, 100vw - 56px) - 5 * var(--lb-gap)) / 6);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: min(510px, calc(100vw - 20px));
+  padding: 14px 16px 16px;
+  box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.65);
+}
+.lb-pill[data-island="open"] > .lb-desktop-strip,
+.lb-pill[data-island="open"] > .lb-mag-label,
+.lb-pill[data-page="music"] > .lb-strip,
+.lb-pill[data-page="apps"] [data-instance]:not([data-group="apps"]),
+.lb-pill[data-page="controls"] [data-instance]:not([data-group="controls"]) {
+  display: none !important;
+}
+.lb-pill[data-island="open"] > .lb-winbtn {
+  position: absolute;
+  top: 14px;
+  inset-inline-start: 16px;
+  width: 38px !important;
+  height: 38px !important;
+}
+/* Head and tabs stay on the screen-edge side: a page of another height never moves them from under the pointer. */
+.lb-pill[data-island="open"][data-edge="bottom"] {
+  flex-direction: column-reverse;
+  padding: 16px 16px 14px;
+}
+.lb-pill[data-island="open"][data-edge="bottom"] > .lb-winbtn {
+  top: auto;
+  bottom: 14px;
+}
+.lb-island-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  padding-inline-start: 50px;
+}
+.lb-island-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+}
+.lb-island-tabs button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  color: var(--lb-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.lb-island-tabs button:hover {
+  color: var(--lb-text);
+}
+.lb-island-tabs button[aria-selected="true"] {
+  color: var(--lb-text);
+  background: rgb(255 255 255 / 0.18);
+}
+.lb-pill[data-island="open"] > .lb-strip {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--lb-gap);
+  max-height: 320px;
+  overflow: hidden auto;
+}
+.lb-pill[data-island="open"] [data-instance] {
+  height: auto;
+}
+.lb-pill[data-island="open"] [data-group="apps"],
+.lb-pill[data-island="open"] [data-widget="search"] > .lb-card,
+.lb-pill[data-island="open"] [data-widget="apps"] > div {
+  width: 100% !important;
+}
+/* Search first, then the apps in rows. */
+.lb-pill[data-island="open"] [data-widget="search"] {
+  order: -1;
+}
+.lb-pill[data-island="open"] [data-mag-group="apps"] {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  height: auto;
+}
+.lb-pill[data-island="open"] [data-app-id] {
+  width: 52px !important;
+  height: 52px;
+}
+.lb-pill[data-island="open"] .lb-apps-sep {
+  display: none;
+}
+.lb-island-player {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  animation: lb-island-text 260ms ease both;
+}
+.lb-island-glow {
+  position: absolute;
+  inset: -10px auto -10px -20px;
+  width: 190px;
+  height: calc(100% + 20px);
+  object-fit: cover;
+  opacity: 0.45;
+  filter: blur(34px) saturate(160%);
+  pointer-events: none;
+}
+.lb-island-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 132px;
+  height: 132px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.1);
+}
+.lb-island-player .lb-seek {
+  position: relative;
+  left: 0;
+  right: 0;
+  height: 14px;
+}
+.lb-island-player .lb-seek-track {
+  height: 5px;
+}
 .lb-island-face {
   position: relative;
   display: flex;

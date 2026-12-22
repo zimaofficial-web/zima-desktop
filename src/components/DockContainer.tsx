@@ -23,6 +23,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { LiquidGlassCanvas } from "./LiquidGlassCanvas";
 import { WindowsButton } from "./SystemMenu";
+import { IslandHead, IslandPlayer } from "./IslandCard";
 import { IslandFace, LiveIsland } from "./LiveIsland";
 import { openSettings, WidgetBoundary } from "./ui";
 import { createPortal } from "react-dom";
@@ -32,7 +33,7 @@ import { LANGUAGES, useI18n } from "../i18n";
 import { pushDragCapture, useHitRegion } from "../lib/hitRegions";
 import { GLASS_BULGE, MAG_HEADROOM, attachMagnifier } from "../lib/magnify";
 import { patchSettings, useSettings } from "../lib/hooks";
-import { useIslandBar, useIslandMorph } from "../lib/islandBar";
+import { ISLAND_RADIUS, useIslandBar, useIslandMorph } from "../lib/islandBar";
 import { broadcast, ipc, isExtraDock, subscribe, type HitRect } from "../lib/ipc";
 import { setMiniPlayerSpot } from "../widgets/MediaController";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -141,7 +142,7 @@ export function DockContainer() {
   const fullscreen = useHub((s) => s.fullscreen);
   // « Distance du bord »: the backend sized the window with this margin (`dock:layout`), the setting until it says.
   // « Pleine largeur »: a top / bottom bar across the whole edge, flush with it, square corners (like the taskbar).
-  // « Island as taskbar »: the bar is a small pill that opens into the taskbar (lib/islandBar.ts). Not on a side dock.
+  // « Island as taskbar »: the bar is a small pill that grows into a card (lib/islandBar.ts). Not on a side dock.
   const island = !vertical && (settings?.islandTaskbar ?? false);
   const full = !vertical && !island && (settings?.fullWidth ?? false);
   const edgeGap = useHub((s) => s.dockLayout?.edgeMargin) ?? (full ? 0 : settings?.dockOffset ?? 10);
@@ -205,9 +206,9 @@ export function DockContainer() {
   const scrollTarget = useRef<number | null>(null);
   const scrollAnim = useRef(0);
 
-  const { open: islandOpen, openNow: openIsland } = useIslandBar(pillRef, island, !!drag || !!menu || searchPalette);
+  const { open: islandOpen, openNow: openIsland, page: islandPage, setPage: setIslandPage } = useIslandBar(pillRef, island, !!drag || !!menu || searchPalette);
   const islandClosed = island && !islandOpen;
-  useIslandMorph(pillRef, island, islandOpen, position === "bottom" ? "bottom" : "top");
+  useIslandMorph(pillRef, island, islandOpen ? islandPage : "closed", position === "bottom" ? "bottom" : "top");
 
   useHitRegion(pillRef, !fullscreen);
   useHitRegion(headroomRef, !fullscreen && magnifying);
@@ -251,7 +252,7 @@ export function DockContainer() {
   }, [settings?.theme, settings?.glassFrostLevel, refraction, flat, settings?.barOutline]);
   // Settings › Apparence dial; cards stay concentric (radius − padding − 1, never below 8).
   // Never rounder than a full capsule: the SDF and the concentric cards both assume r <= height / 2.
-  const dockRadius = full ? 0 : island ? size.height / 2 : Math.min(settings?.dockRadius ?? size.radius, size.height / 2);
+  const dockRadius = full ? 0 : island ? ISLAND_RADIUS : Math.min(settings?.dockRadius ?? size.radius, size.height / 2);
 
   useEffect(() => {
     if (clear || island) setGlassActive(false);
@@ -358,12 +359,12 @@ export function DockContainer() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  const fitKey = JSON.stringify([layout?.map((i) => [i.instanceId, i.span]), viewWidth, settings?.size, settings?.language, vertical, full, settings?.disabledModules]);
+  const fitKey = JSON.stringify([layout?.map((i) => [i.instanceId, i.span]), viewWidth, settings?.size, settings?.language, vertical, full, island, settings?.disabledModules]);
   useLayoutEffect(() => setCompact(new Set()), [fitKey]);
   const fitRef = useRef<() => void>(() => undefined);
   fitRef.current = () => {
     const el = scrollRef.current;
-    if (!el || vertical || !layout) return;
+    if (!el || vertical || island || !layout) return;
     if (el.scrollWidth - el.clientWidth <= 1) return;
     const shown = layout.filter((i) => !settings?.disabledModules?.includes(i.widgetId));
     const next = nextToCompact(shown, compact, (id) => getWidget(id)?.sizes);
@@ -457,7 +458,7 @@ export function DockContainer() {
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const p = pending.current;
     // A side dock is placed from Settings / the menu: no reorder or edge-snap drags there.
-    if (!p || !layout || vertical) return;
+    if (!p || !layout || vertical || island) return;
     // No button down: the release went elsewhere. Cancel instead of letting a hover start (or keep) a drag.
     if ((e.buttons & 1) === 0) {
       if (p.started) finishPointer();
@@ -676,14 +677,15 @@ export function DockContainer() {
   bulgeRef.current = glass && glassActive && bulgeOn ? GLASS_BULGE : 0;
   useEffect(() => {
     const pill = pillRef.current;
-    if (!pill) return;
+    // The island's icons sit in rows inside a card: nothing to swell into.
+    if (!pill || island) return;
     return attachMagnifier(pill, {
       edge: () => positionRef.current,
       bulge: () => bulgeRef.current,
       label: magLabelRef.current,
       onActiveChange: setMagnifying,
     });
-  }, []);
+  }, [island]);
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -714,7 +716,9 @@ export function DockContainer() {
     padding: vertical ? "var(--lb-padding-x) var(--lb-padding)" : "var(--lb-padding) var(--lb-padding-x)",
     maxWidth: "100%",
     maxHeight: "100%",
-    ...(islandClosed && { height: "auto", padding: 0, overflow: "hidden" }),
+    // Its card's padding, columns and tile sizes: index.css.
+    ...(island && { height: undefined, padding: undefined }),
+    ...(islandClosed && { overflow: "hidden" }),
     // Exit: quick ease-in sink toward the edge with a soft blur (done before the backend's 300 ms
     // SW_HIDE). Entry: slightly longer rise with a small overshoot, scaled from the docked edge.
     transform: hidden
@@ -760,6 +764,8 @@ export function DockContainer() {
         data-orient={vertical ? "vertical" : undefined}
         data-full={full ? position : undefined}
         data-island={island ? (islandOpen ? "open" : "closed") : undefined}
+        data-page={islandOpen ? islandPage : undefined}
+        data-edge={island ? position : undefined}
         data-outline={settings?.barOutline === false ? "off" : undefined}
         data-ambient={ambient.length > 0 ? "on" : "off"}
         data-glass={glass && glassActive ? (solid ? "solid" : "live") : undefined}
@@ -798,6 +804,8 @@ export function DockContainer() {
         />
         <WindowsButton />
         {islandClosed && <IslandFace onOpen={openIsland} />}
+        {islandOpen && <IslandHead page={islandPage} onPage={setIslandPage} />}
+        {islandOpen && islandPage === "music" && <IslandPlayer />}
         {!island && <LiveIsland position={position} />}
         <div ref={magLabelRef} className="lb-mag-label" style={position === "bottom" ? { bottom: `calc(100% + ${MAG_HEADROOM}px)` } : { top: `calc(100% + ${MAG_HEADROOM}px)` }} />
         {/* Vertical headroom inside the horizontal scroller so magnified icons are not clipped. */}
@@ -805,7 +813,9 @@ export function DockContainer() {
           ref={scrollRef}
           className={`lb-strip lb-noscroll relative flex items-center ${vertical ? "min-h-0 flex-col overflow-y-auto" : "min-w-0 overflow-x-auto"}`}
           style={
-            vertical
+            island
+              ? undefined
+              : vertical
               ? { gap: "var(--lb-gap)", width: `calc(100% + ${2 * MAG_HEADROOM}px)`, paddingInline: MAG_HEADROOM, marginInline: -MAG_HEADROOM }
               : { gap: "var(--lb-gap)", height: `calc(100% + ${2 * MAG_HEADROOM}px)`, paddingBlock: MAG_HEADROOM, marginBlock: -MAG_HEADROOM }
           }
@@ -822,6 +832,7 @@ export function DockContainer() {
                 key={item.instanceId}
                 data-instance={item.instanceId}
                 data-widget={item.widgetId}
+                data-group={island ? (item.widgetId === "apps" || item.widgetId === "search" ? "apps" : item.widgetId === "media" ? "music" : "controls") : undefined}
                 ref={(el) => {
                   if (el) itemRefs.current.set(item.instanceId, el);
                   else itemRefs.current.delete(item.instanceId);
