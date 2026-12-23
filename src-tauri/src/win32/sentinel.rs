@@ -202,11 +202,15 @@ fn apply_lock_hotkey(hwnd: HWND, on: bool) {
     let _ = unsafe { UnregisterHotKey(Some(hwnd), HOTKEY_LOCK_ID) };
     let state = if !on {
         0
-    // SAFETY: as above.
-    } else if !altgr_l_types_a_letter() && unsafe { RegisterHotKey(Some(hwnd), HOTKEY_LOCK_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, u32::from(b'L')) }.is_ok() {
-        1
-    } else {
+    } else if altgr_l_types_a_letter() {
+        super::exit_log("lock screen: Ctrl+Alt+L is left alone, a keyboard layout here types a letter with it");
         2
+    // SAFETY: as above.
+    } else if let Err(err) = unsafe { RegisterHotKey(Some(hwnd), HOTKEY_LOCK_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, u32::from(b'L')) } {
+        super::exit_log(&format!("lock screen: Ctrl+Alt+L is not available: {err}"));
+        2
+    } else {
+        1
     };
     LOCK_STATE.store(state, Ordering::SeqCst);
 }
