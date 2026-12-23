@@ -59,14 +59,22 @@ async fn picture(dir: &Path, source: &str, id: &str) -> Result<Vec<u8>, String> 
     }
     let url = format!("{source}/{}.jpg", known.id);
     // About 1 MB: the client's usual 20 seconds is short for a slow connection.
-    let answer = CLIENT.get(url).timeout(Duration::from_secs(120)).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
-    let bytes = answer.bytes().await.map_err(|e| e.without_url().to_string())?.to_vec();
+    let answer = CLIENT.get(url).timeout(Duration::from_secs(120)).send().await.and_then(|r| r.error_for_status()).map_err(|e| plain(&e))?;
+    let bytes = answer.bytes().await.map_err(|e| plain(&e))?.to_vec();
     if !is_whole(&bytes, known) {
         return Err("the downloaded picture is damaged".into());
     }
     // Keeping it is a convenience: a full disk must not stop the wallpaper from being set.
     let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, &bytes));
     Ok(bytes)
+}
+
+/// What went wrong, in words that say what to do. The code stays, for bug reports.
+fn plain(e: &reqwest::Error) -> String {
+    match e.status() {
+        Some(code) => format!("The picture can't be downloaded right now. Please try again later ({}).", code.as_u16()),
+        None => "Check your internet connection and try again.".into(),
+    }
 }
 
 fn is_whole(bytes: &[u8], known: &Picture) -> bool {

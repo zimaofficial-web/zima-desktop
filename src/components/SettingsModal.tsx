@@ -631,7 +631,8 @@ const IS_WINDOWS = /windows/i.test(navigator.userAgent);
  */
 function GalleryPicker(props: {
   chosen: Settings["zimaWallpaper"];
-  onPick: (setting: "" | GallerySetting) => void;
+  /** What it returns may fail later (putting the user's own picture back): shown here too. */
+  onPick: (setting: "" | GallerySetting) => void | Promise<unknown>;
   label: string;
   failed: string;
   testid: string;
@@ -646,19 +647,26 @@ function GalleryPicker(props: {
   const [loading, setLoading] = useState<string | null>(null);
   /** The last picture clicked: a slow download must not undo a later choice. */
   const wanted = useRef<string | null>(null);
-  const pickOwn = () => {
+  const [error, setError] = useState<string | null>(null);
+  const pickOwn = async () => {
     wanted.current = null;
     setLoading(null);
-    onPick("");
+    setError(null);
+    try {
+      await onPick("");
+    } catch (e) {
+      if (wanted.current === null) setError(errorMessage(e));
+    }
   };
   const pickPicture = async (id: string) => {
     wanted.current = id;
     setLoading(id);
+    setError(null);
     try {
       await ipc.galleryFetch(id);
-      if (wanted.current === id) onPick(gallerySetting(id));
+      if (wanted.current === id) await onPick(gallerySetting(id));
     } catch (e) {
-      if (wanted.current === id) window.alert(`${props.failed}: ${errorMessage(e)}`);
+      if (wanted.current === id) setError(errorMessage(e));
     } finally {
       if (wanted.current === id) setLoading(null);
     }
@@ -695,7 +703,7 @@ function GalleryPicker(props: {
           <span className="grid h-full w-full place-items-center px-2 text-center text-[11px] lb-muted" style={{ background: "color-mix(in oklch, var(--lb-text) 6%, transparent)" }}>
             {props.ownHint}
           </span>,
-          pickOwn,
+          () => void pickOwn(),
         )}
         {GALLERY.filter((p) => p.series === series).map((p) =>
           tile(
@@ -714,6 +722,11 @@ function GalleryPicker(props: {
           ),
         )}
       </div>
+      {error && (
+        <div role="alert" className="pb-2 text-[12px]" style={{ color: "var(--lb-amber)" }}>
+          {props.failed}. {error}
+        </div>
+      )}
     </>
   );
 }
@@ -728,7 +741,7 @@ function ZimaWallpapers({ s }: { s: Settings }) {
         onPick={(zimaWallpaper) => {
           update((x) => ({ ...x, zimaWallpaper }));
           // Even when « your own » is already ticked: an earlier version could untick Zima's picture and leave it on screen.
-          if (!zimaWallpaper) void ipc.restoreWallpaper().catch((e) => window.alert(errorMessage(e)));
+          if (!zimaWallpaper) return ipc.restoreWallpaper();
         }}
         label={t("wall.title")}
         failed={t("wall.failed")}
@@ -762,7 +775,7 @@ function LockScreen({ s }: { s: Settings }) {
         chosen={chosen}
         onPick={(lockScreen) => {
           update((x) => ({ ...x, lockScreen }));
-          if (!lockScreen) void ipc.restoreLockScreen().catch((e) => window.alert(errorMessage(e)));
+          if (!lockScreen) return ipc.restoreLockScreen();
         }}
         label={t("lock.title")}
         failed={t("lock.failed")}

@@ -2138,8 +2138,11 @@ html[data-preview="on"] .lb-mag-label {
 .lgs.lgs textarea {
   border-radius: 16px;
 }
-.lgs select option {
-  color: #0f172a;
+/* The opened list of a drop-down is drawn by the web view: both colours are set, or one theme's text lands on the
+   other's background (dark on dark). */
+select option {
+  background-color: #1b1f2a;
+  color: #f4f6fb;
 }
 .lgs ::placeholder {
   color: var(--lb-faint);
