@@ -20,6 +20,7 @@ import {
   Lock,
   Minus,
   Monitor,
+  FileUp,
   MonitorSmartphone,
   Palette,
   Plug,
@@ -56,6 +57,7 @@ import { patchSettings, useLocalState, useSettings } from "../lib/hooks";
 import { barSet, withOnBar } from "../lib/barSet";
 import { allLooks, applyLook, captureLook, looksMatch, newLookId, type Look } from "../lib/looks";
 import { clamp, formatPercent } from "../lib/format";
+import { pickAndSend } from "../lib/phone";
 import { broadcast, errorMessage, ipc, subscribe, type LinkDevice, type LinkOverview } from "../lib/ipc";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAmbientColors } from "../lib/useAmbient";
@@ -208,7 +210,7 @@ function Row(props: { label: string; hint?: string; children: ReactNode }) {
     <div data-setting={props.label} className="flex items-center gap-4 border-0 border-t border-solid py-2.5 first:border-t-0" style={{ borderColor: "var(--g-hair)" }}>
       <div className="min-w-0 flex-1">
         <div className="text-[12.5px]" style={{ overflowWrap: "anywhere" }}>{props.label}</div>
-        {props.hint && <div className="text-[11px] lb-muted">{props.hint}</div>}
+        {props.hint && <div className="text-[11px] lb-muted" style={{ overflowWrap: "anywhere" }}>{props.hint}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-2">{props.children}</div>
     </div>
@@ -1855,13 +1857,14 @@ const KIND_LABEL: Record<string, string> = { windows: "Windows", macos: "macOS",
 /** Zima Link: this device, pairing (code or address), nearby devices and paired ones; files dropped on a paired
  *  device are sent to it. A pairing never expires: it stays until someone removes it here. */
 function DevicesTab() {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const [o, setO] = useState<LinkOverview | null>(null);
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [ringing, setRinging] = useState<string[]>([]);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const refresh = () => void ipc.linkOverview().then(setO).catch(() => undefined);
   useEffect(() => {
@@ -2019,6 +2022,17 @@ function DevicesTab() {
                 label={d.name}
                 hint={[KIND_LABEL[d.kind] ?? d.kind, online ? t("link.online") : null, t("link.joined", { date: new Date(d.joinedAt * 1000).toLocaleDateString() }), `${t("link.fingerprint")} ${d.fingerprint}`].filter(Boolean).join(" · ")}
               >
+                {d.features.includes("files") && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void pickAndSend(d.id).then((n) => n && setMessage({ ok: true, text: t("link.sent", { name: d.name }) }), (e) => setMessage({ ok: false, text: errorMessage(e) }))}
+                    className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]"
+                  >
+                    <FileUp size={12} />
+                    {td("link.sendFiles", "Send files")}
+                  </button>
+                )}
                 {d.features.includes("clipboard") && (
                   <button
                     type="button"
@@ -2045,15 +2059,44 @@ function DevicesTab() {
                     {ringing.includes(d.id) ? t("link.ringStop") : t("link.ring")}
                   </button>
                 )}
+                {d.features.includes("screen-share") && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void run(`screen-${d.id}`, () => ipc.linkAskScreen(d.id), td("link.screenAsked", "Asked {name}. Allow it on the phone.", { name: d.name }))}
+                    className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]"
+                  >
+                    <MonitorSmartphone size={12} />
+                    {td("link.seeScreen", "See screen")}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busy !== null}
-                  onClick={() => window.confirm(t("link.removeConfirm", { name: d.name })) && void run(`remove-${d.id}`, () => ipc.linkRemove(d.id))}
+                  onClick={() => setRemoving(d.id)}
                   className="lgs-btn lb-focus rounded-lg border-none px-2.5 py-1 text-[12px]"
                 >
                   {t("link.remove")}
                 </button>
               </Row>
+              {removing === d.id && (
+                <div role="alert" className="mb-2 flex items-center gap-2 rounded-[12px] px-3 py-2 text-[12px]" style={{ background: "rgba(255,69,58,0.14)" }}>
+                  <span className="min-w-0 flex-1">{t("link.removeConfirm", { name: d.name })}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemoving(null);
+                      void run(`remove-${d.id}`, () => ipc.linkRemove(d.id));
+                    }}
+                    className="lgs-primary lb-focus rounded-full border-none px-3 py-1 text-[12px] font-semibold"
+                  >
+                    {t("link.remove")}
+                  </button>
+                  <button type="button" onClick={() => setRemoving(null)} className="lgs-btn lb-focus rounded-lg border-none px-2.5 py-1 text-[12px]">
+                    {td("common.cancel", "Cancel")}
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}

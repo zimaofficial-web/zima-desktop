@@ -1,7 +1,7 @@
 // Phone tile (Zima Link): the paired phone's battery next to the PC's, and one click to find the phone,
 // send it a screenshot, files or the clipboard. Files dropped on the tile go to the phone.
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { BatteryCharging, BellRing, ClipboardCopy, FileUp, Laptop, MonitorUp, Smartphone } from "lucide-react";
+import { BatteryCharging, BellRing, ClipboardCopy, FileUp, Laptop, MonitorSmartphone, MonitorUp, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Popover, WidgetCard } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -11,7 +11,7 @@ import { pickAndSend, usePhone } from "../lib/phone";
 import type { WidgetProps } from "../types/zima";
 
 export function PhoneWidget({ span }: WidgetProps) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const preview = usePreview();
   const { phone, battery, charging, reachable, refresh } = usePhone(!preview);
   const telemetry = useTelemetry();
@@ -72,6 +72,7 @@ export function PhoneWidget({ span }: WidgetProps) {
     // Let the menu fade out first, so it is not in the picture.
     window.setTimeout(() => void run("shot", () => ipc.linkSendScreenshot(phone.id), t("phone.sent", { name: phone.name })), 450);
   };
+  const seeScreen = () => phone && void run("screen", () => ipc.linkAskScreen(phone.id), td("link.screenAsked", "Asked {name}. Allow it on the phone.", { name: phone.name }));
   const files = () => phone && void run("files", () => pickAndSend(phone.id).then((n) => (n ? n : Promise.reject(new Error("cancelled")))), t("phone.sent", { name: phone.name }));
   const clipboard = () => phone && void run("clip", () => ipc.linkSendClipboard(phone.id), t("phone.sent", { name: phone.name }));
 
@@ -123,6 +124,9 @@ export function PhoneWidget({ span }: WidgetProps) {
           {phone ? (
             <>
               <Row icon={BellRing} label={ringing ? t("phone.stopRing") : t("phone.ring")} busy={busy === "ring"} onClick={ring} testId="phone-ring" />
+              {phone.features.includes("screen-share") && (
+                <Row icon={MonitorSmartphone} label={td("link.seeScreen", "See screen")} busy={busy === "screen"} onClick={seeScreen} testId="phone-screen" />
+              )}
               <Row icon={MonitorUp} label={t("phone.screenshot")} busy={busy === "shot"} onClick={screenshot} testId="phone-shot" />
               <Row icon={FileUp} label={t("phone.files")} busy={busy === "files"} onClick={files} testId="phone-files" />
               <Row icon={ClipboardCopy} label={t("phone.clipboard")} busy={busy === "clip"} onClick={clipboard} testId="phone-clip" />

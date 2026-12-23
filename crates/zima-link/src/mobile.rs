@@ -13,12 +13,15 @@ use parking_lot::{Condvar, Mutex};
 use serde_json::{Value, json};
 use crate::core::{Link, Nearby};
 use crate::mobile_store::FileStore;
+use crate::screen::ScreenSender;
 
 static LINK: OnceCell<Arc<Link>> = OnceCell::new();
 static START_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static EVENTS: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 static EVENT_READY: Condvar = Condvar::new();
 static INBOX: Mutex<String> = Mutex::new(String::new());
+/// The screen this phone is showing on a computer, while it does.
+static SCREEN: Mutex<Option<ScreenSender>> = Mutex::new(None);
 const MAX_QUEUED: usize = 200;
 
 fn push_event(event: String) {
@@ -100,6 +103,31 @@ pub fn send_text(id: &str, text: &str) -> String {
 /// Makes a paired device ring to find it (`stop`: stop ringing).
 pub fn ring(id: &str, stop: bool) -> String {
     answer(link().and_then(|l| l.ring(id, stop)).map(|_| json!({})))
+}
+
+/// Starts showing this phone's screen on a paired computer. Call only after its owner agreed.
+pub fn screen_start(id: &str) -> String {
+    answer(link().and_then(|l| l.share_screen(id)).map(|s| {
+        *SCREEN.lock() = Some(s);
+        json!({})
+    }))
+}
+
+/// Sends one picture (JPEG) and waits until the computer has it; an empty one only says the phone is still there.
+/// False: the computer stopped watching or the connection is gone, so stop capturing.
+pub fn screen_frame(jpeg: &[u8]) -> bool {
+    let mut screen = SCREEN.lock();
+    let going_on = screen.as_mut().is_some_and(|s| s.send(jpeg).unwrap_or(false));
+    if !going_on {
+        *screen = None;
+    }
+    going_on
+}
+
+pub fn screen_stop() {
+    if let Some(s) = SCREEN.lock().take() {
+        s.end();
+    }
 }
 
 /// What this phone reports when a paired computer asks: `{"battery":81,"charging":true}`.
@@ -223,5 +251,16 @@ mod tests {
         pc.set_nearby(Nearby { id: phone_id.clone(), name: "Phone".into(), kind: "android".into(), addresses: vec![], paired: true }, vec![SocketAddr::from(([127, 0, 0, 1], phone_port))]);
         pc.send_clipboard(&phone_id, "from the PC").unwrap();
         assert_eq!(wait_event("clipboardReceived")["text"], "from the PC");
+
+        // The computer asks to see the phone's screen; the phone shows it.
+        pc.ask_screen(&phone_id).unwrap();
+        assert_eq!(wait_event("screenAsked")["from"], pc.me().id);
+        assert!(!screen_frame(&[0xff, 0xd8, 1]), "nothing is sent before sharing starts");
+        let shared: Value = serde_json::from_str(&screen_start(&pc.me().id)).unwrap();
+        assert_eq!(shared["ok"], true, "{shared}");
+        assert!(screen_frame(&[0xff, 0xd8, 1]));
+        assert_eq!(pc.screen(&phone_id).unwrap().next(0, Duration::from_secs(2)).unwrap().unwrap().1[2], 1);
+        screen_stop();
+        assert!(!screen_frame(&[0xff, 0xd8, 2]));
     }
 }

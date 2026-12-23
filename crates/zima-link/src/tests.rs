@@ -184,3 +184,54 @@ fn received_file_names_cannot_escape_the_inbox() {
     assert_eq!(safe_name(""), "file");
     assert_eq!(safe_name("photo:1?.jpg"), "photo1.jpg");
 }
+
+#[test]
+fn a_phone_shows_its_screen_on_a_computer_until_either_side_stops() {
+    let pc = node("PC");
+    let phone_events = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&phone_events);
+    let phone = Link::open(Arc::new(MemStore::default()), "Phone".into(), "android".into(), std::env::temp_dir(), move |e| sink.lock().push(e)).unwrap();
+    phone.listen("127.0.0.1:0".parse().unwrap()).unwrap();
+    phone.pair(&pc.addr.to_string(), &pc.link.show_code()).unwrap();
+    // The computer may still be saving the pairing when the phone is done.
+    wait_for(&pc.events, |e| matches!(e, Event::Paired { .. }));
+    let (phone_id, pc_id) = (phone.me().id, pc.link.me().id);
+
+    pc.link.ask_screen(&phone_id).unwrap();
+    wait_for(&phone_events, |e| matches!(e, Event::ScreenAsked { from } if *from == pc_id));
+    assert!(pc.link.screens().is_empty(), "asking alone shows nothing");
+    // A computer has no screen to share with a phone.
+    assert!(phone.ask_screen(&pc_id).is_err());
+
+    // A picture larger than one message arrives whole; a sign of life is not a picture.
+    let mut picture = vec![9u8; 300_000];
+    picture[..2].copy_from_slice(&[0xff, 0xd8]);
+    let mut sender = phone.share_screen(&pc_id).unwrap();
+    assert!(sender.send(&picture).unwrap());
+    let screen = pc.link.screen(&phone_id).unwrap();
+    let (seq, got) = screen.next(0, Duration::from_secs(2)).unwrap().unwrap();
+    assert_eq!(*got, picture);
+    assert!(sender.send(&[]).unwrap());
+    assert!(sender.send(b"not a picture").unwrap());
+    assert_eq!(screen.next(seq, Duration::from_millis(50)), Ok(None));
+
+    // The computer stops watching: the phone learns it with its next picture.
+    pc.link.stop_screen(&phone_id);
+    assert!(!sender.send(&picture).unwrap());
+    wait_for(&pc.events, |e| matches!(e, Event::ScreenEnded { .. }));
+    assert!(pc.link.screens().is_empty());
+
+    // The phone stops.
+    pc.events.lock().clear();
+    let mut sender = phone.share_screen(&pc_id).unwrap();
+    assert!(sender.send(&picture).unwrap());
+    sender.end();
+    wait_for(&pc.events, |e| matches!(e, Event::ScreenEnded { .. }));
+
+    // Removed from the computer: nothing more can be shown there.
+    let mut sender = phone.share_screen(&pc_id).unwrap();
+    assert!(sender.send(&picture).unwrap());
+    pc.link.remove(&phone_id).unwrap();
+    assert!(!sender.send(&picture).unwrap_or(false));
+    assert!(phone.share_screen(&pc_id).is_err());
+}

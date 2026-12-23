@@ -43,7 +43,10 @@ export function getLocale(): string {
 }
 
 export function translate(lang: Lang, key: TranslationKey, params?: Params): string {
-  const template = TRANSLATIONS[lang][key] ?? TRANSLATIONS.en[key] ?? key;
+  return fill(TRANSLATIONS[lang][key] ?? TRANSLATIONS.en[key] ?? key, params);
+}
+
+function fill(template: string, params?: Params): string {
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in params ? String(params[name]) : match));
 }
@@ -55,7 +58,7 @@ export function t(key: TranslationKey, params?: Params): string {
 
 /** Look up a key built at runtime (`widget.<id>.name`, `tier.<key>`); `fallback` when unknown. */
 export function translateDynamic(lang: Lang, key: string, fallback: string, params?: Params): string {
-  return key in TRANSLATIONS.en ? translate(lang, key as TranslationKey, params) : fallback;
+  return key in TRANSLATIONS.en ? translate(lang, key as TranslationKey, params) : fill(fallback, params);
 }
 
 export interface I18n {

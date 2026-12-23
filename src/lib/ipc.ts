@@ -296,6 +296,11 @@ export const ipc = {
   linkSendUpload: (id: string, name: string, bytes: Uint8Array) =>
     invoke<void>("link_send_upload", bytes, { headers: { "x-zima-device": encodeURIComponent(id), "x-zima-name": encodeURIComponent(name) } }),
   linkStatus: (id: string) => invoke<{ battery?: number; charging?: boolean }>("link_status", { id }),
+  /** Asks a phone to show its screen here; its owner answers on the phone. */
+  linkAskScreen: (id: string) => invoke<void>("link_ask_screen", { id }),
+  linkScreens: () => invoke<{ id: string; name: string }[]>("link_screens"),
+  /** Picture number (u64 LE) + JPEG; empty when nothing changed within a second; rejects once sharing ended. */
+  linkScreenFrame: (id: string, after: number) => invoke<ArrayBuffer>("link_screen_frame", { id, after }),
   linkOpenInbox: () => invoke<void>("link_open_inbox"),
 };
 

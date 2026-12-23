@@ -19,7 +19,8 @@ On macOS and Linux the dock opens, draws and searches your apps, and some featur
 clipboard, end-to-end encrypted, on Windows, macOS and Linux. A paired device stays paired until you remove it:
 nothing expires. Phones too: the [Zima launcher for Android](https://github.com/zimaofficial-web/zima-launcher) and
 the Zima Link app for iPhone ([`ios/`](ios/README.md)) pair the same way, and a lost Android phone can be rung from
-the computer (*Ring*, same Wi-Fi). Notifications and screen sharing come next
+the computer (*Ring*, same Wi-Fi). *See screen* shows an
+Android phone's screen in a window, once its owner agrees on the phone. Notifications come next
 ([roadmap](#roadmap)).
 
 **New on the dock:** a **Phone** tile shows your paired phone's battery next to the PC's; click it to find the

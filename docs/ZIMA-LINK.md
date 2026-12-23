@@ -7,8 +7,8 @@ they are not on the same network.
 Status: **first version built** in Zima Desktop (Windows, macOS, Linux), the Zima launcher for Android and the Zima
 Link app for iOS: pairing, files and the clipboard on the local network, ringing a phone, and the phone's battery
 (feature `status`: the computer sends `{"type":"status"}`, the phone answers `{"type":"status","status":{"battery":81,"charging":false}}`
-before the computer's `bye`; devices without the feature are never asked). Notifications, screens and the Zima OS
-relay come next (see the table at the end).
+before the computer's `bye`; devices without the feature are never asked), and an Android phone's screen on a
+computer. Notifications and the Zima OS relay come next (see the table at the end).
 
 ## The two rules
 
@@ -57,6 +57,19 @@ handshake without a code, and a device whose key is not in the trust list is ref
 authority and no dependence on the system's list of trusted roots, which also sidesteps old phones that no longer
 trust today's public roots (Android 7.0 and older, for example, do not trust current Let's Encrypt chains).
 
+## Showing a phone's screen
+
+1. The computer may ask: `{"type":"screen-ask"}`. The phone shows who asks; nothing is shared by asking.
+2. The owner agrees on the phone, in Android's own dialog, **every time**. The phone then opens a connection and sends
+   `{"type":"screen"}`, and the computer opens a window.
+3. Each picture is `{"type":"frame","size":n}` and a JPEG in chunks, answered with `{"type":"frame-ok"}` before the next
+   one is sent: a slow network skips pictures instead of falling behind. `size` 0 is a sign of life while nothing moves.
+4. While it lasts, the phone shows a notification with *Stop sharing*. It also ends when the computer's window is closed
+   (the answer is then `{"type":"screen-stop"}`), when the device is removed, or after 10 seconds without a sign of life.
+
+Pictures are never written to disk. Apps that forbid screenshots (banks, private browsing) appear black. The computer
+only sees the screen: it cannot touch it. Sound is not shared.
+
 ## Keeping devices joined
 
 - **No expiry anywhere.** Trust entries, keys and relay registrations have no time limit, and there are no
@@ -104,7 +117,8 @@ trust today's public roots (Android 7.0 and older, for example, do not trust cur
 | Android launcher (Android 5+) and iOS app (iOS 13+) | Built; phones find computers with NsdManager / Bonjour |
 | Find my phone: **Ring** a paired Android phone from Settings › Devices (same Wi-Fi). It rings on the alarm volume, turned up, for up to a minute, even on silent; *Found it*, a volume key or *Stop ringing* stops it | Built (desktop, Android). Feature `ring`, message `{"type":"ring","stop":false}` |
 | Phone notifications on the computer | Planned (Android) |
-| See another device's screen | Planned |
+| See an Android phone's screen on a computer (same Wi-Fi). Start it on the phone (*Share my screen*), or ask from the computer (*See screen*): the phone's owner agrees every time | Built (desktop, Android 5+). Features `screen-share` (phone) and `screen-view` (computer) |
+| See a computer's screen on a phone | Planned |
 | Control another device's screen | Later, asks on the controlled device every time |
 | Zima OS relay between networks | Planned |
 | Key replacement signed by the old key | Planned |
@@ -115,6 +129,8 @@ trust today's public roots (Android 7.0 and older, for example, do not trust cur
 |---|---|
 | `src-tauri/src/link/wire.rs` | Version hello, SPAKE2 + Noise XX handshake, framed encrypted messages |
 | `src-tauri/src/link/core.rs` | Identity, trust list, pairing, listener, files and clipboard (no Tauri: tested with two devices in one process) |
+| `crates/zima-link/src/screen.rs` | Showing a phone's screen: both sides of the exchange |
+| `src/components/PhoneScreen.tsx` | The computer's window with the phone's screen |
 | `src-tauri/src/link/discovery.rs` | mDNS announce and browse |
 | `src-tauri/src/link/app.rs` | Storage in Zima's database, toasts, clipboard, Tauri commands |
 | `src/components/SettingsModal.tsx` (`DevicesTab`) | Settings › Devices |

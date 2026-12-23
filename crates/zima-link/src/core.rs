@@ -13,10 +13,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::screen::{Screen, ScreenSender};
 use super::wire::{self, CHUNK, Mode, Msg, Session};
 
 /// What this build can do; other devices only offer what both sides list.
 pub const FEATURES: &[&str] = &["files", "clipboard", "ring", "status"];
+
+/// `FEATURES`, and the side of screen sharing this kind of device has: a phone shares its screen, a computer shows it.
+pub fn features_of(kind: &str) -> Vec<&'static str> {
+    let screen = match kind {
+        "android" => Some("screen-share"),
+        "windows" | "macos" | "linux" => Some("screen-view"),
+        _ => None,
+    };
+    FEATURES.iter().copied().chain(screen).collect()
+}
 /// A pairing code is shown this long (the pairing it makes never expires).
 pub const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
 const MAX_CLIPBOARD: usize = 1 << 20;
@@ -78,6 +89,11 @@ pub enum Event {
     /// A paired device asks this one to ring loudly so it can be found (`stop`: it was found, stop ringing).
     Ring { from: String, stop: bool },
     Removed { id: String },
+    /// A paired computer would like to see this device's screen. Nothing is shared until its owner agrees.
+    ScreenAsked { from: String },
+    /// A paired phone started, or stopped, showing its screen here.
+    ScreenStarted { from: String },
+    ScreenEnded { from: String },
 }
 
 struct Identity {
@@ -108,6 +124,8 @@ pub struct Link {
     port: Mutex<u16>,
     /// What this device reports when asked (`status`): battery level and charging, set by the app.
     status: Mutex<Value>,
+    /// The screens other devices are showing here now, by device id.
+    screens: Mutex<HashMap<String, Arc<Screen>>>,
 }
 
 const KEY_IDENTITY: &str = "link_identity";
@@ -145,6 +163,7 @@ impl Link {
             on_event: Box::new(on_event),
             port: Mutex::new(0),
             status: Mutex::new(json!({})),
+            screens: Mutex::new(HashMap::new()),
         }))
     }
 
@@ -257,7 +276,7 @@ impl Link {
     /// Both sides send `hello`; in pairing mode the other device is added to the trust list.
     fn exchange_hello(&self, s: &mut Session, pairing: bool) -> io::Result<TrustedDevice> {
         let me = self.me();
-        s.send_json(&json!({ "type": "hello", "id": me.id, "name": me.name, "kind": me.kind, "version": wire::VERSION, "features": FEATURES, "port": self.port() }))?;
+        s.send_json(&json!({ "type": "hello", "id": me.id, "name": me.name, "kind": me.kind, "version": wire::VERSION, "features": features_of(&me.kind), "port": self.port() }))?;
         let hello = s.recv_json()?;
         if hello["type"] != "hello" {
             return Err(io::Error::other("expected hello"));
@@ -314,6 +333,7 @@ impl Link {
             let _ = s.send_json(&json!({ "type": "removed" }));
             let _ = s.send_json(&json!({ "type": "bye" }));
         }
+        self.stop_screen(id);
         self.devices.lock().retain(|d| d.id != id);
         self.save_devices();
         (self.on_event)(Event::Removed { id: id.to_string() });
@@ -399,6 +419,62 @@ impl Link {
     }
 
     // ---------------------------------------------------------------------------------------------
+    // Screens (see screen.rs)
+    // ---------------------------------------------------------------------------------------------
+
+    /// Asks a paired phone to show its screen here. Its owner decides, on the phone, every time.
+    pub fn ask_screen(&self, id: &str) -> Result<(), String> {
+        let mut s = self.open_session(id)?;
+        self.require_feature(id, "screen-share")?;
+        s.send_json(&json!({ "type": "screen-ask" })).map_err(|e| e.to_string())?;
+        s.send_json(&json!({ "type": "bye" })).map_err(|e| e.to_string())
+    }
+
+    /// Starts showing this device's screen on a paired computer. Call only after its owner agreed.
+    pub fn share_screen(&self, id: &str) -> Result<ScreenSender, String> {
+        let s = self.open_session(id)?;
+        self.require_feature(id, "screen-view")?;
+        ScreenSender::start(s).map_err(|e| e.to_string())
+    }
+
+    /// The ids of the devices showing their screen here now.
+    pub fn screens(&self) -> Vec<String> {
+        self.screens.lock().keys().cloned().collect()
+    }
+
+    pub fn screen(&self, id: &str) -> Option<Arc<Screen>> {
+        self.screens.lock().get(id).cloned()
+    }
+
+    /// Stops watching a device's screen; the device is told and stops sharing.
+    pub fn stop_screen(&self, id: &str) {
+        if let Some(screen) = self.screen(id) {
+            screen.stop();
+        }
+    }
+
+    fn serve_screen(&self, s: &mut Session, from: &str) -> io::Result<()> {
+        let screen = Arc::new(Screen::default());
+        if let Some(old) = self.screens.lock().insert(from.to_string(), Arc::clone(&screen)) {
+            old.stop();
+        }
+        (self.on_event)(Event::ScreenStarted { from: from.to_string() });
+        let result = screen.receive(s);
+        screen.stop();
+        let mut screens = self.screens.lock();
+        // A newer connection from the same device may already have taken its place.
+        let current = screens.get(from).is_some_and(|c| Arc::ptr_eq(c, &screen));
+        if current {
+            screens.remove(from);
+        }
+        drop(screens);
+        if current {
+            (self.on_event)(Event::ScreenEnded { from: from.to_string() });
+        }
+        result
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Receiving
     // ---------------------------------------------------------------------------------------------
 
@@ -452,12 +528,15 @@ impl Link {
                     s.send_json(&json!({ "type": "status", "status": status }))?;
                 }
                 "ring" => (self.on_event)(Event::Ring { from: device.id.clone(), stop: msg["stop"].as_bool().unwrap_or(false) }),
+                "screen-ask" if self.kind == "android" => (self.on_event)(Event::ScreenAsked { from: device.id.clone() }),
+                "screen" if features_of(&self.kind).contains(&"screen-view") => return self.serve_screen(&mut s, &device.id),
                 "file" => {
                     let path = receive_file(&mut s, &msg, &self.inbox)?;
                     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                     (self.on_event)(Event::FileReceived { from: device.name.clone(), name, path: path.to_string_lossy().to_string() });
                 }
                 "removed" => {
+                    self.stop_screen(&device.id);
                     self.devices.lock().retain(|d| d.id != device.id);
                     self.save_devices();
                     (self.on_event)(Event::Removed { id: device.id.clone() });

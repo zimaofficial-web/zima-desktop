@@ -8,7 +8,7 @@ use std::sync::Arc;
 use once_cell::sync::OnceCell;
 use parking_lot::Mutex;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use super::core::{Event, Link, Me, Nearby, Store, TrustedDevice};
 use super::discovery::{self, Discovery};
@@ -77,6 +77,11 @@ fn on_event(app: &AppHandle, event: Event) {
         }
         Event::FileReceived { from, name, .. } => toast(app, format!("link-file-{from}-{name}"), say(app, Text::LinkFileFrom, &device_label(from)), name.clone()),
         Event::Ring { from, stop: false } => toast(app, format!("link-ring-{from}"), say(app, Text::LinkRing, &device_label(from)), "Zima Link".into()),
+        Event::ScreenStarted { .. } => {
+            let handle = app.clone();
+            // Windows are created on the main thread only.
+            let _ = app.run_on_main_thread(move || open_screen_window(&handle));
+        }
         Event::Paired { device } => toast(app, format!("link-paired-{}", device.id), say(app, Text::LinkPaired, &device.name), "Zima Link".into()),
         _ => {}
     }
@@ -202,6 +207,90 @@ pub async fn link_ring(id: String, stop: bool) -> Result<(), String> {
 #[tauri::command]
 pub async fn link_status(id: String) -> Result<serde_json::Value, String> {
     blocking(move |l| l.status(&id)).await
+}
+
+/// The window showing a phone's screen. It exists only while a phone shares.
+pub const SCREEN_WINDOW: &str = "screen";
+
+fn open_screen_window(app: &AppHandle) {
+    // Settings, where it is asked for, is always on top and would cover it. It saves as you go: nothing is lost.
+    let _ = crate::win32::window_manager::close_modal(app, "settings");
+    if let Some(w) = app.get_webview_window(SCREEN_WINDOW) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return;
+    }
+    // Shaped like a phone, and never taller than the screen (scaled laptops have few logical pixels).
+    let height = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| f64::from(m.size().height) / m.scale_factor() * 0.82)
+        .unwrap_or(760.0)
+        .clamp(420.0, 900.0);
+    let mut builder = WebviewWindowBuilder::new(app, SCREEN_WINDOW, WebviewUrl::App("index.html?window=screen".into()))
+        .title("Zima Link")
+        .inner_size((height * 0.48).round(), height.round())
+        .min_inner_size(220.0, 220.0)
+        .center();
+    if let Some(args) = crate::win32::window_manager::shared_browser_args(app) {
+        builder = builder.additional_browser_args(&args);
+    }
+    match builder.build() {
+        Ok(w) => crate::app_icon::apply_to(&w),
+        Err(e) => {
+            super::log(&format!("no window for the phone's screen: {e}"));
+            stop_screens();
+        }
+    }
+}
+
+/// Nobody is watching any more: every phone sharing its screen here is told to stop.
+pub fn stop_screens() {
+    if let Some(link) = LINK.get() {
+        for id in link.screens() {
+            link.stop_screen(&id);
+        }
+    }
+}
+
+/// Asks a paired phone to show its screen here; its owner answers on the phone.
+#[tauri::command]
+pub async fn link_ask_screen(id: String) -> Result<(), String> {
+    blocking(move |l| l.ask_screen(&id)).await
+}
+
+#[derive(Serialize)]
+pub struct SharedScreen {
+    id: String,
+    name: String,
+}
+
+/// The phones showing their screen here now.
+#[tauri::command]
+pub fn link_screens() -> Vec<SharedScreen> {
+    LINK.get().map(|l| l.screens()).unwrap_or_default().into_iter().map(|id| SharedScreen { name: device_label(&id), id }).collect()
+}
+
+/// The newest picture of a phone's screen after picture `after`, waiting up to a second for one: its number
+/// (8 bytes, little-endian), then the JPEG. Empty when nothing changed; an error once sharing has ended.
+#[tauri::command]
+pub async fn link_screen_frame(id: String, after: u64) -> Result<tauri::ipc::Response, String> {
+    let bytes = blocking(move |l| {
+        let screen = l.screen(&id).ok_or("ended")?;
+        match screen.next(after, std::time::Duration::from_secs(1)) {
+            Ok(Some((seq, jpeg))) => {
+                let mut out = Vec::with_capacity(jpeg.len() + 8);
+                out.extend_from_slice(&seq.to_le_bytes());
+                out.extend_from_slice(&jpeg);
+                Ok(out)
+            }
+            Ok(None) => Ok(Vec::new()),
+            Err(()) => Err("ended".into()),
+        }
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// A file that lives only for one send (screenshot, or one picked in the browser's file chooser).

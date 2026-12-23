@@ -259,6 +259,9 @@ pub fn run() {
             link::app::link_send_clipboard,
             link::app::link_ring,
             link::app::link_status,
+            link::app::link_ask_screen,
+            link::app::link_screens,
+            link::app::link_screen_frame,
             link::app::link_send_screenshot,
             link::app::link_send_upload,
             link::app::link_open_inbox,
@@ -404,7 +407,7 @@ pub fn run() {
                 // Picker / settings are created on demand and simply close (their webview is
                 // destroyed with them). Closing the dock or toast overlay (Alt+F4, `taskkill`)
                 // quits, restoring the taskbar first.
-                if window_manager::modal_spec(window.label(), Lang::Fr).is_none() {
+                if window.label() != link::app::SCREEN_WINDOW && window_manager::modal_spec(window.label(), Lang::Fr).is_none() {
                     api.prevent_close();
                     restore_and_quit(window.app_handle(), &format!("close requested on the {} window (Alt+F4 / WM_CLOSE / taskkill)", window.label()));
                 }
@@ -413,6 +416,8 @@ pub fn run() {
             WindowEvent::Moved(_) | WindowEvent::Resized(_) if window.label() == "settings" => window_manager::track_panel(window),
             #[cfg(target_os = "linux")]
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => window_manager::on_overlay_configured(window),
+            // The phone is told, and stops sharing.
+            WindowEvent::Destroyed if window.label() == link::app::SCREEN_WINDOW => link::app::stop_screens(),
             WindowEvent::Destroyed if window.label() == "toast" => window_manager::on_toast_destroyed(window.app_handle()),
             WindowEvent::Destroyed => {
                 if window_manager::modal_spec(window.label(), Lang::Fr).is_some() {

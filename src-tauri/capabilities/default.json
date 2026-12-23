@@ -15,7 +15,8 @@
     "cover",
     "cover-*",
     "desk",
-    "visualizer"
+    "visualizer",
+    "screen"
   ],
   "permissions": [
     "core:default",

@@ -94,6 +94,12 @@ pub struct Session {
 }
 
 impl Session {
+    /// How long a read or a write may wait before the connection counts as lost.
+    pub fn set_timeout(&self, t: Duration) -> io::Result<()> {
+        self.stream.set_read_timeout(Some(t))?;
+        self.stream.set_write_timeout(Some(t))
+    }
+
     fn send_raw(&mut self, plain: &[u8]) -> io::Result<()> {
         if plain.len() > MAX_PLAIN {
             return Err(err("message too large"));
@@ -150,7 +156,9 @@ fn noise_finish(stream: TcpStream, hs: snow::HandshakeState, version: u16, mode:
 
 /// Connect to a device. `code` is required in pairing mode.
 pub fn connect(addr: SocketAddr, private_key: &[u8; 32], mode: Mode, code: Option<&str>) -> io::Result<Session> {
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(5))?;
+    // People read this: no "os error 111".
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
+        .map_err(|_| err("No answer. Check that Zima is open on the other device and that both are on the same Wi-Fi."))?;
     s.set_read_timeout(Some(TIMEOUT))?;
     s.set_nodelay(true)?;
     let mut hello = MAGIC.to_vec();

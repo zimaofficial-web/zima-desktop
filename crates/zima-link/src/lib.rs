@@ -7,6 +7,7 @@
 pub mod core;
 #[cfg(feature = "mdns")]
 pub mod discovery;
+pub mod screen;
 pub mod wire;
 #[cfg(feature = "mobile")]
 pub mod mobile;
