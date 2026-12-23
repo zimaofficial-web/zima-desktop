@@ -2,7 +2,7 @@
 //! (digital or analog), the date, a greeting, over the user's wallpaper.
 //!
 //! No app may draw on Windows' own lock screen or check the PIN. So with « Use as my lock screen » on, « Lock » (Zima
-//! menu, search) or being away puts this page over every screen first, and Windows is locked for real (its PIN page)
+//! menu, search, Ctrl+Alt+L) or being away puts this page over every screen first, and Windows is locked for real (its PIN page)
 //! as soon as anyone does anything: a key, a click, another window coming to the front, the page going away. `guard`
 //! enforces that from here, whatever the page does, and when in doubt it locks. It reads the keys and buttons itself
 //! and never waits for the page or the main thread: a page that loads slowly, or not at all, must not trap anyone.

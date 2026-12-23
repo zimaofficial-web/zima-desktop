@@ -156,6 +156,8 @@ export const ipc = {
   /** "off", "on", or "taken" when another app already owns Alt+Space. */
   volumePopupReady: () => invoke<void>("volume_popup_ready"),
   searchHotkeyStatus: () => invoke<"off" | "on" | "taken">("search_hotkey_status"),
+  /** Ctrl+Alt+L, Zima's lock screen. */
+  lockHotkeyStatus: () => invoke<"off" | "on" | "taken">("lock_hotkey_status"),
   openFilesWith: (path: string, files: string[]) => invoke<void>("open_files_with", { path, files }),
   pinApp: (target: string, name: string, iconKey: string) => invoke<void>("pin_app", { target, name, iconKey }),
   unpinApp: (target: string) => invoke<void>("unpin_app", { target }),

@@ -400,6 +400,7 @@ pub fn run() {
             commands::shelf_copy,
             commands::export_recipe,
             commands::search_hotkey_status,
+            commands::lock_hotkey_status,
             commands::launch_new_window,
         ])
         .on_window_event(|window, event| match event {
@@ -439,6 +440,7 @@ pub fn run() {
             {
                 volume_popup::start(handle.clone());
                 win32::sentinel::set_volume_keys(settings.volume_popup);
+                win32::sentinel::set_lock_hotkey(settings.cover_lock);
             }
 
             window_manager::layout_windows(&handle);
@@ -487,6 +489,16 @@ pub fn run() {
                     diagnostics::action("hotkey", "search hotkey");
                     let h = sentinel_handle.clone();
                     std::thread::spawn(move || window_manager::summon_search(&h));
+                }
+                #[cfg(windows)]
+                SentinelEvent::LockHotkey => {
+                    diagnostics::action("hotkey", "lock screen");
+                    let h = sentinel_handle.clone();
+                    std::thread::spawn(move || {
+                        if let Err(err) = cover::lock(&h) {
+                            win32::exit_log(&format!("lock screen: Ctrl+Alt+L did not lock: {err}"));
+                        }
+                    });
                 }
                 SentinelEvent::DevicesChanged => {
                     let _ = window_manager::emit_to_docks(&sentinel_handle, "usb:changed", ());

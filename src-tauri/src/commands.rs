@@ -93,6 +93,10 @@ pub fn update_settings(app: AppHandle, state: State<'_, AppState>, mut settings:
     if previous.volume_popup != settings.volume_popup {
         crate::win32::sentinel::set_volume_keys(settings.volume_popup);
     }
+    #[cfg(windows)]
+    if previous.cover_lock != settings.cover_lock {
+        crate::win32::sentinel::set_lock_hotkey(settings.cover_lock);
+    }
     if previous.launch_at_login != settings.launch_at_login {
         crate::win32::set_launch_at_login(settings.launch_at_login)?;
     }
@@ -149,6 +153,15 @@ pub fn set_hit_regions(app: AppHandle, window: WebviewWindow, rects: Vec<HitRect
 #[tauri::command]
 pub fn search_hotkey_status() -> &'static str {
     crate::win32::sentinel::search_hotkey_status()
+}
+
+/// The same for Ctrl+Alt+L, Zima's lock screen (`coverLock`). Windows only.
+#[tauri::command]
+pub fn lock_hotkey_status() -> &'static str {
+    #[cfg(windows)]
+    return crate::win32::sentinel::lock_hotkey_status();
+    #[cfg(not(windows))]
+    "off"
 }
 
 #[tauri::command]

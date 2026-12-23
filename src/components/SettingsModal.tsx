@@ -449,6 +449,27 @@ function SearchHotkeyRow({ on }: { on: boolean }) {
   );
 }
 
+/** « Use as my lock screen », with its shortcut: Ctrl+Alt+L, unless another program (or a letter on the keyboard) has it. */
+function CoverLockRow({ on }: { on: boolean }) {
+  const { td } = useI18n();
+  const [key, setKey] = useState<"off" | "on" | "taken">("off");
+  // As above: the backend has (un)registered the shortcut by the time `on` changes.
+  useEffect(() => {
+    void ipc.lockHotkeyStatus().then(setKey).catch(() => setKey("off"));
+  }, [on]);
+  const hint =
+    on && key === "on"
+      ? td("cover.useHintKey", "Press Ctrl + Alt + L, or choose Lock in the Zima menu or the search bar. A key or click then opens Windows' PIN page.")
+      : on && key === "taken"
+        ? td("cover.useHintTaken", "Choose Lock in the Zima menu or the search bar. Ctrl + Alt + L is already used by another app or by your keyboard. A key or click then opens Windows' PIN page.")
+        : td("cover.useHint", "Lock in the Zima menu or the search bar shows this screen. A key or click then opens Windows' PIN page.");
+  return (
+    <Row label={td("cover.use", "Use as my lock screen")} hint={hint}>
+      <Toggle label={td("cover.use", "Use as my lock screen")} checked={on} onChange={(v) => update((x) => ({ ...x, coverLock: v }))} />
+    </Row>
+  );
+}
+
 function GeneralTab({ s }: { s: Settings }) {
   const { t, td, lang } = useI18n();
   const instantScopeOptions: Array<{ value: "exact" | "allowed"; label: string }> = [
@@ -852,9 +873,7 @@ function CoverSection({ s }: { s: Settings }) {
     <Section title={t("lock.title")} description={td("cover.desc2", "Your lock screen, drawn by Zima: pick the clock, font, size and background. Windows asks for your PIN after it.")}>
       {IS_WINDOWS && (
         <>
-          <Row label={td("cover.use", "Use as my lock screen")} hint={td("cover.useHint", "Lock in the Zima menu or the search bar shows this screen. A key or click then opens Windows' PIN page.")}>
-            <Toggle label={td("cover.use", "Use as my lock screen")} checked={s.coverLock ?? true} onChange={(v) => update((x) => ({ ...x, coverLock: v }))} />
-          </Row>
+          <CoverLockRow on={s.coverLock ?? true} />
           {(s.coverLock ?? true) && (
             <Row label={td("cover.idle", "Lock when I'm away")} hint={td("cover.idleHint", "After this many minutes without mouse or keyboard. Never during a video, a call or a full-screen app.")}>
               <Segmented

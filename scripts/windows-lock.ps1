@@ -2,6 +2,7 @@
 # written to exit.log (ZIMA_POWER_DRY_RUN: a really locked runner could not go on). The page must cover the screen, stay
 # until it is touched, then ask Windows to lock exactly once and go. Run four times: a key, another window in front,
 # a key again, and a key on a page with no code in it ("dead"): one that never loads must not trap anyone.
+# Then Ctrl+Alt+L, held for a second and a half: it opens the page, and letting go of it is not a touch.
 # Usage: pwsh scripts/windows-lock.ps1 <zima.exe> <output folder>
 param([string]$Exe, [string]$Out)
 $ErrorActionPreference = "Stop"
@@ -57,6 +58,29 @@ foreach ($way in "key", "other-window", "key-again", "key-dead") {
   if ($n) { Stop-Process -Id $n.Id -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 2
 }
+# The shortcut, on a Zima that shows nothing by itself.
+Add-Type -Namespace Zima -Name Kb -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);'
+Remove-Item Env:ZIMA_PROBE_LOCK
+$before = Locks
+$p = Start-Process -FilePath $Exe -PassThru
+Start-Sleep -Seconds 25
+if (PageUp $p.Id) { $fail += "shortcut: the lock screen came up without it" }
+foreach ($k in 0x11, 0x12, 0x4C) { [Zima.Kb]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
+Start-Sleep -Milliseconds 1500
+foreach ($k in 0x4C, 0x12, 0x11) { [Zima.Kb]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
+$up = $false
+foreach ($i in 1..16) { if (PageUp $p.Id) { $up = $true; break }; Start-Sleep -Milliseconds 500 }
+if (-not $up) { $fail += "shortcut: Ctrl+Alt+L did not open the lock screen" }
+Start-Sleep -Seconds 4
+Shot "shortcut-up"
+if ($up -and -not (PageUp $p.Id)) { $fail += "shortcut: the lock screen left by itself" }
+if ((Locks) -ne $before) { $fail += "shortcut: Windows was locked before anyone touched it" }
+[System.Windows.Forms.SendKeys]::SendWait(" ")
+Start-Sleep -Seconds 6
+if ((Locks) -ne $before + 1) { $fail += "shortcut: expected 1 lock, got $((Locks) - $before)" }
+if (PageUp $p.Id) { $fail += "shortcut: the lock screen stayed after locking" }
+Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
 # A PC too slow to open the page in time: Windows is locked without it, and the late page must not stay on the desktop.
 $env:ZIMA_PROBE_LOCK = "slow"
 $before = Locks
