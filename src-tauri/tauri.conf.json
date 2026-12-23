@@ -40,6 +40,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE5MUMyMzYyREU4RkFENTgKUldSWXJZL2VZaU1jR1FEUUNuNExCaFEyUTQ4dUR5Z1g0MFFQMXY4K3ZpRURMSHhZVkhvM0w3ck0K",
       "endpoints": ["https://raw.githubusercontent.com/zimaofficial-web/zima-downloads/HEAD/latest.json"],
+      "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     }
   },

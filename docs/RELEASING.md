@@ -3,7 +3,7 @@
 ## Two repositories
 
 The code (this repository) is private. `zimaofficial-web/zima-downloads` is public and holds only what people and the app
-download: `windows/` (the newest installer), `wallpapers/` and the README. No code goes there. Issues are reported there.
+download: `windows/` (the newest installer), `latest.json` (what installed copies read), `wallpapers/` and the README. No code goes there. Issues are reported there.
 
 ## Every push
 
@@ -15,8 +15,11 @@ the Windows and macOS installers and tests.
 1. Set the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`, and
    write `docs/releases/<version>.md`.
 2. **Actions › release › Run workflow**, with the version (`v1.1.13`) and the systems to build. It makes a draft release here.
-3. When the tests are green, put the installer in `windows/` of zima-downloads and update its README and checksum. The
-   draft here can stay a draft.
+   It stops at once if the signing key is missing or wrong.
+3. When the tests are green, download `Zima_<version>_x64-setup.exe` and its `.sig` from the draft into one folder, then
+   run `node scripts/update-file.mjs <folder>/Zima_<version>_x64-setup.exe ../zima-downloads`. It checks the signature,
+   copies the installer, updates the README's link and checksum, and writes `latest.json`.
+4. Commit and push zima-downloads: installed copies now see the new version. The draft here can stay a draft.
 
 Release notes, in the same shape every time:
 
@@ -42,6 +45,11 @@ half and its password are kept only in the owner's private Google Drive folder (
 once added, in the repository's Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 Never commit either. If the private key is lost, installed copies can no longer update by themselves.
 
-With the secrets in place, `release` signs every installer and publishes `latest.json`. Installed copies of Zima
-look for it 3 minutes after starting and every 6 hours (`src-tauri/src/updater.rs`); a newer version is announced
-with a notification and on Settings' version badge, and installs when the user clicks it (or the ↻ button).
+Installed copies of Zima (1.1.13 and later) read `latest.json` 3 minutes after starting and every 6 hours
+(`src-tauri/src/updater.rs`); a newer version is announced with a notification and on Settings' version badge, and
+installs when the user clicks it (or the update button). A failed look is written in Zima's exit log.
+
+The signature covers the version number, so an old installer cannot be announced as a new one. Copies up to 1.1.12 look at
+this repository's releases instead, where no update file was ever published: those must be updated by hand once.
+
+To withdraw a bad version, release a higher one: installed copies never go back.

@@ -40,8 +40,8 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
-      # Signed auto-updates turn on once the TAURI_SIGNING_PRIVATE_KEY secret exists (see docs/RELEASING.md).
-      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,6 +57,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
+      # Unsigned installers cannot update the copies people have: stop here rather than build one.
+      - name: Signing key
+        run: node scripts/update-file.mjs --check-key
       - name: Release notes
         shell: bash
         run: |
@@ -67,17 +70,21 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: Zima ${{ env.RELEASE_TAG }}
           releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: ${{ !inputs.publish }}
           releaseCommitish: ${{ github.sha }}
-          args: ${{ matrix.args }} ${{ env.HAS_UPDATER_KEY == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
-          includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
-          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }} --config src-tauri/tauri.updater.conf.json
+          # latest.json goes to zima-downloads (scripts/update-file.mjs): this repository's releases are not public.
+          includeUpdaterJson: false
+      - name: Signature of the Windows installer
+        if: matrix.name == 'windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$RELEASE_TAG" src-tauri/target/release/bundle/nsis/*-setup.exe.sig --clobber
       - name: SHA-256 of the installers
         shell: bash
         run: |

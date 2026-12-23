@@ -83,3 +83,6 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.zune-jpeg]
 opt-level = 3
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
