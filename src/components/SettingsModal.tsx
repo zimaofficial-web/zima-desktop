@@ -1240,7 +1240,7 @@ function AppearanceTab({ s }: { s: Settings }) {
         </div>
       </Section>
       <ZimaWallpapers s={s} />
-      <CoverSection s={s} />
+      {IS_WINDOWS && <CoverSection s={s} />}
       {IS_WINDOWS && <LockScreen s={s} />}
       <Section span={1} title={t("settings.dockRadius")} description={t("settings.dockRadiusHint")}>
         <div className="flex justify-center pt-1">
@@ -2429,6 +2429,7 @@ function CustomCss({ value }: { value: string }) {
   );
 }
 
+const DOWNLOAD_URL = "https://github.com/zimaofficial-web/zima-downloads#readme";
 const ISSUES_URL = "https://github.com/zimaofficial-web/zima-downloads/issues/new";
 /** GitHub refuses an issue body over 65 536 characters. */
 const ISSUE_BODY_MAX = 60_000;
@@ -2683,7 +2684,7 @@ function useNavBadges(s: Settings | null): Partial<Record<Tab, string>> {
 export function SettingsModal() {
   const settings = useSettings();
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, td } = i18n;
   // The window is created on demand; the tab to open arrives in its URL.
   const [tab, setTab] = useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
@@ -2764,7 +2765,12 @@ export function SettingsModal() {
     setUpdateCheck({ checking: true });
     ipc
       .checkForUpdate()
-      .then((next) => setUpdateCheck({ checking: false, failed: false, installing: next !== null, text: next ? t("update.installing", { version: next }) : t("update.upToDate") }))
+      .then((next) => {
+        // Only Windows installs by itself: elsewhere the download page opens.
+        if (next && !IS_WINDOWS) void ipc.openTarget(DOWNLOAD_URL).catch(() => undefined);
+        const news = IS_WINDOWS ? t("update.installing", { version: next ?? "" }) : td("update.onPage", "Zima {version} is on the download page", { version: next ?? "" });
+        setUpdateCheck({ checking: false, failed: false, installing: next !== null && IS_WINDOWS, text: next ? news : t("update.upToDate") });
+      })
       .catch((e) => setUpdateCheck({ checking: false, failed: true, installing: false, text: `${t("update.failed")}: ${errorMessage(e)}` }));
   };
 

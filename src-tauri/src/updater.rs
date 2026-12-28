@@ -9,6 +9,9 @@
 //! Looking is automatic (`start_auto_check`): 3 minutes after start, then every 6 hours. A newer version is only
 //! announced (a notification, the `update:available` event and Settings' version badge), never installed on its
 //! own: Zima does not restart under someone's work.
+//!
+//! Only Windows replaces itself. On Linux and macOS a newer version is announced the same way, and the button opens
+//! the download page (`newer_on_page`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -42,9 +45,13 @@ pub fn start_auto_check(app: AppHandle) {
         let mut failed: Option<String> = None;
         loop {
             if !BUSY.swap(true, Ordering::SeqCst) {
-                let found = match app.updater() {
-                    Ok(updater) => updater.check().await.map(|u| u.map(|u| u.version)).map_err(|e| e.to_string()),
-                    Err(err) => Err(err.to_string()),
+                let found = if cfg!(windows) {
+                    match app.updater() {
+                        Ok(updater) => updater.check().await.map(|u| u.map(|u| u.version)).map_err(|e| e.to_string()),
+                        Err(err) => Err(err.to_string()),
+                    }
+                } else {
+                    newer_on_page(&app).await
                 };
                 // A failed look is written down (once in a row): silent, a missing update file went unnoticed.
                 let found = found.unwrap_or_else(|err| {
@@ -72,8 +79,32 @@ pub fn start_auto_check(app: AppHandle) {
     });
 }
 
-/// `None`: this is the latest version. `Some(version)`: that release is downloading and installs on its own.
+/// The version on the download page, when it is newer than this one.
+async fn newer_on_page(app: &AppHandle) -> Result<Option<String>, String> {
+    #[derive(serde::Deserialize)]
+    struct Latest {
+        version: String,
+    }
+    let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).map_err(|e| e.to_string())?;
+    let url = conf["plugins"]["updater"]["endpoints"][0].as_str().ok_or("no update address")?;
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
+    let answer = client.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
+    let latest: Latest = answer.json().await.map_err(|e| e.without_url().to_string())?;
+    Ok(is_newer(&latest.version, &app.package_info().version.to_string()).then_some(latest.version))
+}
+
+/// « 1.1.14 » against « 1.1.13 », number by number. Anything that is not a plain version is never newer.
+fn is_newer(offered: &str, current: &str) -> bool {
+    let parts = |v: &str| -> Option<Vec<u64>> { v.trim().trim_start_matches('v').split('.').map(|n| n.parse().ok()).collect() };
+    matches!((parts(offered), parts(current)), (Some(a), Some(b)) if a.len() == 3 && b.len() == 3 && a > b)
+}
+
+/// `None`: this is the latest version. `Some(version)`: on Windows, that release is downloading and installs on its own;
+/// elsewhere, it is out and the page opens the download page.
 pub async fn check(app: &AppHandle) -> Result<Option<String>, String> {
+    if cfg!(not(windows)) {
+        return newer_on_page(app).await;
+    }
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("an update check is already running".into());
     }
@@ -190,6 +221,16 @@ mod tests {
             update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
             Ok(Some(update.version))
         })
+    }
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert!(super::is_newer("1.1.14", "1.1.9"));
+        assert!(super::is_newer("v2.0.0", "1.9.9"));
+        assert!(!super::is_newer("1.1.14", "1.1.14"));
+        assert!(!super::is_newer("1.1.13", "1.1.14"));
+        assert!(!super::is_newer("soon", "1.1.14"));
+        assert!(!super::is_newer("1.2", "1.1.14"));
     }
 
     #[test]

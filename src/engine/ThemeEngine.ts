@@ -1,5 +1,6 @@
 // Surface themes + size presets, applied as CSS custom properties on <html>.
 
+import { IS_LINUX } from "../lib/platform";
 import type { GlassTint, SizePreset, SizeTokens, ThemeId, ThemeTokens, UiFont } from "../types/zima";
 import { setTintParams } from "../lib/iconTint";
 
@@ -261,7 +262,8 @@ let waveTimer = 0;
 /**
  * Applies the theme. A change of colours (theme, accent or icon style, not the first paint) spreads over the window
  * in a growing circle from the click that made it, or from the middle when it came from another window; reduced
- * motion and web views without view transitions switch at once.
+ * motion and web views without view transitions switch at once. So does Linux: WebKitGTK 2.52 without GPU buffers
+ * (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, often set for NVIDIA cards) crashes in a view transition and takes Zima with it.
  */
 export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string, iconStyle: "original" | "tinted" = "original"): void {
   const key = `${themeId}|${accent}|${iconStyle}|${THEMES[themeId]?.surface}`;
@@ -270,7 +272,7 @@ export function applyTheme(themeId: ThemeId, sizeId: SizePreset, accent: string,
   const set = () => setTheme(themeId, sizeId, accent, iconStyle);
   type Transition = { ready: Promise<void> };
   const start = (document as Document & { startViewTransition?: (cb: () => Promise<void> | void) => Transition }).startViewTransition;
-  if (!changed || !start || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return set();
+  if (!changed || !start || IS_LINUX || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return set();
   const press = lastPress && Date.now() - lastPress.at < 4000 ? lastPress : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   const far = Math.hypot(Math.max(press.x, window.innerWidth - press.x), Math.max(press.y, window.innerHeight - press.y));
   // Give React one short beat to repaint what reads the new settings before the new look is captured.

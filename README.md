@@ -146,12 +146,15 @@ shasum -a 256 Zima_*
 | Open windows: see, switch, minimise and close them from the dock | Yes | Not yet | Yes on X11 (Linux Mint, XFCE, Ubuntu on Xorg); on Wayland only some apps for now |
 | Pictures of the windows on hover | Yes | Not yet | Not yet (their titles) |
 | Volume and mute | Yes | Yes | Yes (PipeWire or PulseAudio) |
+| System meter: processor, memory, temperature, network, battery, storage | Yes | Not yet | Yes |
+| Power menu: lock, sleep, restart, shut down, sign out | Yes | Yes | Yes |
 | Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
 | Zima Link: pair devices, send files and the clipboard | Yes | Yes | Yes |
 | Zima Link: ring a lost Android phone | Yes | Yes | Yes |
 | Phone tile: phone battery, screenshot to phone | Yes | Yes | Yes (needs grim or gnome-screenshot) |
+| Zima Link: see an Android phone's screen | Yes | Yes | Yes |
 | Wi-Fi tile with connection alerts | Yes | Not yet | Not yet |
 | Focus timer from the search bar (*focus 25*) | Yes | Yes | Yes |
 
@@ -159,7 +162,7 @@ shasum -a 256 Zima_*
 
 - **Windows: Ctrl + Alt + Shift + R** closes Zima and restores the Windows taskbar at any time; your settings stay as they are (also: right-click the dock › "Restore and quit").
 - **Hide the dock automatically** (Settings › Dock, Windows): the bar hides when the cursor moves away and comes back at the bottom edge of any screen.
-- Automatic updates: the app checks GitHub Releases for new versions (no other data is sent).
+- Updates: Zima looks at its download page for a new version (no other data is sent). On Windows it installs it when you agree; on Linux and macOS it opens the page.
 - No telemetry. Your data stays on your computer: `%APPDATA%\zima` on Windows, `~/Library/Application Support/zima`
   on macOS, `~/.local/share/zima` on Linux.
 - **Windows key** (Windows): opens the Zima menu, and a second press closes it. Shortcuts like Win+E, Win+D or Win+Shift+S still work. If the dock stops answering, Ctrl+Alt+Shift+R restores the Windows taskbar.
