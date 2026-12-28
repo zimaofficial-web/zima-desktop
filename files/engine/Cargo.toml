@@ -1,0 +1,39 @@
+[package]
+name = "zima-files-engine"
+description = "Zima Files: every filesystem operation, with no interface dependency"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustix = { version = "1.1", features = ["fs", "process", "thread", "event"] }
+nix = { version = "0.32", default-features = false, features = ["user", "resource"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.12"
+rayon = "1.10"
+memchr = "2.7"
+memmap2 = "0.9"
+getrandom = "0.3"
+# Checksums and duplicates
+sha2 = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
+blake3 = "1.8"
+# Archives
+zip = { version = "8", default-features = false, features = ["deflate", "zstd", "bzip2", "time"] }
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+bzip2 = "0.6"
+liblzma = { version = "0.4", features = ["static", "parallel"] }
+zstd = { version = "0.13", features = ["zstdmt"] }
+sevenz-rust2 = { version = "0.20", default-features = false }
+# Pictures
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico"] }
+png = "0.18"
+
+[dev-dependencies]
+tempfile = "3"
+sevenz-rust2 = { version = "0.20", default-features = false, features = ["compress"] }

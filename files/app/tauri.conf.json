@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Zima Files",
+  "mainBinaryName": "zima-files",
+  "version": "0.1.0",
+  "identifier": "org.zima.Files",
+  "build": {
+    "frontendDist": "../ui/dist",
+    "devUrl": "http://localhost:1430",
+    "beforeBuildCommand": { "script": "npx vite build files/ui --config files/ui/vite.config.ts", "cwd": "../.." }
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: zthumb: http://zthumb.localhost; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage"],
+    "category": "Utility",
+    "shortDescription": "Files, search and storage in one place",
+    "longDescription": "Zima Files is a fast, careful file manager: tabs, split view, search, archives, storage view, duplicates, checksums, network folders and a terminal.",
+    "copyright": "Zima",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "linux": {
+      "deb": { "depends": ["gvfs", "gvfs-backends"], "recommends": ["gvfs-fuse", "udisks2"], "desktopTemplate": "linux/zima-files.desktop" },
+      "rpm": { "depends": ["gvfs"], "recommends": ["gvfs-fuse", "gvfs-smb", "udisks2"], "desktopTemplate": "linux/zima-files.desktop" }
+    }
+  }
+}

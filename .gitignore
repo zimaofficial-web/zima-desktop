@@ -48,3 +48,5 @@ exports/
 
 # Shared Rust crates
 crates/*/target
+files/target/
+files/ui/dist/
