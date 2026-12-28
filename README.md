@@ -147,7 +147,7 @@ shasum -a 256 Zima_*
 | Pictures of the windows on hover | Yes | Not yet | Not yet (their titles) |
 | Volume and mute | Yes | Yes | Yes (PipeWire or PulseAudio) |
 | System meter: processor, memory, temperature, network, battery, storage | Yes | Not yet | Yes |
-| Power menu: lock, sleep, restart, shut down, sign out | Yes | Yes | Yes |
+| Power menu: lock, sleep, restart, shut down, sign out | Yes | Not yet | Yes |
 | Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
