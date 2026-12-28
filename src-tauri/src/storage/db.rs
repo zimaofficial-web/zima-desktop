@@ -214,10 +214,19 @@ fn now_ts() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
+/// Notes, to-dos and accounts are this user's alone: many Linux systems let every account read home folders.
+#[cfg(unix)]
+fn keep_private(dir: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+}
+
 impl Db {
     pub fn open() -> rusqlite::Result<Db> {
         let dir = data_dir();
         let _ = std::fs::create_dir_all(&dir);
+        #[cfg(unix)]
+        keep_private(&dir);
         Self::open_file(&dir.join("zima.db"))
     }
 
@@ -456,6 +465,18 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::{Db, legacy_source, migrate_dir};
+
+    #[cfg(unix)]
+    #[test]
+    fn the_data_folder_is_closed_to_other_accounts() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("zima-private-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        super::keep_private(&dir);
+        assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_file_that_is_not_a_database_is_set_aside_and_replaced() {

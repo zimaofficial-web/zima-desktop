@@ -102,7 +102,7 @@ const NAV: Array<{ group: TranslationKey; items: Array<{ id: Tab; label: Transla
 const TABS = NAV.flatMap((g) => g.items);
 
 /** Every setting the sidebar search can jump to (its row is found by its label, `data-setting`). */
-const SETTING_INDEX: Array<{ tab: Tab; label: TranslationKey; hint?: TranslationKey }> = [
+const ALL_SETTINGS: Array<{ tab: Tab; label: TranslationKey; hint?: TranslationKey }> = [
   { tab: "devices", label: "link.byAddress", hint: "link.intro" },
   { tab: "general", label: "settings.position" },
   { tab: "general", label: "settings.visibility", hint: "settings.autoHideDockHint" },
@@ -171,6 +171,9 @@ const SETTING_INDEX: Array<{ tab: Tab; label: TranslationKey; hint?: Translation
   { tab: "advanced", label: "settings.restoreQuit" },
   { tab: "general", label: "report.title", hint: "report.rowHint" },
 ];
+/** Rows shown on Windows only: the search must not offer them elsewhere. */
+const WINDOWS_ROWS = ["settings.visibility", "settings.windowOverlap", "settings.allMonitors", "settings.hideFullscreen", "settings.macosWindowAnimation", "settings.animSpeed", "settings.ecoMode", "settings.winKeyMenu", "settings.winKeySearch", "settings.searchHotkey", "settings.appVolumeStep", "settings.restoreNow"];
+const SETTING_INDEX = ALL_SETTINGS.filter((x) => IS_WINDOWS || !WINDOWS_ROWS.includes(x.label));
 /** Current language + English, so either finds a setting. */
 const both = (t: (k: TranslationKey) => string, key: TranslationKey) => [t(key), TRANSLATIONS.en[key]];
 
@@ -568,11 +571,14 @@ function GeneralTab({ s }: { s: Settings }) {
         </Row>
         </>)}
         {!(s.fullWidth && (s.position === "bottom" || s.position === "top")) && <DockOffset value={s.dockOffset ?? 10} />}
-        <Row label={t("settings.allMonitors")} hint={t("settings.allMonitorsHint")}>
-          <Toggle label={t("settings.allMonitors")} checked={s.dockAllMonitors ?? true} onChange={(v) => update((x) => ({ ...x, dockAllMonitors: v }))} />
-        </Row>
-        {!(s.dockAllMonitors ?? true) && <ScreenPicker s={s} />}
-        {(s.dockAllMonitors ?? true) && (
+        {/* One bar only on macOS and Linux for now: there, pick its screen. */}
+        {IS_WINDOWS && (
+          <Row label={t("settings.allMonitors")} hint={t("settings.allMonitorsHint")}>
+            <Toggle label={t("settings.allMonitors")} checked={s.dockAllMonitors ?? true} onChange={(v) => update((x) => ({ ...x, dockAllMonitors: v }))} />
+          </Row>
+        )}
+        {(!IS_WINDOWS || !(s.dockAllMonitors ?? true)) && <ScreenPicker s={s} />}
+        {IS_WINDOWS && (s.dockAllMonitors ?? true) && (
           <Row label={t("settings.glassAllMonitors")} hint={t("settings.glassAllMonitorsHint")}>
             <Toggle label={t("settings.glassAllMonitors")} checked={s.glassAllMonitors ?? false} onChange={(v) => update((x) => ({ ...x, glassAllMonitors: v }))} />
           </Row>
@@ -610,10 +616,10 @@ function GeneralTab({ s }: { s: Settings }) {
         <Row label={t("settings.launchAtLogin")}>
           <Toggle label={t("settings.launchAtLogin")} checked={s.launchAtLogin} onChange={(v) => update((x) => ({ ...x, launchAtLogin: v }))} />
         </Row>
+        {IS_WINDOWS && (<>
         <Row label={t("settings.ecoMode")} hint={t("settings.ecoModeHint")}>
           <Toggle label={t("settings.ecoMode")} checked={s.ecoMode} onChange={(v) => update((x) => ({ ...x, ecoMode: v }))} />
         </Row>
-        {IS_WINDOWS && (<>
         <Row label={t("settings.winKeyMenu")} hint={t("settings.winKeyMenuHint")}>
           <Toggle label={t("settings.winKeyMenu")} checked={s.winKeyMenu === true} onChange={(v) => update((x) => ({ ...x, winKeyMenu: v, winKeySearch: v ? false : x.winKeySearch }))} />
         </Row>
@@ -1428,13 +1434,15 @@ function WidgetsTab({ s }: { s: Settings }) {
             onChange={(v) => update((x) => ({ ...x, appsMax: Number(v) }))}
           />
         </Row>
-        <Row label={t("settings.appVolumeStep")} hint={t("settings.appVolumeStepHint")}>
-          <Segmented
-            value={String(s.appVolumeStep ?? 5)}
-            options={APP_VOLUME_STEPS.map((v) => ({ value: String(v), label: formatPercent(v) }))}
-            onChange={(v) => update((x) => ({ ...x, appVolumeStep: Number(v) }))}
-          />
-        </Row>
+        {IS_WINDOWS && (
+          <Row label={t("settings.appVolumeStep")} hint={t("settings.appVolumeStepHint")}>
+            <Segmented
+              value={String(s.appVolumeStep ?? 5)}
+              options={APP_VOLUME_STEPS.map((v) => ({ value: String(v), label: formatPercent(v) }))}
+              onChange={(v) => update((x) => ({ ...x, appVolumeStep: Number(v) }))}
+            />
+          </Row>
+        )}
       </Section>
       <AppOrderSection s={s} />
       <Section
@@ -1674,7 +1682,7 @@ function ModulesTab({ s }: { s: Settings }) {
             </button>
           </div>
         )}
-        {STARTER_RECIPES.map((r) => (
+        {STARTER_RECIPES.filter((r) => IS_WINDOWS || r.id !== "win11-strip").map((r) => (
           <div key={r.id} data-setting={recipeName(r)} className="flex items-center gap-3 border-0 border-t border-solid py-2.5 first:border-t-0" style={{ borderColor: "var(--g-hair)" }}>
             <RecipeStrip layout={r.layout} />
             <div className="min-w-0 flex-1">
@@ -2168,14 +2176,14 @@ function DevicesTab() {
 }
 
 function AccountsTab({ s }: { s: Settings }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const [names, setNames] = useState<string[]>([]);
   useEffect(() => void ipc.getSecretNames().then(setNames), []);
   return (
     <Bento>
       <div className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[12px]" style={{ background: "rgba(48,209,88,0.12)", gridColumn: "1 / -1" }}>
         <Lock size={14} className="shrink-0" style={{ color: "var(--lb-green)" }} />
-        {t("settings.keysNotice")}
+        {IS_WINDOWS ? t("settings.keysNotice") : td("settings.keysNoticeUnix", "Keys are encrypted, only your user account can read them, and they never leave this computer except to the provider you configure.")}
       </div>
       <Section title={t("settings.aiLimits")}>
         <Row label={t("settings.localCli")} hint={t("settings.localCliHint")}>
@@ -2309,12 +2317,12 @@ function TestButton({ rule }: { rule: keyof AutomationSettings }) {
 }
 
 function AutomationsTab({ s }: { s: Settings }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const a = s.automations;
   const setA = (patch: Partial<AutomationSettings>) => update((x) => ({ ...x, automations: { ...x.automations, ...patch } }));
   return (
     <Bento>
-      <Section title={t("settings.rule1")} description={t("settings.rule1Desc")}>
+      <Section title={t("settings.rule1")} description={IS_WINDOWS ? t("settings.rule1Desc") : td("settings.rule1DescUnix", "Shows the meeting when an event is about to start.")}>
         <Row label={t("common.enabled")}>
           <TestButton rule="preMeetingPause" />
           <Toggle label={t("common.enabled")} checked={a.preMeetingPause.enabled} onChange={(v) => setA({ preMeetingPause: { ...a.preMeetingPause, enabled: v } })} />
@@ -2465,7 +2473,7 @@ const requestSnapshot = () =>
   }));
 
 function BugReportTab() {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const [snapshot, setSnapshot] = useState<Record<string, unknown> | null>(null);
   const [loadError, setLoadError] = useState("");
   const [what, setWhat] = useState("");
@@ -2517,7 +2525,7 @@ function BugReportTab() {
 
   return (
     <Bento>
-      <Section title={t("report.title")} description={t("report.desc")}>
+      <Section title={t("report.title")} description={IS_WINDOWS ? t("report.desc") : td("report.descUnix", "Describe the problem. Zima adds a redacted snapshot of your setup.")}>
         <label className="mt-1 text-[12px]">
           {t("report.what")}
           <textarea value={what} rows={4} maxLength={8000} placeholder={t("report.whatPlaceholder")} onChange={(e) => setWhat(e.target.value)} className={field} style={fieldStyle} />
