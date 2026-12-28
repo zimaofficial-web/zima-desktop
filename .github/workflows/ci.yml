@@ -61,6 +61,8 @@ jobs:
             src-tauri/target/release/bundle/*/*.deb
             src-tauri/target/release/bundle/*/*.rpm
             src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          # Actions storage is small on this plan: keep CI installers a week (releases keep their own copies).
+          retention-days: 7
 
   # The dock on each screen edge, in a real session: the window frame the OS gives it must sit inside the screen
   # and against that edge (scripts/check-dock-edges.mjs). macOS has no Mac in development, so this is its test.
@@ -143,6 +145,7 @@ jobs:
         with:
           name: windows-smoke
           path: smoke-out
+          retention-days: 7
       # Artifacts cannot be fetched from every place the results are read; a draft release (never published) can.
       - if: always() && github.event_name == 'push'
         continue-on-error: true

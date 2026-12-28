@@ -35,3 +35,4 @@ jobs:
         with:
           name: zima-link-ios-unsigned
           path: ios/ZimaLink-unsigned.ipa
+          retention-days: 7

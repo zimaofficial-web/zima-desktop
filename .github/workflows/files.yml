@@ -41,6 +41,7 @@ jobs:
             files/target/release/bundle/deb/*.deb
             files/target/release/bundle/rpm/*.rpm
             files/target/release/bundle/appimage/*.AppImage
+          retention-days: 7
       - name: The package installs and starts
         run: |
           sudo apt-get install -y ./files/target/release/bundle/deb/*.deb
@@ -96,6 +97,7 @@ jobs:
           path: |
             files/target/release/bundle/nsis/*.exe
             files/target/release/bundle/zima-files-portable.zip
+          retention-days: 7
       - name: Installs for one person
         run: |
           Start-Process (Get-Item files/target/release/bundle/nsis/*.exe) /S -Wait
