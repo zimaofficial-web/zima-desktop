@@ -8,6 +8,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use chrono::{Local, Timelike};
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
 use tauri::{AppHandle, Manager};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
@@ -22,10 +24,21 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use super::apps_enum::{process_image_path, window_pid, window_title};
 use crate::AppState;
+use crate::storage::db::Db;
 
 const IDLE_CUTOFF_MS: u32 = 5 * 60 * 1000;
 const FLUSH_EVERY: Duration = Duration::from_secs(15);
 const BROWSERS: &[&str] = &["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "librewolf"];
+
+/// Seconds not written yet, by (day, hour, app, domain). Locked while they are written, so `clear` misses none.
+static PENDING: Lazy<Mutex<HashMap<(String, u32, String, String), i64>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// Forget everything recorded, the seconds not written yet included.
+pub fn clear(db: &Db) -> rusqlite::Result<()> {
+    let mut pending = PENDING.lock();
+    pending.clear();
+    db.clear_screen_time()
+}
 
 pub fn idle_ms() -> u32 {
     let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
@@ -78,7 +91,6 @@ pub fn start(app: AppHandle) {
             }
             let automation: Option<IUIAutomation> =
                 unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok() };
-            let mut pending: HashMap<(String, u32, String, String), i64> = HashMap::new();
             let mut domain_cache: HashMap<(isize, String), Option<String>> = HashMap::new();
             let mut last_flush = Instant::now();
             let mut last_prune = Instant::now() - Duration::from_secs(3600);
@@ -86,8 +98,12 @@ pub fn start(app: AppHandle) {
             loop {
                 std::thread::sleep(Duration::from_secs(1));
 
+                let wanted = app.state::<AppState>().settings.read().screen_time;
+                if !wanted {
+                    domain_cache.clear();
+                }
                 let fg = unsafe { GetForegroundWindow() };
-                if !fg.is_invalid() && idle_ms() < IDLE_CUTOFF_MS {
+                if wanted && !fg.is_invalid() && idle_ms() < IDLE_CUTOFF_MS {
                     let pid = window_pid(fg);
                     if let Some(exe) = process_image_path(pid) {
                         let label = app_label(&exe);
@@ -112,11 +128,12 @@ pub fn start(app: AppHandle) {
                             }
                             let now = Local::now();
                             let day = now.format("%Y-%m-%d").to_string();
-                            *pending.entry((day, now.hour(), label, domain)).or_insert(0) += 1;
+                            *PENDING.lock().entry((day, now.hour(), label, domain)).or_insert(0) += 1;
                         }
                     }
                 }
 
+                let mut pending = PENDING.lock();
                 if last_flush.elapsed() >= FLUSH_EVERY && !pending.is_empty() {
                     let entries: Vec<(String, u32, String, String, i64)> =
                         pending.drain().map(|((d, h, a, dm), s)| (d, h, a, dm, s)).collect();
@@ -126,6 +143,7 @@ pub fn start(app: AppHandle) {
                     }
                     last_flush = Instant::now();
                 }
+                drop(pending);
                 if last_prune.elapsed() >= Duration::from_secs(3600) {
                     let _ = app.state::<AppState>().db.prune_screen_time(60);
                     last_prune = Instant::now();

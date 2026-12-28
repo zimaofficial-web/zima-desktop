@@ -406,6 +406,12 @@ impl Db {
         })
     }
 
+    /// Forget all recorded screen time, overwriting it in the file rather than only marking it free.
+    pub fn clear_screen_time(&self) -> rusqlite::Result<()> {
+        let conn = self.conn.lock();
+        conn.execute_batch("PRAGMA secure_delete = ON; DELETE FROM screen_time; PRAGMA secure_delete = OFF; PRAGMA wal_checkpoint(TRUNCATE);")
+    }
+
     pub fn prune_screen_time(&self, keep_days: i64) -> rusqlite::Result<()> {
         let cutoff = (chrono::Local::now() - chrono::Duration::days(keep_days)).format("%Y-%m-%d").to_string();
         let conn = self.conn.lock();
@@ -462,6 +468,27 @@ mod tests {
         db.kv_set("settings", "{}").unwrap();
         assert_eq!(db.kv_get("settings").as_deref(), Some("{}"));
         assert!(std::fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("zima.db.damaged-")));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn clearing_screen_time_leaves_nothing_in_the_file() {
+        let root = std::env::temp_dir().join(format!("zima-screentime-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("zima.db");
+        let db = Db::open_file(&path).unwrap();
+        db.kv_set("settings", "{}").unwrap();
+        db.add_screen_time(&[("2026-12-28".into(), 9, "chrome".into(), "private-site.example".into(), 60)]).unwrap();
+        assert_eq!(db.screen_time_day("2026-12-28").unwrap().total_seconds, 60);
+        db.clear_screen_time().unwrap();
+        assert_eq!(db.screen_time_day("2026-12-28").unwrap().total_seconds, 0);
+        assert_eq!(db.kv_get("settings").as_deref(), Some("{}"));
+        for file in std::fs::read_dir(&root).unwrap() {
+            let bytes = std::fs::read(file.unwrap().path()).unwrap();
+            assert!(!bytes.windows(12).any(|w| w == b"private-site"));
+        }
         drop(db);
         let _ = std::fs::remove_dir_all(&root);
     }

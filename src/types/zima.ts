@@ -178,6 +178,8 @@ export interface Settings {
   coverLock?: boolean;
   /** Minutes away before it shows by itself; 0 = never. */
   coverIdle?: number;
+  /** Record screen time (apps, and site names in browsers), on this computer only. On by default. */
+  screenTime?: boolean;
   /** Live synced lyrics for the now-playing track (Now Playing widget, Dynamic Island). Off by default. */
   showLyrics: boolean;
   /** Dynamic Island: a persistent pill above the dock for the playing track, expanding on hover. Off by default. */

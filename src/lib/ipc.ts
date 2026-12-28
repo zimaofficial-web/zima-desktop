@@ -208,6 +208,7 @@ export const ipc = {
   openRecent: (path: string) => invoke<void>("open_recent", { path }),
   sunTimes: () => invoke<SunTimes>("sun_times"),
 
+  clearScreenTime: () => invoke<void>("clear_screen_time"),
   getScreenTime: (day?: string) => invoke<ScreenTimeDay>("get_screen_time", { day: day ?? null }),
   setRadio: (kind: "wifi" | "bluetooth", on: boolean) => invoke<void>("set_radio", { kind, on }),
   setHotspot: (on: boolean) => invoke<void>("set_hotspot", { on }),

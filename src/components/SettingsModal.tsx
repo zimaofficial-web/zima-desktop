@@ -470,6 +470,41 @@ function CoverLockRow({ on }: { on: boolean }) {
   );
 }
 
+/** Screen time: the recording switch, and forgetting what was recorded (a second click confirms). */
+function ScreenTimeSection({ on }: { on: boolean }) {
+  const { t, td } = useI18n();
+  const [step, setStep] = useState<"idle" | "sure" | "done">("idle");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (step === "idle") return;
+    const timer = setTimeout(() => setStep("idle"), 4000);
+    return () => clearTimeout(timer);
+  }, [step]);
+  const clear = () => {
+    if (step !== "sure") return setStep("sure");
+    setError(null);
+    ipc.clearScreenTime().then(() => setStep("done")).catch((e) => {
+      setStep("idle");
+      setError(errorMessage(e));
+    });
+  };
+  return (
+    <Section title={t("widget.screen-time.name")}>
+      <Row
+        label={td("screenTime.record", "Record screen time")}
+        hint={td("screenTime.recordHint", "The apps you use and, in browsers, the site's name (never the full address). Kept on this computer for 60 days and never sent.")}
+      >
+        <Toggle label={td("screenTime.record", "Record screen time")} checked={on} onChange={(v) => update((x) => ({ ...x, screenTime: v }))} />
+      </Row>
+      <Row label={td("screenTime.clear", "Delete recorded screen time")} hint={error ?? td("screenTime.clearHint", "Every day recorded so far. This can't be undone.")}>
+        <button className={`${step === "sure" ? "lgs-danger" : "lgs-btn"} lb-focus rounded-lg border-none px-2.5 py-1 text-[12px]`} onClick={clear}>
+          {step === "sure" ? td("screenTime.clearSure", "Delete it all?") : step === "done" ? td("screenTime.cleared", "Deleted") : td("screenTime.clearButton", "Delete")}
+        </button>
+      </Row>
+    </Section>
+  );
+}
+
 function GeneralTab({ s }: { s: Settings }) {
   const { t, td, lang } = useI18n();
   const instantScopeOptions: Array<{ value: "exact" | "allowed"; label: string }> = [
@@ -635,6 +670,7 @@ function GeneralTab({ s }: { s: Settings }) {
           <p className="m-0 text-[11px] lb-muted">{t("settings.timeFormatHint")}</p>
         </div>
       </Section>
+      {IS_WINDOWS && <ScreenTimeSection on={s.screenTime ?? true} />}
       <Section title={t("settings.support")}>
         <Row label={t("report.title")} hint={t("report.rowHint")}>
           <button className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]" onClick={() => void broadcast("settings:navigate", "report")}>

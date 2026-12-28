@@ -6,6 +6,7 @@ import { Popover, WidgetCard } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatDuration } from "../lib/format";
 import { ipc } from "../lib/ipc";
+import { useHub } from "../engine/DataHub";
 import { usePolled, usePreview } from "../lib/hooks";
 import type { ScreenTimeDay, WidgetProps } from "../types/zima";
 
@@ -22,7 +23,8 @@ const SAMPLE: ScreenTimeDay = {
 
 export function ScreenTimeWidget({ span }: WidgetProps) {
   const preview = usePreview();
-  const { t, lang } = useI18n();
+  const { t, td, lang } = useI18n();
+  const off = useHub((s) => s.settings?.screenTime === false) && !preview;
   // Paused while the dock is slid away or behind a fullscreen app (it polled on regardless).
   const [live] = usePolled(ipc.getScreenTime, 30_000, true);
   const data = preview && (!live || live.totalSeconds === 0) ? SAMPLE : live;
@@ -47,7 +49,7 @@ export function ScreenTimeWidget({ span }: WidgetProps) {
               {span === "1x1" ? t("screenTime.short") : t("screenTime.label")}
             </div>
             <div className="font-semibold tabular-nums" style={{ fontSize: "var(--lb-large)" }}>
-              {data ? formatDuration(data.totalSeconds) : "–"}
+              {off ? td("screenTime.off", "Off") : data ? formatDuration(data.totalSeconds) : "–"}
             </div>
           </div>
           {span !== "1x1" && (
@@ -107,7 +109,7 @@ export function ScreenTimeWidget({ span }: WidgetProps) {
           <div className="lb-muted">{t("screenTime.empty")}</div>
         )}
         <div className="mt-2 lb-faint" style={{ fontSize: "var(--lb-small)" }}>
-          {t("screenTime.local")}
+          {off ? td("screenTime.offHint", "Recording is off. Turn it on in Settings › Dock & taskbar.") : t("screenTime.local")}
         </div>
       </Popover>
     </>

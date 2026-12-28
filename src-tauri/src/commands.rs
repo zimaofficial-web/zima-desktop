@@ -703,6 +703,12 @@ pub fn get_screen_time(state: State<'_, AppState>, day: Option<String>) -> Resul
     state.db.screen_time_day(&day).map_err(|e| e.to_string())
 }
 
+/// Settings › Dock & taskbar › Screen Time › « Delete » : every recorded day.
+#[tauri::command]
+pub fn clear_screen_time(state: State<'_, AppState>) -> Result<(), String> {
+    crate::win32::screen_time::clear(&state.db).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn set_radio(kind: String, on: bool) -> Result<(), String> {
     blocking(move || telemetry::set_radio(&kind, on)).await

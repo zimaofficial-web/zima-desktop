@@ -12,3 +12,7 @@ use crate::AppState;
 
 pub fn start(app: AppHandle) {}
 
+pub fn clear(db: &crate::storage::db::Db) -> rusqlite::Result<()> {
+    db.clear_screen_time()
+}
+

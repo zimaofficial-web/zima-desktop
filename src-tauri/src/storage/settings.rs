@@ -279,6 +279,8 @@ pub struct Settings {
     pub cover_lock: bool,
     /// Minutes without mouse or keyboard before it shows by itself; 0 = never.
     pub cover_idle: u32,
+    /// Record screen time (apps, and site names in browsers), on this computer only. Off: nothing new is written.
+    pub screen_time: bool,
     /// The dock moves with the music playing: "off" | "pulse" (the glow breathes, default) | "bounce" (the bar swells
     /// on the beat) | "bar" (a light line along its edge). Windows.
     pub music_rhythm: String,
@@ -412,6 +414,7 @@ impl Default for Settings {
             cover_position: "center".to_string(),
             cover_lock: true,
             cover_idle: 0,
+            screen_time: true,
             music_rhythm: "pulse".into(),
             glass_bulge: true,
             capture_visible: false,

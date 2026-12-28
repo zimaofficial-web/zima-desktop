@@ -320,6 +320,7 @@ pub fn run() {
             commands::media_pause,
             commands::media_open_source,
             commands::get_screen_time,
+            commands::clear_screen_time,
             commands::set_radio,
             commands::set_hotspot,
             commands::power_action,
