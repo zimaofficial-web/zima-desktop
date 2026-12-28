@@ -4,6 +4,7 @@
 // disturb) and Windows settings, and the user + power footer (lock, sleep, restart and shut down, the last two behind an
 // in-menu confirmation). Closes on an outside click or Escape.
 
+import { IS_WINDOWS } from "../lib/platform";
 import {
   ArrowLeft,
   Bluetooth,
@@ -655,12 +656,13 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
 
       {/* Options, each with the liquid glass switch (two columns, so the menu still fits above the dock). */}
       <div className="mt-2 grid grid-cols-2 gap-1.5" role="group" aria-label={t("sysmenu.appearance")}>
-        {ethernet ? (
-          <OptionRow testId="sysmenu-ethernet" icon={EthernetPort} label={t("sysmenu.ethernet")} title={`${t("sysmenu.ethernet")} · ${t("sysmenu.connected")}`} onClick={() => settingsPage("ms-settings:network-ethernet")} onMore={wifi === null ? undefined : () => setView("wifi")} moreLabel={t("net.networks")} />
-        ) : (
-          <OptionRow testId="sysmenu-wifi" icon={wifi === false ? WifiOff : Wifi} label={t("sysmenu.wifi")} title={`${t("sysmenu.wifi")} · ${wifiStatus}`} checked={wifi} busy={busy === "wifi"} onClick={() => void toggle("wifi")} onMore={() => setView("wifi")} moreLabel={t("net.networks")} />
+        {/* Elsewhere than on Windows a wired row has no page to open, and a radio the computer lacks is left out. */}
+        {ethernet && IS_WINDOWS ? (
+          <OptionRow testId="sysmenu-ethernet" icon={EthernetPort} label={t("sysmenu.ethernet")} title={`${t("sysmenu.ethernet")} · ${t("sysmenu.connected")}`} onClick={() => settingsPage("ms-settings:network-ethernet")} onMore={wifi === null || !IS_WINDOWS ? undefined : () => setView("wifi")} moreLabel={t("net.networks")} />
+        ) : (IS_WINDOWS || wifi !== null) && (
+          <OptionRow testId="sysmenu-wifi" icon={wifi === false ? WifiOff : Wifi} label={t("sysmenu.wifi")} title={`${t("sysmenu.wifi")} · ${wifiStatus}`} checked={wifi} busy={busy === "wifi"} onClick={() => void toggle("wifi")} onMore={IS_WINDOWS ? () => setView("wifi") : undefined} moreLabel={t("net.networks")} />
         )}
-        <OptionRow
+        {(IS_WINDOWS || bluetooth !== null) && <OptionRow
           testId="sysmenu-bluetooth"
           icon={Bluetooth}
           label={t("sysmenu.bluetooth")}
@@ -668,14 +670,15 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
           checked={bluetooth}
           busy={busy === "bluetooth"}
           onClick={() => void toggle("bluetooth")}
-          onMore={() => setView("bluetooth")}
+          onMore={IS_WINDOWS ? () => setView("bluetooth") : undefined}
           moreLabel={t("bt.devices")}
-        />
+        />}
         <OptionRow testId="sysmenu-clear" icon={PanelsTopLeft} label={t("sysmenu.clear")} title={t("sysmenu.clearHint")} checked={settings?.clearMode ?? false} onClick={() => void patchSettings((x) => ({ ...x, clearMode: !x.clearMode }))} />
-        <OptionRow testId="sysmenu-ambiance" icon={Music2} label={t("sysmenu.ambiance")} title={t("sysmenu.ambianceHint")} checked={settings?.musicAmbiance ?? false} onClick={() => void patchSettings((x) => ({ ...x, musicAmbiance: !x.musicAmbiance }))} />
+        {IS_WINDOWS && <OptionRow testId="sysmenu-ambiance" icon={Music2} label={t("sysmenu.ambiance")} title={t("sysmenu.ambianceHint")} checked={settings?.musicAmbiance ?? false} onClick={() => void patchSettings((x) => ({ ...x, musicAmbiance: !x.musicAmbiance }))} />}
         <OptionRow testId="sysmenu-dnd" icon={Moon} label={t("sysmenu.dnd")} title={t("sysmenu.dndHint")} checked={settings?.doNotDisturb ?? false} onClick={() => void patchSettings((x) => ({ ...x, doNotDisturb: !x.doNotDisturb }))} />
         <OptionRow testId="sysmenu-desk" icon={LayoutGrid} label={t("desk.title")} title={t("desk.hint")} checked={settings?.desktopWidgets ?? false} onClick={() => void patchSettings((x) => ({ ...x, desktopWidgets: !x.desktopWidgets }))} />
-        <OptionRow testId="sysmenu-tidy" icon={Grid3x3} label={t("desk.tidy")} title={t("desk.tidyHint")} onClick={() => void ipc.tidyDesktop().catch(() => undefined)} />
+        {IS_WINDOWS && <OptionRow testId="sysmenu-tidy" icon={Grid3x3} label={t("desk.tidy")} title={t("desk.tidyHint")} onClick={() => void ipc.tidyDesktop().catch(() => undefined)} />}
+        {IS_WINDOWS && (
         <OptionRow
           testId="sysmenu-clean"
           icon={iconsHidden ? EyeOff : Eye}
@@ -688,9 +691,10 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
             void ipc.setDesktopIcons(show).catch(() => setIconsHidden(iconsHidden));
           }}
         />
+        )}
         <OptionRow testId="sysmenu-bulge" icon={Droplets} label={t("sysmenu.bulge")} title={t("sysmenu.bulgeHint")} checked={settings?.glassBulge ?? true} onClick={() => void patchSettings((x) => ({ ...x, glassBulge: !(x.glassBulge ?? true) }))} />
-        <OptionRow testId="sysmenu-capture" icon={ScreenShare} label={t("sysmenu.captureVisible")} title={t("sysmenu.captureVisibleHint")} checked={settings?.captureVisible ?? false} onClick={() => void patchSettings((x) => ({ ...x, captureVisible: !x.captureVisible }))} />
-        <OptionRow testId="sysmenu-windows-settings" icon={Settings} label={t("sysmenu.windowsSettings")} title={t("sysmenu.windowsSettings")} onClick={() => settingsPage("ms-settings:")} />
+        {IS_WINDOWS && <OptionRow testId="sysmenu-capture" icon={ScreenShare} label={t("sysmenu.captureVisible")} title={t("sysmenu.captureVisibleHint")} checked={settings?.captureVisible ?? false} onClick={() => void patchSettings((x) => ({ ...x, captureVisible: !x.captureVisible }))} />}
+        {IS_WINDOWS && <OptionRow testId="sysmenu-windows-settings" icon={Settings} label={t("sysmenu.windowsSettings")} title={t("sysmenu.windowsSettings")} onClick={() => settingsPage("ms-settings:")} />}
       </div>
 
       {/* Footer band, as on Start: the user on the left, settings and power on the right. */}
@@ -700,6 +704,7 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
           className="lb-row lb-focus flex min-w-0 items-center gap-2.5 border-none bg-transparent py-1 ps-1 pe-3"
           style={{ borderRadius: 999, color: "var(--lb-text)" }}
           title={t("sysmenu.account")}
+          disabled={!IS_WINDOWS}
           onClick={() => settingsPage("ms-settings:yourinfo")}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={{ background: "rgb(255 255 255 / 0.85)", color: "#3a3a40" }}>
@@ -709,7 +714,7 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
         </button>
         <span className="flex-1" />
         <FooterButton testId="sysmenu-zima-settings" icon={SlidersHorizontal} label={t("sysmenu.zimaSettings")} onClick={() => { onClose(); openSettings("general"); }} />
-        <FooterButton testId="sysmenu-winx" icon={LayoutGrid} label={t("sysmenu.winx")} onClick={() => setView("winx")} />
+        {IS_WINDOWS && <FooterButton testId="sysmenu-winx" icon={LayoutGrid} label={t("sysmenu.winx")} onClick={() => setView("winx")} />}
         <FooterButton testId="sysmenu-power" icon={Power} label={t("sysmenu.power")} expanded={powerMenu} onClick={() => { setPowerMenu((o) => !o); setConfirm(null); }} />
       </div>
 

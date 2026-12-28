@@ -6,6 +6,7 @@
 // until a language is picked, then follows it (French fully; the other languages fall back to English
 // for these strings). « Get Started » saves `hasCompletedSetup`; closing early brings it back next launch.
 
+import { IS_WINDOWS } from "../lib/platform";
 import { AppWindow, Gamepad2, Menu } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { LiquidGlassToggle } from "./LiquidGlassToggle";
@@ -17,7 +18,8 @@ import { applyLook, BUILTIN_LOOKS, looksMatch } from "../lib/looks";
 import { ipc } from "../lib/ipc";
 import type { Language, Settings, WindowAnimationStyle } from "../types/zima";
 
-const STEPS = 6;
+/** The last step, window animations, is Windows only. */
+const STEPS = IS_WINDOWS ? 6 : 5;
 const LANGUAGE_ORDER: Language[] = ["en", "fr", "es", "pt", "de", "nl", "it", "ru", "tr", "ar", "fa", "ja", "ko", "zh"];
 const MOTIONS: Exclude<WindowAnimationStyle, "none">[] = ["genie", "pop", "glide", "windows"];
 const HEADS: Array<[TranslationKey, TranslationKey]> = [
@@ -98,8 +100,8 @@ function Wizard({ s, onLanguage }: { s: Settings; onLanguage: (id: Language) => 
         </header>
 
         <section key={step} className="lgw-slide flex min-h-0 flex-1 flex-col pt-6" data-dir={dir}>
-          <h1 className="m-0 text-[26px] font-bold tracking-tight">{t(HEADS[step][0])}</h1>
-          <p className="m-0 mt-1 text-[13.5px] lb-muted">{t(HEADS[step][1])}</p>
+          <h1 className="m-0 text-[26px] font-bold tracking-tight">{t(step === 3 && !IS_WINDOWS ? "settings.dockHeight" : HEADS[step][0])}</h1>
+          {!(step === 3 && !IS_WINDOWS) && <p className="m-0 mt-1 text-[13.5px] lb-muted">{t(HEADS[step][1])}</p>}
           <div className="mt-5 min-h-0 flex-1">
             {step === 0 ? <LanguageSlide current={s.language} onPick={onLanguage} /> : step === 1 ? <LookSlide s={s} /> : step === 2 ? <StyleSlide s={s} /> : step === 3 ? <DockSlide s={s} /> : step === 4 ? <DockAppsEditor /> : <MotionSlide s={s} />}
           </div>
@@ -197,7 +199,7 @@ const LOOK_DESC: Record<string, string> = {
   "builtin.notch": "Minimal dark bar with the Dynamic Island front and centre.",
   "builtin.cupertino": "A clean, Mac-like light glass with a rounded dock.",
   "builtin.midnight": "Pure black and calm — easy on the eyes and battery.",
-  "builtin.clean": "Solid, Windows-native and quiet — no glass or motion.",
+  "builtin.clean": IS_WINDOWS ? "Solid, Windows-native and quiet — no glass or motion." : "Solid and quiet: no glass or motion.",
 };
 
 /** First-run style picker: the built-in Looks, one tap to apply a whole appearance bundle. */
@@ -222,7 +224,7 @@ function LookSlide({ s }: { s: Settings }) {
               }
             }}
           >
-            <span className="text-[13.5px] font-semibold">{td(`looks.builtin.${suffix}`, look.name)}</span>
+            <span className="text-[13.5px] font-semibold">{suffix === "clean" && !IS_WINDOWS ? "Clean" : td(`looks.builtin.${suffix}`, look.name)}</span>
             <span className="text-[11.5px] leading-snug lb-muted">{td(`looks.builtin.${suffix}.desc`, LOOK_DESC[look.id] ?? "")}</span>
           </button>
         );
@@ -252,6 +254,7 @@ function DockSlide({ s }: { s: Settings }) {
           </button>
         ))}
       </div>
+      {IS_WINDOWS && (<>
       <div className="lgw-choice mt-5 flex items-center gap-4 rounded-[20px] px-4 py-3.5">
         <div className="min-w-0 flex-1">
           <div className="text-[13.5px] font-semibold">{t("setup.fullscreen.label")}</div>
@@ -280,6 +283,7 @@ function DockSlide({ s }: { s: Settings }) {
           onChange={(v) => save((x) => ({ ...x, winKeyMenu: v, winKeySearch: v ? false : x.winKeySearch }))}
         />
       </div>
+      </>)}
     </>
   );
 }

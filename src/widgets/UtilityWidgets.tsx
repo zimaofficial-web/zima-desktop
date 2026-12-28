@@ -1,6 +1,7 @@
 // Utilities: Pomodoro, Stopwatch, Todos, Quick Notes, World Clocks,
 // Quick Folders, Clock. (Weather lives in WeatherWidget.tsx.)
 
+import { IS_WINDOWS } from "../lib/platform";
 import {
   Check,
   Download,
@@ -410,7 +411,8 @@ const FOLDERS: Array<{ id: string; label: TranslationKey; short: TranslationKey;
 export function QuickFoldersWidget({ span, preview }: WidgetProps) {
   const [error, setError] = useState<string | null>(null);
   const { t } = useI18n();
-  const shown = span === "1x1" ? FOLDERS.slice(0, 2) : FOLDERS;
+  const folders = IS_WINDOWS ? FOLDERS : FOLDERS.filter((f) => f.id !== "recent");
+  const shown = span === "1x1" ? folders.slice(0, 2) : folders;
   return (
     <WidgetCard span={span} padded={false} className="gap-0.5 p-1" title={error ?? undefined}>
       {shown.map(({ id, label, short, icon: Icon }) => (

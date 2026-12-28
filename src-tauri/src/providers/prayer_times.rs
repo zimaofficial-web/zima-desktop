@@ -139,7 +139,7 @@ pub fn aladhan_days(v: &Value) -> BTreeMap<String, DayTimes> {
 }
 
 async fn get_text(client: &Client, url: &str) -> Result<String, String> {
-    let resp = client.get(url).send().await.map_err(|e| format!("network error: {e}"))?;
+    let resp = client.get(url).send().await.map_err(super::api_poller::network_error)?;
     let status = resp.status();
     if status.as_u16() == 404 {
         return Err("not found on Mawaqit".into());
@@ -174,7 +174,7 @@ async fn fetch_aladhan(client: &Client, cfg: &PrayerConfig) -> Result<BTreeMap<S
             ])
             .send()
             .await
-            .map_err(|e| format!("network error: {e}"))?;
+            .map_err(super::api_poller::network_error)?;
         if !resp.status().is_success() {
             return Err(format!("Aladhan HTTP {}", resp.status().as_u16()));
         }

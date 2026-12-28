@@ -51,6 +51,7 @@ import {
   Clock3,
 } from "lucide-react";
 import type { I18n } from "../i18n";
+import { moduleAvailable } from "../lib/platform";
 import { smartFilter } from "../lib/smartSearch";
 import type { Capability, LayoutItem, Span, WidgetCategory, WidgetDefinition } from "../types/zima";
 import { ChatGptWidget, ClaudeWidget, DeepSeekWidget, GeminiWidget, GlmWidget, GrokWidget } from "./AiUsageWidgets";
@@ -208,7 +209,7 @@ const BASE_WIDGETS: Omit<WidgetDefinition, "capabilities">[] = [
   { id: "shelf", name: "File Shelf", description: "Drop files on it to keep them at hand, copy them out to paste anywhere", category: "Productivity", sizes: S12, defaultSize: "1x1", icon: Inbox, keywords: ["étagère", "drop", "glisser", "files", "fichiers", "yoink", "dropover"], component: ShelfWidget },
 ];
 
-export const WIDGETS: WidgetDefinition[] = BASE_WIDGETS.map((w) => ({ ...w, capabilities: CAPABILITIES[w.id] ?? [] }));
+export const WIDGETS: WidgetDefinition[] = BASE_WIDGETS.filter((w) => moduleAvailable(w.id)).map((w) => ({ ...w, capabilities: CAPABILITIES[w.id] ?? [] }));
 
 export const CATEGORIES: WidgetCategory[] = ["Apps", "AI", "Media", "Productivity", "Revenue", "Social", "Developer", "System", "Utilities"];
 

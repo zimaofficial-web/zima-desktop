@@ -13,6 +13,7 @@
 // 1x1: only the magnifying glass; a click (or the Windows key, `winKeySearch`) opens the flyout with the input.
 // With `winKeySearch` on, the main dock's widget asks the backend for the lone-Win hook while it is mounted.
 
+import { IS_WINDOWS } from "../lib/platform";
 import { AppWindow, AudioLines, BellRing, Bluetooth, ClipboardCopy, Eye, EyeOff, FileUp, Grid3x3, Moon, MonitorUp, BluetoothOff, Calculator, ClipboardPaste, File, Folder, Globe, Layers, Lock, MoonStar, OctagonX, Pin, PinOff, Power, Radio, RotateCcw, Search, Settings2, ShieldCheck, Volume2, VolumeX, Wand2, Wifi, WifiOff, AlarmClock, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -135,7 +136,6 @@ const SETTINGS: { id: string; name: string; uri: string; words: string[] }[] = [
   { id: "update", name: "Windows Update", uri: "ms-settings:windowsupdate", words: ["update", "windows update", "mise à jour", "actualización", "aktualisierung", "aggiornamento"] },
   { id: "settings", name: "Settings", uri: "ms-settings:", words: ["settings", "paramètres", "réglages", "configuración", "einstellungen", "impostazioni", "instellingen"] },
 ];
-const IS_WINDOWS = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
 /** « open wifi » -> « wifi »: the same command words the app search ignores (src-tauri app_search.rs VERBS). */
 const VERBS = ["open", "launch", "start", "run", "ouvrir", "ouvre", "lancer", "lance", "abrir", "abre", "öffne", "öffnen", "apri", "openen"];
 export function withoutVerb(q: string): string {

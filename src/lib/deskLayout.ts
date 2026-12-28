@@ -2,10 +2,12 @@
 // The board shows draggable cards (clock / now playing / weather); each card remembers where it was
 // dropped and whether it is shown. Positions are CSS px from the board's top-left corner.
 
+import { moduleAvailable } from "./platform";
+
 export type DeskWidgetId = "clock" | "media" | "weather";
 
 /** The cards the board offers, in menu order. */
-export const DESK_WIDGETS: DeskWidgetId[] = ["clock", "media", "weather"];
+export const DESK_WIDGETS: DeskWidgetId[] = (["clock", "media", "weather"] as const).filter((id) => moduleAvailable(id));
 
 export interface DeskCard {
   /** CSS px from the board's left edge. */

@@ -4,6 +4,7 @@
 // automations and advanced. With « Ambiance Musique » on, the window takes the playing cover's
 // colours like the dock does.
 
+import { IS_WINDOWS } from "../lib/platform";
 import {
   AlertTriangle,
   ArrowDown,
@@ -543,6 +544,7 @@ function GeneralTab({ s }: { s: Settings }) {
             />
           </Row>
         )}
+        {IS_WINDOWS && (<>
         <Row label={t("settings.visibility")} hint={t("settings.autoHideDockHint")}>
           <Segmented
             value={s.autoHideDock ? "auto" : "always"}
@@ -564,6 +566,7 @@ function GeneralTab({ s }: { s: Settings }) {
             onChange={(v) => update((x) => ({ ...x, windowOverlap: v, autoHideDock: v === "reserve" ? false : x.autoHideDock }))}
           />
         </Row>
+        </>)}
         {!(s.fullWidth && (s.position === "bottom" || s.position === "top")) && <DockOffset value={s.dockOffset ?? 10} />}
         <Row label={t("settings.allMonitors")} hint={t("settings.allMonitorsHint")}>
           <Toggle label={t("settings.allMonitors")} checked={s.dockAllMonitors ?? true} onChange={(v) => update((x) => ({ ...x, dockAllMonitors: v }))} />
@@ -574,6 +577,7 @@ function GeneralTab({ s }: { s: Settings }) {
             <Toggle label={t("settings.glassAllMonitors")} checked={s.glassAllMonitors ?? false} onChange={(v) => update((x) => ({ ...x, glassAllMonitors: v }))} />
           </Row>
         )}
+        {IS_WINDOWS && (<>
         <Row label={t("settings.hideFullscreen")} hint={t("settings.hideFullscreenHint")}>
           <Toggle label={t("settings.hideFullscreen")} checked={s.hideOnFullscreen} onChange={(v) => update((x) => ({ ...x, hideOnFullscreen: v }))} />
         </Row>
@@ -602,12 +606,14 @@ function GeneralTab({ s }: { s: Settings }) {
             </div>
           </Row>
         )}
+        </>)}
         <Row label={t("settings.launchAtLogin")}>
           <Toggle label={t("settings.launchAtLogin")} checked={s.launchAtLogin} onChange={(v) => update((x) => ({ ...x, launchAtLogin: v }))} />
         </Row>
         <Row label={t("settings.ecoMode")} hint={t("settings.ecoModeHint")}>
           <Toggle label={t("settings.ecoMode")} checked={s.ecoMode} onChange={(v) => update((x) => ({ ...x, ecoMode: v }))} />
         </Row>
+        {IS_WINDOWS && (<>
         <Row label={t("settings.winKeyMenu")} hint={t("settings.winKeyMenuHint")}>
           <Toggle label={t("settings.winKeyMenu")} checked={s.winKeyMenu === true} onChange={(v) => update((x) => ({ ...x, winKeyMenu: v, winKeySearch: v ? false : x.winKeySearch }))} />
         </Row>
@@ -615,6 +621,7 @@ function GeneralTab({ s }: { s: Settings }) {
           <Toggle label={t("settings.winKeySearch")} checked={s.winKeySearch === true} onChange={(v) => update((x) => ({ ...x, winKeySearch: v, winKeyMenu: v ? false : x.winKeyMenu }))} />
         </Row>
         <SearchHotkeyRow on={s.searchHotkey === true} />
+        </>)}
         {IS_WINDOWS && (
           <Row label={td("settings.volumePopup", "Zima volume pop-up")} hint={td("settings.volumePopupHint", "The volume keys show Zima's own pop-up instead of the Windows one.")}>
             <Toggle label={td("settings.volumePopup", "Zima volume pop-up")} checked={s.volumePopup !== false} onChange={(v) => update((x) => ({ ...x, volumePopup: v }))} />
@@ -632,7 +639,8 @@ function GeneralTab({ s }: { s: Settings }) {
           </Row>
         )}
       </Section>
-      <Section span={1} title={t("settings.taskbar")} description={t("settings.taskbarDesc")}>
+      {IS_WINDOWS && (<>
+        <Section span={1} title={t("settings.taskbar")} description={t("settings.taskbarDesc")}>
         <div className="pt-1">
           <Segmented value={s.taskbarMode} options={taskbarOptions} onChange={(mode) => void ipc.setTaskbarMode(mode)} />
         </div>
@@ -640,6 +648,7 @@ function GeneralTab({ s }: { s: Settings }) {
           {s.taskbarMode === "completely_hidden" ? t("settings.taskbar.hintHidden") : s.taskbarMode === "auto_hide" ? t("settings.taskbar.hintAutoHide") : t("settings.taskbar.hintKeep")}
         </p>
       </Section>
+        </>)}
       <Section span={1} title={t("settings.language")} description={t("settings.languageHint")}>
         <div className="pt-1">
           {/* ponytail: native select (7 languages no longer fit a segmented pill); swap for a glass listbox if the OS dropdown clashes. */}
@@ -681,8 +690,6 @@ function GeneralTab({ s }: { s: Settings }) {
     </Bento>
   );
 }
-
-const IS_WINDOWS = /windows/i.test(navigator.userAgent);
 
 /**
  * The Zima wallpaper collection, for the desktop and the lock screen: the user's own picture first, then one series at a
@@ -1070,7 +1077,7 @@ function LooksSection({ s }: { s: Settings }) {
               >
                 {active && <Check size={13} strokeWidth={2.6} />}
                 {/* Zima / Windows-clean keep their translated names; newer built-ins fall back to their own name. */}
-                {look.builtin ? td(`looks.builtin.${look.id.slice("builtin.".length)}`, look.name) : look.name}
+                {!look.builtin ? look.name : look.id === "builtin.clean" && !IS_WINDOWS ? "Clean" : td(`looks.builtin.${look.id.slice("builtin.".length)}`, look.name)}
               </button>
               {!look.builtin && (
                 <button
@@ -2587,7 +2594,7 @@ function AdvancedTab({ s }: { s: Settings }) {
           <CommitInput type="number" width={70} value={s.providers.pollMinutes} onCommit={(v) => update((x) => ({ ...x, providers: { ...x.providers, pollMinutes: Math.max(1, Math.min(120, Math.round(Number(v) || 5))) } }))} />
         </Row>
         <Row label={t("settings.storage")} hint={t("settings.storageHint")}>
-          <span className="text-[11.5px] lb-muted">%APPDATA%\zima\zima.db</span>
+          <span className="text-[11.5px] lb-muted">{IS_WINDOWS ? "%APPDATA%\\zima\\zima.db" : /mac/i.test(navigator.userAgent) ? "~/Library/Application Support/zima/zima.db" : "~/.local/share/zima/zima.db"}</span>
         </Row>
         <Row label={t("settings.glassCapture")} hint={t("settings.glassCaptureHint")}>
           <span className="max-w-[260px] truncate text-[11.5px] lb-muted" title={glass}>{glass || "–"}</span>
@@ -2595,12 +2602,14 @@ function AdvancedTab({ s }: { s: Settings }) {
       </Section>
       <CustomCss value={s.customCss ?? ""} />
       <Section title={t("settings.safety")}>
+        {IS_WINDOWS && (<>
         <Row label={t("settings.restoreNow")} hint={t("settings.restoreNowHint")}>
           <button className="lgs-btn lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px]" onClick={() => void ipc.setTaskbarMode("native")}>
             <Monitor size={12} /> {t("common.restore")}
           </button>
         </Row>
-        <Row label={t("settings.restoreQuit")}>
+        </>)}
+        <Row label={IS_WINDOWS ? t("settings.restoreQuit") : t("common.quit")}>
           <button className="lgs-danger lb-focus flex items-center gap-1 rounded-lg border-none px-2.5 py-1 text-[12px] font-semibold" onClick={() => void ipc.restoreTaskbarAndQuit()}>
             <Power size={12} /> {t("common.quit")}
           </button>

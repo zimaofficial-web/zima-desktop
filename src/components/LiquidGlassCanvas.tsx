@@ -29,6 +29,7 @@
 //               soft inner shadow, anti-aliased mask, drop shadow from the same SDF.
 //               Hover only re-runs this composite pass; the blur stays cached.
 
+import { IS_WEBKIT } from "../lib/platform";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { brightDiffusion, type FrostPreset } from "../engine/ThemeEngine";
@@ -762,6 +763,8 @@ export function LiquidGlassCanvas(props: {
     let raf = 0;
     let lum = -1;
     let easedAt = 0;
+    /** WebKit drops what is drawn while the canvas is still transparent: keep drawing until it has faded in. */
+    let settleUntil = 0;
     let lumCss = "";
     let ink = -1;
     let boostCss = "";
@@ -821,7 +824,9 @@ export function LiquidGlassCanvas(props: {
         // Fades in over the CSS fallback (the pill's background eases out at the same pace) instead of popping.
         canvas.style.opacity = ok ? "1" : "0";
         activeCb.current(ok);
+        if (ok && IS_WEBKIT) settleUntil = now + 600;
       }
+      if (hasFrame && now < settleUntil) scheduleDraw();
     };
     const scheduleDraw = () => {
       if (!raf && !disposed) raf = requestAnimationFrame(draw);
@@ -867,6 +872,7 @@ export function LiquidGlassCanvas(props: {
         canvas.height = h;
         // Resizing clears the buffer: repaint before this frame is shown (an rAF draw left the bar transparent for one).
         if (raf) cancelAnimationFrame(raf);
+        if (IS_WEBKIT && hasFrame) settleUntil = performance.now() + 300;
         draw(performance.now());
       }
     };

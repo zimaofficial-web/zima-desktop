@@ -120,7 +120,7 @@ async fn refresh_claude(path: &PathBuf, client: &reqwest::Client, force: bool) -
         .json(&json!({ "grant_type": "refresh_token", "refresh_token": refresh, "client_id": CLAUDE_CLIENT_ID, "scope": scopes }))
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        .map_err(super::api_poller::network_error)?;
     let status = resp.status();
     let body: Value = resp.json().await.map_err(|e| format!("invalid token response: {e}"))?;
     if !status.is_success() {

@@ -83,8 +83,17 @@ impl Ctx {
 // HTTP helpers
 // ---------------------------------------------------------------------------------------------
 
+/// A failed request in plain words, without its address (it can hold an account id or a place).
+pub fn network_error(e: reqwest::Error) -> String {
+    if e.is_connect() || e.is_timeout() {
+        "No connection".into()
+    } else {
+        format!("network error: {}", e.without_url())
+    }
+}
+
 async fn send_json(req: RequestBuilder) -> R<Value> {
-    let resp = req.send().await.map_err(|e| format!("network error: {e}"))?;
+    let resp = req.send().await.map_err(network_error)?;
     let status = resp.status();
     let text = resp.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
@@ -688,7 +697,7 @@ async fn fetch_gmail(ctx: &Ctx) -> R<Outcome> {
         .basic_auth(&address, Some(password.replace(' ', "")))
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        .map_err(network_error)?;
     if !resp.status().is_success() {
         return Err(format!("Gmail Atom feed returned HTTP {}", resp.status().as_u16()));
     }
@@ -773,7 +782,7 @@ async fn fetch_tiktok(ctx: &Ctx) -> R<Outcome> {
         .header("Accept-Language", "en-US,en;q=0.8")
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        .map_err(network_error)?;
     if !resp.status().is_success() {
         return Err(format!("TikTok returned HTTP {}", resp.status().as_u16()));
     }
@@ -840,7 +849,7 @@ async fn fetch_github(ctx: &Ctx) -> R<Outcome> {
         .query(&[("per_page", "50")])
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        .map_err(network_error)?;
     let more = resp.headers().get("link").and_then(|l| l.to_str().ok()).map(|l| l.contains("rel=\"next\"")).unwrap_or(false);
     let notifications = if resp.status().is_success() {
         resp.json::<Value>().await.ok().and_then(|n| n.as_array().map(|a| a.len())).unwrap_or(0)
@@ -922,7 +931,7 @@ async fn fetch_api_counter(ctx: &Ctx) -> R<Outcome> {
     if let Some(token) = ctx.secret("api_counter_token") {
         req = req.bearer_auth(token);
     }
-    let resp = req.send().await.map_err(|e| format!("network error: {e}"))?;
+    let resp = req.send().await.map_err(network_error)?;
     let status = resp.status();
     let text = resp.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {

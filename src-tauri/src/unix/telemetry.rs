@@ -1,8 +1,8 @@
-//! Stand-in for `win32/telemetry.rs` on macOS and Linux: same API. Wi-Fi, Bluetooth and the hotspot switch
-//! through the system's own tools; the rest is not done yet.
+//! `win32/telemetry.rs` on macOS and Linux: same API. Wi-Fi, Bluetooth and the hotspot switch through the system's
+//! own tools. Linux also has the system meter (`linux_proc.rs`); macOS does not yet.
 #![allow(unused_variables, dead_code, unused_imports)]
 
-use super::unsupported;
+use super::{linux_proc, unsupported};
 
 use std::time::{Duration, Instant};
 use serde::Serialize;
@@ -41,6 +41,11 @@ pub struct TopProcesses {
 }
 
 /// Flyout snapshot: polled every 2 s while the system monitor flyout is open.
+#[cfg(target_os = "linux")]
+pub fn details() -> SystemDetails {
+    SystemDetails { cores: CORES.lock().clone(), top_memory: linux_proc::top_memory(5), drives: linux_proc::drives(), gpu_name: None }
+}
+#[cfg(not(target_os = "linux"))]
 pub fn details() -> SystemDetails { Default::default() }
 
 /// Adapter with the most dedicated memory: (name, bytes). Software adapters skipped.
@@ -50,11 +55,59 @@ pub(crate) fn gpu_adapter() -> Option<(String, f64)> { Default::default() }
 /// alike; read the layout's « Layout Display Name » from the registry if someone installs both.
 pub fn keyboard_layouts() -> Vec<KeyboardLayoutEntry> { Default::default() }
 
-pub(crate) fn memory() -> (f64, f64, f64) { Default::default() }
+/// `(used GB, total GB, percent)`.
+pub(crate) fn memory() -> (f64, f64, f64) { linux_proc::memory() }
 
 /// A window started or stopped showing telemetry (hardware tile, Quick Toggles, Windows menu,
 /// system monitor). With no window left the telemetry thread parks: no PDH, WMI or radio queries.
-pub fn set_demand(label: &str, wanted: bool) {}
+pub fn set_demand(label: &str, wanted: bool) {
+    let mut demand = DEMAND.lock();
+    demand.retain(|l| l != label);
+    if wanted {
+        demand.push(label.to_string());
+        if let Some(thread) = THREAD.get() {
+            thread.unpark();
+        }
+    }
+}
+
+static DEMAND: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static CORES: Mutex<Vec<f64>> = Mutex::new(Vec::new());
+static THREAD: once_cell::sync::OnceCell<std::thread::Thread> = once_cell::sync::OnceCell::new();
+
+/// Same shape as Windows' sample; what Linux has no figure for is None.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioStatus {
+    pub wifi: Option<bool>,
+    pub bluetooth: Option<bool>,
+    pub hotspot: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TelemetrySample {
+    pub ts: i64,
+    pub cpu_percent: f64,
+    pub ram_used_gb: f64,
+    pub ram_total_gb: f64,
+    pub ram_percent: f64,
+    pub cpu_temp_c: Option<f64>,
+    pub net_up_bps: f64,
+    pub net_down_bps: f64,
+    pub has_battery: bool,
+    pub battery_percent: Option<u8>,
+    pub charging: bool,
+    pub disk_free_gb: f64,
+    pub disk_total_gb: f64,
+    pub keyboard_layout: String,
+    pub radios: RadioStatus,
+    pub network_type: &'static str,
+    pub network_adapter: Option<String>,
+    pub gpu_percent: Option<f64>,
+    pub vram_used_gb: Option<f64>,
+    pub vram_total_gb: Option<f64>,
+}
 
 /// Linux: NetworkManager's own hotspot (`nmcli device wifi hotspot`, which names the connection « Hotspot »).
 /// macOS has no command for Internet Sharing, so it says so.
@@ -143,9 +196,65 @@ mod radio_tests {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 pub fn start(app: AppHandle) {}
 
+#[cfg(target_os = "linux")]
+pub fn start(app: AppHandle) {
+    let spawned = std::thread::Builder::new().name("zima-telemetry".into()).spawn(move || {
+        let _ = THREAD.set(std::thread::current());
+        let mut meter = linux_proc::Meter::default();
+        let mut disk = (0.0, 0.0);
+        let mut tick: u64 = 0;
+        loop {
+            // No tile shows the meter: sleep until one does (`set_demand` unparks).
+            while DEMAND.lock().is_empty() {
+                std::thread::park();
+            }
+            if tick % 30 == 0 {
+                disk = linux_proc::drives().first().map(|d| (d.free_gb, d.total_gb)).unwrap_or_default();
+            }
+            let (network_type, network_adapter) = linux_proc::connection();
+            let (cpu_percent, cores) = meter.cpu();
+            *CORES.lock() = cores;
+            let (net_up_bps, net_down_bps) = meter.net(network_adapter.as_deref());
+            let (ram_used_gb, ram_total_gb, ram_percent) = linux_proc::memory();
+            let (has_battery, battery_percent, charging) = linux_proc::battery();
+            let sample = TelemetrySample {
+                ts: chrono::Utc::now().timestamp_millis(),
+                cpu_percent,
+                ram_used_gb,
+                ram_total_gb,
+                ram_percent,
+                cpu_temp_c: linux_proc::cpu_temp(),
+                net_up_bps,
+                net_down_bps,
+                has_battery,
+                battery_percent,
+                charging,
+                disk_free_gb: disk.0,
+                disk_total_gb: disk.1,
+                radios: RadioStatus { wifi: linux_proc::radio("wlan"), bluetooth: linux_proc::radio("bluetooth"), hotspot: None },
+                network_type,
+                network_adapter,
+                ..TelemetrySample::default()
+            };
+            let _ = app.emit("telemetry:sample", &sample);
+            tick += 1;
+            std::thread::park_timeout(Duration::from_secs(2));
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("[zima] system meter: {e}");
+    }
+}
+
 /// Top CPU / Top RAM tiles: busiest apps over a 0.5 s window, and the biggest by memory.
+#[cfg(target_os = "linux")]
+pub fn top_processes(top: usize) -> TopProcesses {
+    TopProcesses { cpu: linux_proc::top_cpu(top), memory: linux_proc::top_memory(top) }
+}
+#[cfg(not(target_os = "linux"))]
 pub fn top_processes(top: usize) -> TopProcesses { Default::default() }
 
 #[derive(Debug, Clone, Serialize)]
