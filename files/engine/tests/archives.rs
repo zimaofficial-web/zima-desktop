@@ -5,9 +5,9 @@ mod common;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::Path;
 
+use common::{meta, symlink};
 use zima_files_engine::archive::{Format, create, extract, list};
 use zima_files_engine::job::Ctl;
 
@@ -22,10 +22,11 @@ fn round_trips() {
     let d = t.path();
     fs::create_dir_all(d.join("trip/empty")).unwrap();
     fs::write(d.join("trip/run.sh"), "#!/bin/sh\n").unwrap();
-    fs::set_permissions(d.join("trip/run.sh"), PermissionsExt::from_mode(0o755)).unwrap();
+    #[cfg(target_os = "linux")]
+    fs::set_permissions(d.join("trip/run.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     fs::write(d.join("trip/été.txt"), "long ".repeat(100_000)).unwrap();
-    symlink("run.sh", d.join("trip/link")).unwrap();
-    fs::File::open(d.join("trip/run.sh")).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000)).unwrap();
+    symlink("run.sh", d.join("trip/link"));
+    common::set_time(d.join("trip/run.sh"), 1_600_000_000_000_000_000);
     for f in [Format::Zip, Format::Tar, Format::TarGz, Format::TarBz2, Format::TarXz, Format::TarZst] {
         let name = format!("t{}", f.ending());
         let r = create(&Ctl::default(), &[d.join("trip")], d, OsStr::new(&name), f).unwrap();
@@ -39,8 +40,10 @@ fn round_trips() {
         let r = extract(&Ctl::default(), &d.join(&name), &out).unwrap();
         assert_eq!((r.created, r.problems.len()), (vec!["trip".to_string()], 0), "{f:?}: a single folder comes out as itself");
         assert_eq!(fs::read_to_string(out.join("trip/été.txt")).unwrap().len(), 500_000);
-        let m = fs::metadata(out.join("trip/run.sh")).unwrap();
-        assert_eq!((m.mode() & 0o777, m.mtime()), (0o755, 1_600_000_000), "{f:?}");
+        let m = meta(out.join("trip/run.sh"));
+        #[cfg(target_os = "linux")]
+        assert_eq!(m.mode & 0o777, 0o755, "{f:?}");
+        assert_eq!(m.mtime, 1_600_000_000, "{f:?}");
         assert_eq!(fs::read_link(out.join("trip/link")).unwrap(), Path::new("run.sh"));
         assert!(out.join("trip/empty").is_dir());
         // Again: beside, not over.
@@ -113,7 +116,8 @@ fn hostile_tar_stays_inside() {
     assert!(!Path::new(&absolute).exists());
     assert_eq!(fs::read_to_string(e.join("sub/ok")).unwrap(), "fine", "an honest link works");
     assert!(!e.join("door").is_symlink() && !e.join("rel").is_symlink() && !e.join("dev").exists() && !e.join("steal").exists());
-    assert_eq!(fs::metadata(e.join("suid")).unwrap().mode() & 0o7000, 0, "no set-user-ID");
+    #[cfg(target_os = "linux")]
+    assert_eq!(meta(e.join("suid")).mode & 0o7000, 0, "no set-user-ID");
     assert!(r.problems.len() >= 5, "and says what it left out: {:?}", r.problems);
 }
 

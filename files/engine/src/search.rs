@@ -58,14 +58,15 @@ impl<'a> Walk<'a> {
             return;
         }
         self.ctl.now(&dir);
-        let Ok(fd) = sys::open_dir(&dir) else {
+        let Ok(fd) = sys::view_dir(&dir) else {
             self.unreadable.fetch_add(1, Relaxed);
             return;
         };
         let mut count = 0;
-        let r = sys::read_names(&fd, |name, kind| {
+        let r = sys::read_names(&fd, |e| {
+            let (name, kind) = (e.name, e.kind);
             count += 1;
-            if (!self.opt.hidden && name.first() == Some(&b'.')) || sys::is_part_name(name) {
+            if (!self.opt.hidden && e.hidden) || sys::is_part_name(name) {
                 return true;
             }
             let os = crate::paths::name_from(name);
@@ -89,14 +90,14 @@ impl<'a> Walk<'a> {
         self.ctl.items.fetch_add(count, Relaxed);
     }
 
-    fn hit(&self, fd: &std::os::fd::OwnedFd, dir: &Path, name: &std::ffi::OsStr, folder: bool) {
+    fn hit(&self, fd: &sys::Dir, dir: &Path, name: &std::ffi::OsStr, folder: bool) {
         if self.q.needs_meta() || self.q.contents.is_some() {
             let Ok(m) = sys::stat_at(fd, name) else { return };
             if !self.q.matches_meta(m.size, m.mtime, folder) {
                 return;
             }
             if let Some(text) = &self.q.contents {
-                if m.kind != FileKind::File || m.size == 0 || m.size > MAX_TEXT || !contains(fd, name, text) {
+                if m.kind != FileKind::File || m.size == 0 || m.size > MAX_TEXT || sys::is_away(&m) || !contains(fd, name, text) {
                     return;
                 }
             }
@@ -117,12 +118,11 @@ impl<'a> Walk<'a> {
     }
 }
 
-fn contains(fd: &std::os::fd::OwnedFd, name: &std::ffi::OsStr, text: &str) -> bool {
-    use rustix::fs::{Mode, OFlags, openat};
+fn contains(fd: &sys::Dir, name: &std::ffi::OsStr, text: &str) -> bool {
     use std::io::Read;
-    let Ok(f) = openat(fd, name, OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK, Mode::empty()) else { return false };
+    let Ok(f) = sys::open_file_at(fd, name) else { return false };
     let mut b = Vec::new();
-    if std::fs::File::from(f).take(MAX_TEXT).read_to_end(&mut b).is_err() || memchr::memchr(0, &b[..b.len().min(8192)]).is_some() {
+    if f.take(MAX_TEXT).read_to_end(&mut b).is_err() || memchr::memchr(0, &b[..b.len().min(8192)]).is_some() {
         return false;
     }
     let want = fold(text);
@@ -131,5 +131,5 @@ fn contains(fd: &std::os::fd::OwnedFd, name: &std::ffi::OsStr, text: &str) -> bo
 
 /// Whether walking here is cheap enough to do unasked.
 pub fn is_local(dir: &Path) -> bool {
-    !mounts::holding(dir).is_some_and(|m| mounts::is_network(&m.fs))
+    !mounts::holding(dir).is_some_and(|m| m.network)
 }

@@ -2,21 +2,14 @@
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
-use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 
-use rustix::fs::{self as rfs, AtFlags, CWD, FileType, Mode, OFlags, SeekFrom, Timespec, Timestamps, XattrFlags};
-use rustix::io::Errno;
-
 use crate::error::{Error, Kind, Result};
 use crate::job::{AskKind, Choice, Ctl, Outcome, Problem, Question, Side, with_retry};
-use crate::sys::{self, FileKind, Meta};
+use crate::sys::{self, DataCopier, Dir, Errno, FileKind, Meta};
 use crate::undo::Undo;
 use crate::{guard, paths};
-
-const CHUNK: usize = 8 << 20;
-const NEW_FILE: OFlags = OFlags::WRONLY.union(OFlags::CREATE).union(OFlags::EXCL).union(OFlags::NOFOLLOW).union(OFlags::CLOEXEC);
 
 fn e_at(path: &Path) -> impl Fn(Errno) -> Error + '_ {
     move |e| Error::from(e).at(path)
@@ -32,19 +25,17 @@ struct Copier<'a> {
     linked: HashMap<(u64, u64), PathBuf>,
     /// The folder being copied into, and everything above it: none of them can be a source.
     above: Vec<(u64, u64)>,
-    /// Cloning (same data, no copying) worked or not on this pair of drives.
-    clone_ok: bool,
-    range_ok: bool,
+    data: DataCopier<'a>,
 }
 
 struct Item<'a> {
-    dir: &'a OwnedFd,
+    dir: &'a Dir,
     name: &'a OsStr,
     path: &'a Path,
 }
 
 /// Counts files and bytes first, so progress means something. Unreadable parts are reported later, by the work itself.
-fn measure(ctl: &Ctl, dir: &OwnedFd, name: &OsStr) -> Result<()> {
+fn measure(ctl: &Ctl, dir: &Dir, name: &OsStr) -> Result<()> {
     ctl.check()?;
     let Ok(m) = sys::lstat_at(dir, name) else { return Ok(()) };
     ctl.items_total.fetch_add(1, Relaxed);
@@ -62,7 +53,7 @@ fn measure(ctl: &Ctl, dir: &OwnedFd, name: &OsStr) -> Result<()> {
 }
 
 fn ancestors(dir: &Path) -> Result<Vec<(u64, u64)>> {
-    let real = dir.canonicalize().map_err(|e| Error::from(e).at(dir))?;
+    let real = paths::real(dir).map_err(|e| Error::from(e).at(dir))?;
     real.ancestors().map(|p| sys::stat(p).map(|m| (m.dev, m.ino))).collect()
 }
 
@@ -71,10 +62,10 @@ fn side(m: &Meta) -> Option<Side> {
 }
 
 /// A free name like `photo (2).jpg`.
-fn free_name(dir: impl AsFd, name: &OsStr) -> Result<OsString> {
+fn free_name(dir: &Dir, name: &OsStr) -> Result<OsString> {
     for n in 2..100_000 {
         let c = paths::numbered(name, n);
-        if !sys::exists_at(&dir, &c)? {
+        if !sys::exists_at(dir, &c)? {
             return Ok(c);
         }
     }
@@ -167,7 +158,7 @@ impl Copier<'_> {
         Ok((true, Some(name)))
     }
 
-    fn copy_folder(&mut self, src: &Item, m: &Meta, dir: &OwnedFd, name: &OsStr, to: &Path, merge: bool) -> Result<Whole> {
+    fn copy_folder(&mut self, src: &Item, m: &Meta, dir: &Dir, name: &OsStr, to: &Path, merge: bool) -> Result<Whole> {
         let ctl = self.ctl;
         let mut out = std::mem::take(&mut self.out);
         let opened = with_retry(ctl, src.path, &mut out, |_| {
@@ -175,7 +166,7 @@ impl Copier<'_> {
             let names = sys::names(&from).map_err(e_at(src.path))?;
             if !merge {
                 // Private until its content and permissions are in place.
-                rfs::mkdirat(dir, name, Mode::RWXU).map_err(e_at(to))?;
+                sys::mkdir(dir, name, true).map_err(e_at(to))?;
             }
             let into = sys::open_dir_at(dir, name).map_err(e_at(to))?;
             Ok((from, names, into))
@@ -188,53 +179,46 @@ impl Copier<'_> {
             whole &= self.copy(Item { dir: &from, name: &n, path: &sp }, Item { dir: &into, name: &n, path: &dp })?.0;
         }
         if !merge {
-            // Best effort from here: some drives (FAT, network) keep neither permissions nor times.
-            copy_attributes(&from, &into);
-            let _ = rfs::fchmod(&into, Mode::from_raw_mode(m.mode & 0o1777));
-            let _ = rfs::futimens(&into, &times(m));
+            sys::finish_folder(&from, &into, m);
         }
         ctl.add_item();
         Ok(whole)
     }
 
     /// A file, link or pipe.
-    fn copy_leaf(&mut self, src: &Item, m: &Meta, dir: &OwnedFd, name: &OsStr, to: &Path, replace: bool) -> Result<()> {
+    fn copy_leaf(&mut self, src: &Item, m: &Meta, dir: &Dir, name: &OsStr, to: &Path, replace: bool) -> Result<()> {
         let place = |tmp: &OsStr| -> Result<()> {
-            let r = if replace { rfs::renameat(dir, tmp, dir, name) } else { sys::rename_new(dir, tmp, dir, name) };
+            let r = if replace { sys::rename_over(dir, tmp, dir, name) } else { sys::rename_new(dir, tmp, dir, name) };
             r.map_err(|e| {
-                let _ = rfs::unlinkat(dir, tmp, AtFlags::empty());
+                let _ = sys::unlink(dir, tmp);
                 Error::from(e).at(to)
             })
         };
         match m.kind {
             FileKind::Link => {
-                let target = sys::readlink_at(src.dir, src.name).map_err(e_at(src.path))?;
                 let tmp = sys::part_name();
-                rfs::symlinkat(&target, dir, &tmp).map_err(|e| match e {
-                    Errno::PERM | Errno::NOTSUP | Errno::NOSYS => Error::new(Kind::Unsupported, "This drive can't hold links").at(to),
-                    e => Error::from(e).at(to),
-                })?;
+                self.data.link((src.dir, src.name, src.path), dir, &tmp, to)?;
                 place(&tmp)
             }
             FileKind::Pipe => {
                 let tmp = sys::part_name();
-                rfs::mknodat(dir, &tmp, FileType::Fifo, Mode::from_raw_mode(m.mode & 0o777), 0).map_err(e_at(to))?;
+                self.data.pipe(m, dir, &tmp, to)?;
                 place(&tmp)
             }
             FileKind::File => {
                 if m.links > 1 {
                     if let Some(first) = self.linked.get(&(m.dev, m.ino)) {
                         let tmp = sys::part_name();
-                        if rfs::linkat(CWD, first, dir, &tmp, AtFlags::empty()).is_ok() {
+                        if sys::hard_link_path(first, dir, &tmp).is_ok() {
                             self.ctl.add_bytes(m.size);
                             return place(&tmp);
                         }
                     }
                 }
                 let tmp = sys::part_name();
-                let r = self.copy_data(src, dir, &tmp, to);
+                let r = self.data.file((src.dir, src.name, src.path), dir, &tmp, to);
                 if r.is_err() {
-                    let _ = rfs::unlinkat(dir, &tmp, AtFlags::empty());
+                    let _ = sys::unlink(dir, &tmp);
                 }
                 r?;
                 place(&tmp)?;
@@ -246,126 +230,14 @@ impl Copier<'_> {
             _ => Err(Error::new(Kind::Unsupported, "This is a device or a program's connection point, not a file that can be copied").at(src.path)),
         }
     }
-
-    fn copy_data(&mut self, src: &Item, dir: &OwnedFd, tmp: &OsStr, to: &Path) -> Result<()> {
-        // NONBLOCK: if the file was swapped for a pipe, opening must not hang.
-        let from = rfs::openat(src.dir, src.name, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK, Mode::empty()).map_err(e_at(src.path))?;
-        let now = Meta::from(rfs::fstat(&from).map_err(e_at(src.path))?);
-        if now.kind != FileKind::File {
-            return Err(Error::invalid("It changed while it was being copied").at(src.path));
-        }
-        let into = rfs::openat(dir, tmp, NEW_FILE, Mode::RUSR | Mode::WUSR).map_err(e_at(to))?;
-        if self.clone_ok && now.size > 0 {
-            match rfs::ioctl_ficlone(&into, &from) {
-                Ok(()) => {
-                    self.ctl.add_bytes(now.size);
-                    return finish(&from, &into, &now);
-                }
-                Err(_) => self.clone_ok = false,
-            }
-        }
-        let _ = rfs::fadvise(&from, 0, None, rfs::Advice::Sequential);
-        let sparse = now.disk < now.size && now.size > 1 << 20;
-        if sparse {
-            // Holes stay holes: a 100 GB virtual disk using 5 GB copies as 5 GB.
-            rfs::ftruncate(&into, now.size).map_err(e_at(to))?;
-            let mut pos = 0;
-            while pos < now.size {
-                let start = match rfs::seek(&from, SeekFrom::Data(pos)) {
-                    Ok(s) => s,
-                    Err(Errno::NXIO) => now.size,
-                    Err(_) => pos,
-                };
-                let end = if start < now.size { rfs::seek(&from, SeekFrom::Hole(start)).unwrap_or(now.size).clamp(start, now.size) } else { now.size };
-                self.ctl.add_bytes(start.min(now.size) - pos);
-                self.copy_range(&from, &into, start, Some(end), src.path, to)?;
-                pos = end.max(start).max(pos + 1);
-            }
-        } else {
-            // To the real end, not the size seen before: a growing file is copied as far as it goes.
-            self.copy_range(&from, &into, 0, None, src.path, to)?;
-        }
-        finish(&from, &into, &now)
-    }
-
-    fn copy_range(&mut self, from: &OwnedFd, into: &OwnedFd, start: u64, end: Option<u64>, sp: &Path, dp: &Path) -> Result<()> {
-        let mut pos = start;
-        let left = |pos: u64| end.map_or(CHUNK, |e| (e.saturating_sub(pos)).min(CHUNK as u64) as usize);
-        while self.range_ok && left(pos) > 0 {
-            self.ctl.check()?;
-            let (mut a, mut b) = (pos, pos);
-            match rfs::copy_file_range(from, Some(&mut a), into, Some(&mut b), left(pos)) {
-                // Some file systems (/proc) say "nothing" for files that do have content: let plain reading decide.
-                Ok(0) => break,
-                Ok(n) => {
-                    pos += n as u64;
-                    self.ctl.add_bytes(n as u64);
-                }
-                Err(Errno::INTR) => {}
-                Err(e @ (Errno::NOSPC | Errno::DQUOT | Errno::FBIG)) => return Err(Error::from(e).at(dp)),
-                Err(_) => self.range_ok = false,
-            }
-        }
-        let mut buf = Vec::new();
-        while left(pos) > 0 {
-            self.ctl.check()?;
-            if buf.is_empty() {
-                buf = vec![0u8; 1 << 20];
-            }
-            let want = left(pos).min(buf.len());
-            let n = match rustix::io::pread(from, &mut buf[..want], pos) {
-                Err(Errno::INTR) => continue,
-                r => r.map_err(e_at(sp))?,
-            };
-            if n == 0 {
-                break;
-            }
-            let mut done = 0;
-            while done < n {
-                match rustix::io::pwrite(into, &buf[done..n], pos + done as u64) {
-                    Err(Errno::INTR) => continue,
-                    r => done += r.map_err(e_at(dp))?,
-                }
-            }
-            pos += n as u64;
-            self.ctl.add_bytes(n as u64);
-        }
-        Ok(())
-    }
-}
-
-fn times(m: &Meta) -> Timestamps {
-    let t = |s: i64, ns: i64| Timespec { tv_sec: s, tv_nsec: ns as _ };
-    Timestamps { last_access: t(m.atime, m.atime_ns), last_modification: t(m.mtime, m.mtime_ns) }
-}
-
-/// Permissions (never the set-user-ID bits: those must not travel with a copy), notes and times.
-fn finish(from: &OwnedFd, into: &OwnedFd, m: &Meta) -> Result<()> {
-    copy_attributes(from, into);
-    let _ = rfs::fchmod(into, Mode::from_raw_mode(m.mode & 0o777));
-    let _ = rfs::futimens(into, &times(m));
-    Ok(())
-}
-
-/// Extended attributes (tags, comments, where a download came from) and access lists.
-fn copy_attributes(from: &OwnedFd, into: &OwnedFd) {
-    let mut list = vec![0u8; 64 << 10];
-    let Ok(n) = rfs::flistxattr(from, &mut list) else { return };
-    let mut value = vec![0u8; 64 << 10];
-    for name in list[..n].split(|b| *b == 0).filter(|n| n.starts_with(b"user.") || *n == b"system.posix_acl_access" || *n == b"system.posix_acl_default") {
-        let name = OsStr::new(std::str::from_utf8(name).unwrap_or(""));
-        if let Ok(len) = rfs::fgetxattr(from, name, &mut value) {
-            let _ = rfs::fsetxattr(into, name, &value[..len], XattrFlags::empty());
-        }
-    }
 }
 
 fn copier<'a>(ctl: &'a Ctl, dest: &Path) -> Result<Copier<'a>> {
-    Ok(Copier { ctl, out: Outcome::default(), linked: HashMap::new(), above: ancestors(dest)?, clone_ok: true, range_ok: true })
+    Ok(Copier { ctl, out: Outcome::default(), linked: HashMap::new(), above: ancestors(dest)?, data: DataCopier::new(ctl) })
 }
 
 /// Early "not enough room" beats failing after an hour. Only when nothing can be shared with the source drive.
-fn check_room(ctl: &Ctl, dest: &OwnedFd, dest_path: &Path) -> Result<()> {
+fn check_room(ctl: &Ctl, dest: &Dir, dest_path: &Path) -> Result<()> {
     let need = ctl.bytes_total.load(Relaxed);
     match sys::free_space(dest) {
         Some(free) if free < need => Err(Error::new(Kind::NoSpace, format!("Not enough room: {} needed, {} free", crate::query::human(need), crate::query::human(free))).at(dest_path)),
@@ -374,10 +246,10 @@ fn check_room(ctl: &Ctl, dest: &OwnedFd, dest_path: &Path) -> Result<()> {
 }
 
 /// For drives that may be pulled out: "done" must mean written.
-fn settle(ctl: &Ctl, dest: &OwnedFd, dest_path: &Path) -> Result<()> {
+fn settle(ctl: &Ctl, dest: &Dir, dest_path: &Path) -> Result<()> {
     if ctl.bytes.load(Relaxed) > 0 {
         ctl.now(Path::new("Finishing writing…"));
-        rfs::syncfs(dest).map_err(e_at(dest_path))?;
+        sys::sync(dest).map_err(e_at(dest_path))?;
     }
     Ok(())
 }
@@ -467,7 +339,7 @@ fn move_one(c: &mut Copier, src: Item, dst: Item) -> Result<Option<(OsString, bo
     if m.is_dir() && c.above.contains(&(m.dev, m.ino)) {
         return Err(Error::invalid("A folder can't be copied or moved into itself").at(src.path));
     }
-    if sys::lstat_at(dst.dir, dst.name).is_ok_and(|t| t.same_file(&m)) && rfs::fstat(src.dir).map(Meta::from)?.same_file(&rfs::fstat(dst.dir).map(Meta::from)?) {
+    if sys::lstat_at(dst.dir, dst.name).is_ok_and(|t| t.same_file(&m)) && sys::meta_of(src.dir)?.same_file(&sys::meta_of(dst.dir)?) {
         // Dropped where it already is.
         c.ctl.add_item();
         return Ok(None);
@@ -486,7 +358,8 @@ fn move_one(c: &mut Copier, src: Item, dst: Item) -> Result<Option<(OsString, bo
                 move_one(c, Item { dir: &from, name: n, path: &sp }, Item { dir: &into, name: n, path: &dp })?;
             }
             // Only if everything left; a skipped file keeps its folder.
-            let gone = rfs::unlinkat(src.dir, src.name, AtFlags::REMOVEDIR).is_ok();
+            drop((from, into));
+            let gone = sys::rmdir(src.dir, src.name).is_ok();
             ctl.add_item();
             return Ok(gone.then(|| (dst.name.into(), false)));
         }
@@ -495,7 +368,7 @@ fn move_one(c: &mut Copier, src: Item, dst: Item) -> Result<Option<(OsString, bo
     let to = dst.path.with_file_name(&name);
     let mut out = std::mem::take(&mut c.out);
     let step = with_retry(ctl, src.path, &mut out, |_| {
-        let r = if replace { rfs::renameat(src.dir, src.name, dst.dir, &name) } else { sys::rename_new(src.dir, src.name, dst.dir, &name) };
+        let r = if replace { sys::rename_over(src.dir, src.name, dst.dir, &name) } else { sys::rename_new(src.dir, src.name, dst.dir, &name) };
         match r {
             Ok(()) => Ok(true),
             Err(Errno::XDEV) => Ok(false),
@@ -534,12 +407,12 @@ fn move_one(c: &mut Copier, src: Item, dst: Item) -> Result<Option<(OsString, bo
 }
 
 /// Deletes an item and everything inside, staying on its own drive and never through a link.
-pub(crate) fn delete_tree(ctl: &Ctl, dir: &OwnedFd, name: &OsStr, path: &Path, dev: u64, out: &mut Outcome) -> Result<Whole> {
+pub(crate) fn delete_tree(ctl: &Ctl, dir: &Dir, name: &OsStr, path: &Path, dev: u64, out: &mut Outcome) -> Result<Whole> {
     ctl.check()?;
     ctl.now(path);
     let Some(m) = with_retry(ctl, path, out, |_| sys::lstat_at(dir, name).map_err(e_at(path)))? else { return Ok(false) };
     if !m.is_dir() {
-        let r = with_retry(ctl, path, out, |_| rfs::unlinkat(dir, name, AtFlags::empty()).map_err(e_at(path)))?;
+        let r = with_retry(ctl, path, out, |_| sys::unlink(dir, name).map_err(e_at(path)))?;
         ctl.add_item();
         return Ok(r.is_some());
     }
@@ -559,7 +432,7 @@ pub(crate) fn delete_tree(ctl: &Ctl, dir: &OwnedFd, name: &OsStr, path: &Path, d
     }
     drop(fd);
     if whole {
-        whole = with_retry(ctl, path, out, |_| rfs::unlinkat(dir, name, AtFlags::REMOVEDIR).map_err(e_at(path)))?.is_some();
+        whole = with_retry(ctl, path, out, |_| sys::rmdir(dir, name).map_err(e_at(path)))?.is_some();
     }
     ctl.add_item();
     Ok(whole)
@@ -601,7 +474,7 @@ pub fn rename(path: &Path, name: &OsStr, confirmed: bool) -> Result<PathBuf> {
             let (a, b) = (sys::lstat_at(&d, &old).map_err(e_at(path))?, sys::lstat_at(&d, name).map_err(e_at(&to))?);
             let same_text = old.to_string_lossy().to_lowercase() == name.to_string_lossy().to_lowercase();
             if a.same_file(&b) && same_text && !sys::names(&d)?.iter().any(|(n, _)| n == name) {
-                rfs::renameat(&d, &old, &d, name).map_err(e_at(path))?;
+                sys::rename_over(&d, &old, &d, name).map_err(e_at(path))?;
             } else {
                 return Err(Error::from(Errno::EXIST).at(&to));
             }
@@ -712,13 +585,13 @@ pub enum New {
 pub fn create(dir: &Path, name: &OsStr, what: New, target: Option<&Path>, number: bool) -> Result<PathBuf> {
     paths::valid_name(name)?;
     let fd = sys::open_dir(dir)?;
-    let make = |n: &OsStr| -> rustix::io::Result<()> {
+    let make = |n: &OsStr| -> sys::SysResult<()> {
         match (what, target) {
-            (New::Folder, _) => rfs::mkdirat(&fd, n, Mode::from_raw_mode(0o777)),
-            (New::File, _) => rfs::openat(&fd, n, NEW_FILE, Mode::from_raw_mode(0o666)).map(drop),
-            (New::SymbolicLink, Some(t)) => rfs::symlinkat(t, &fd, n),
+            (New::Folder, _) => sys::mkdir(&fd, n, false),
+            (New::File, _) => sys::create_file(&fd, n, false).map(drop),
+            (New::SymbolicLink, Some(t)) => sys::make_link(t, &fd, n),
             // Not following: a hard link to a link would surprise.
-            (New::HardLink, Some(t)) => rfs::linkat(CWD, t, &fd, n, AtFlags::empty()),
+            (New::HardLink, Some(t)) => sys::hard_link_path(t, &fd, n),
             _ => Err(Errno::INVAL),
         }
     };

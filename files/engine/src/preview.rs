@@ -3,7 +3,6 @@
 //! starts another program.
 
 use std::io::{BufReader, Read};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -82,7 +81,7 @@ pub fn thumbnail(path: &Path, size: u32) -> Result<PathBuf> {
     let m = sys::stat(path)?;
     let (folder, side) = bucket(size);
     let base = paths::cache_home().join("thumbnails");
-    let real = path.canonicalize()?;
+    let real = paths::real(path)?;
     // A thumbnail of a thumbnail would grow the cache for ever.
     if real.starts_with(&base) {
         return Ok(real);
@@ -104,11 +103,11 @@ pub fn thumbnail(path: &Path, size: u32) -> Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     for d in [&base, &dir] {
         // Others on this computer must not see what this person's pictures look like.
-        let _ = std::fs::set_permissions(d, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        sys::make_private(d);
     }
     let tmp = dir.join(sys::part_name());
     let r = (|| -> Result<()> {
-        let f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+        let f = sys::private_file(&tmp)?;
         let mut e = png::Encoder::new(std::io::BufWriter::new(f), img.width(), img.height());
         e.set_color(png::ColorType::Rgba);
         e.set_depth(png::BitDepth::Eight);
@@ -162,7 +161,7 @@ pub fn preview(path: &Path) -> Result<Preview> {
     let none = |r: &str| Ok(Preview::None { reason: r.into() });
     if m.is_dir() {
         let fd = sys::open_dir(path)?;
-        let mut n: Vec<String> = sys::names(&fd).map_err(|e| Error::from(e).at(path))?.into_iter().filter(|(n, _)| !paths::bytes(n).starts_with(b".")).map(|(n, _)| paths::display_os(&n)).collect();
+        let mut n: Vec<String> = sys::entries(&fd).map_err(|e| Error::from(e).at(path))?.into_iter().filter(|e| !e.hidden).map(|e| paths::display_os(&e.name)).collect();
         n.sort_unstable_by(|a, b| crate::listing::natural(a.as_bytes(), b.as_bytes()));
         let items = n.len();
         n.truncate(12);

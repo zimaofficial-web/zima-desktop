@@ -2,7 +2,6 @@
 //! same full checksum (BLAKE3). Finding is all it does; the person decides what goes to the Trash.
 
 use std::collections::{HashMap, HashSet};
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -45,17 +44,18 @@ fn walk(ctl: &Ctl, dir: &Path, dev: u64, min: u64, hidden: bool, seen: &mut Hash
     ctl.check()?;
     ctl.now(dir);
     let Ok(fd) = sys::open_dir(dir) else { return Ok(()) };
-    for (n, _) in sys::names(&fd).unwrap_or_default() {
-        if !hidden && paths::bytes(&n).starts_with(b".") {
+    for e in sys::entries(&fd).unwrap_or_default() {
+        if !hidden && e.hidden {
             continue;
         }
-        let Ok(m) = sys::lstat_at(&fd, &n) else { continue };
+        let n = e.name;
+        let Some(m) = e.meta.or_else(|| sys::lstat_at(&fd, &n).ok()) else { continue };
         if m.is_dir() && m.dev == dev {
             // Program folders are full of intended copies: removing those breaks the program.
             if n != "node_modules" && n != ".git" {
                 walk(ctl, &dir.join(&n), dev, min, hidden, seen, out)?;
             }
-        } else if m.kind == FileKind::File && m.size >= min {
+        } else if m.kind == FileKind::File && m.size >= min && !sys::is_away(&m) {
             // Two names of one file (hard links) take no extra space: count it once.
             if m.links == 1 || seen.insert((m.dev, m.ino)) {
                 out.push(Found { path: dir.join(&n), size: m.size, modified: m.mtime });
@@ -69,10 +69,10 @@ fn walk(ctl: &Ctl, dir: &Path, dev: u64, min: u64, hidden: bool, seen: &mut Hash
 fn ends(f: &std::fs::File, size: u64) -> std::io::Result<[u8; 32]> {
     let mut h = blake3::Hasher::new();
     let mut b = [0u8; 16 << 10];
-    let n = f.read_at(&mut b, 0)?;
+    let n = sys::read_at(f, &mut b, 0)?;
     h.update(&b[..n]);
     if size > b.len() as u64 {
-        let n = f.read_at(&mut b, size - (16 << 10))?;
+        let n = sys::read_at(f, &mut b, size - (16 << 10))?;
         h.update(&b[..n]);
     }
     Ok(*h.finalize().as_bytes())
@@ -84,7 +84,7 @@ fn whole(ctl: &Ctl, f: &std::fs::File) -> Result<[u8; 32]> {
     let mut at = 0;
     loop {
         ctl.check()?;
-        let n = f.read_at(&mut b, at)?;
+        let n = sys::read_at(f, &mut b, at)?;
         if n == 0 {
             return Ok(*h.finalize().as_bytes());
         }
@@ -186,6 +186,7 @@ mod tests {
         std::fs::hard_link(d.join("sub/b.bin"), d.join("hard")).unwrap();
         std::fs::write(d.join("empty1"), "").unwrap();
         std::fs::write(d.join("empty2"), "").unwrap();
+        #[cfg(target_os = "linux")]
         std::os::unix::fs::symlink(d.join("a.bin"), d.join("link")).unwrap();
         let r = find(&Ctl::default(), &[d.to_path_buf(), d.join("sub")], 1, false).unwrap().result;
         let g = r["groups"].as_array().unwrap();

@@ -54,3 +54,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: pictures, path: pictures, if-no-files-found: ignore }
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: files }
+      - name: Ordinary people may make links (Developer Mode)
+        run: reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
+      - name: Engine tests, on real files
+        run: |
+          New-Item -ItemType Directory D:\other | Out-Null
+          $env:ZIMA_TEST_OTHER_DRIVE = "D:\other"
+          files/test.ps1
+        shell: pwsh

@@ -44,19 +44,19 @@ fn folder_for(f: Family) -> Option<&'static str> {
 }
 
 fn month(t: i64) -> String {
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&(t as libc::time_t), &mut tm) };
-    format!("{}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1)
+    let l = sys::local(t);
+    format!("{}-{:02}", l.year, l.month)
 }
 
 /// Loose, finished, visible files only. Folders stay: a person made those on purpose.
 pub fn plan(dir: &Path, by: By) -> Result<Vec<Group>> {
     let fd = sys::open_dir(dir)?;
     let mut m: BTreeMap<String, Group> = BTreeMap::new();
-    for (n, _) in sys::names(&fd).map_err(|e| Error::from(e).at(dir))? {
+    for e in sys::entries(&fd).map_err(|e| Error::from(e).at(dir))? {
+        let n = e.name;
         let b = paths::bytes(&n);
         let ext = kinds::extension(b);
-        if b.starts_with(b".") || ["part", "crdownload", "download", "tmp", "desktop"].contains(&ext.as_str()) {
+        if e.hidden || b.starts_with(b".") || ["part", "crdownload", "download", "tmp", "desktop", "lnk", "url"].contains(&ext.as_str()) {
             continue;
         }
         let Ok(s) = sys::lstat_at(&fd, &n) else { continue };
@@ -93,7 +93,7 @@ pub fn apply(ctl: &Ctl, dir: &Path, groups: &[Group]) -> Result<Outcome> {
             for f in &g.files {
                 ctl.check()?;
                 let f = paths::decode_os(f)?;
-                paths::valid_name(&f)?;
+                paths::safe_name(&f)?;
                 let from = dir.join(&f);
                 ctl.now(&from);
                 // A taken name gets a number; nothing is ever replaced and nothing is asked.

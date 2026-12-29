@@ -4,14 +4,18 @@ mod common;
 
 use std::ffi::OsStr;
 use std::fs;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+#[cfg(target_os = "linux")]
+use std::os::unix::{ffi::OsStrExt, fs::{MetadataExt, PermissionsExt}};
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::sync::{Mutex, MutexGuard};
 
+use common::{meta, symlink};
 use zima_files_engine::job::{AskKind as A, Choice as C, Ctl};
 use zima_files_engine::ops::{self, New};
-use zima_files_engine::{Kind, trash};
+use zima_files_engine::Kind;
+#[cfg(target_os = "linux")]
+use zima_files_engine::trash;
 
 struct Place {
     _t: tempfile::TempDir,
@@ -21,13 +25,14 @@ impl Place {
     fn new() -> Place {
         common::ordinary_account();
         let t = tempfile::tempdir().unwrap();
-        let d = t.path().canonicalize().unwrap();
+        let d = common::real(t.path());
         Place { _t: t, d }
     }
-    /// Another file system, when this computer has one to offer (/dev/shm).
+    /// Another file system, when this computer has one to offer: /dev/shm, or the folder named for it on Windows.
     fn elsewhere(&self) -> Option<tempfile::TempDir> {
-        let t = tempfile::tempdir_in("/dev/shm").ok()?;
-        (fs::metadata(t.path()).unwrap().dev() != fs::metadata(&self.d).unwrap().dev()).then_some(t)
+        let at = std::env::var_os("ZIMA_TEST_OTHER_DRIVE").unwrap_or("/dev/shm".into());
+        let t = tempfile::tempdir_in(at).ok()?;
+        (meta(t.path()).dev != meta(&self.d).dev).then_some(t)
     }
     fn p(&self, s: &str) -> PathBuf {
         self.d.join(s)
@@ -51,7 +56,7 @@ impl Place {
 fn tree(d: &Path) -> Vec<String> {
     fn go(d: &Path, base: &Path, v: &mut Vec<String>) {
         for e in fs::read_dir(d).unwrap().flatten() {
-            v.push(e.path().strip_prefix(base).unwrap().display().to_string());
+            v.push(e.path().strip_prefix(base).unwrap().display().to_string().replace('\\', "/"));
             if e.file_type().unwrap().is_dir() {
                 go(&e.path(), base, v);
             }
@@ -63,8 +68,10 @@ fn tree(d: &Path) -> Vec<String> {
     v
 }
 
+#[cfg(target_os = "linux")]
 /// The home folder belongs to the whole process: tests that use it take turns, each with its own.
 static HOME: Mutex<()> = Mutex::new(());
+#[cfg(target_os = "linux")]
 fn own_home(p: &Place) -> MutexGuard<'static, ()> {
     let g = HOME.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
@@ -79,30 +86,38 @@ fn copies_everything_about_a_folder() {
     let t = Place::new();
     t.file("src/a.txt", "hello");
     t.file("src/deep/er/b", "x");
+    #[cfg(target_os = "linux")]
     fs::set_permissions(t.p("src/a.txt"), PermissionsExt::from_mode(0o4750)).unwrap();
-    fs::File::open(t.p("src/a.txt")).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(1_500_000_000_123_456_789)).unwrap();
-    symlink("a.txt", t.p("src/link")).unwrap();
-    symlink("/nowhere/at/all", t.p("src/broken")).unwrap();
+    common::set_time(t.p("src/a.txt"), 1_500_000_000_123_456_700);
+    symlink("a.txt", t.p("src/link"));
+    symlink("/nowhere/at/all", t.p("src/broken"));
     fs::hard_link(t.p("src/a.txt"), t.p("src/deep/twin")).unwrap();
+    #[cfg(target_os = "linux")]
     fs::write(t.d.join("src").join(OsStr::from_bytes(b"caf\xe9")), "bytes").unwrap();
+    #[cfg(windows)]
+    fs::write(t.d.join("src").join(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(&[0x61, 0xD800])), "half a character").unwrap();
+    #[cfg(target_os = "linux")]
     rustix::fs::mknodat(rustix::fs::CWD, t.p("src/pipe"), rustix::fs::FileType::Fifo, rustix::fs::Mode::RUSR, 0).unwrap();
-    fs::File::open(t.p("src/deep")).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_400_000_000)).unwrap();
+    common::set_time(t.p("src/deep"), 1_400_000_000_000_000_000);
     let to = t.dir("dst");
     let ctl = Ctl::default();
     let r = ops::copy(&ctl, &[t.p("src")], &to).unwrap();
     assert!(r.problems.is_empty(), "{:?}", r.problems);
     assert_eq!(tree(&t.p("src")), tree(&t.p("dst/src")));
-    let m = fs::metadata(t.p("dst/src/a.txt")).unwrap();
-    assert_eq!(m.mode() & 0o7777, 0o750, "permissions kept, set-user-ID dropped");
-    assert_eq!((m.mtime(), m.mtime_nsec()), (1_500_000_000, 123_456_789));
-    assert_eq!(fs::metadata(t.p("dst/src/deep")).unwrap().mtime(), 1_400_000_000);
-    assert_eq!(m.ino(), fs::metadata(t.p("dst/src/deep/twin")).unwrap().ino(), "two names stay one file");
+    let m = meta(t.p("dst/src/a.txt"));
+    #[cfg(target_os = "linux")]
+    assert_eq!(m.mode & 0o7777, 0o750, "permissions kept, set-user-ID dropped");
+    assert_eq!((m.mtime, m.mtime_ns), (1_500_000_000, 123_456_700));
+    assert_eq!(meta(t.p("dst/src/deep")).mtime, 1_400_000_000);
+    assert!(m.ino != 0);
+    assert_eq!(m.ino, meta(t.p("dst/src/deep/twin")).ino, "two names stay one file");
     assert_eq!(fs::read_link(t.p("dst/src/broken")).unwrap(), Path::new("/nowhere/at/all"));
     use std::sync::atomic::Ordering::Relaxed;
     assert_eq!(ctl.bytes.load(Relaxed), ctl.bytes_total.load(Relaxed));
     assert_eq!(ctl.items.load(Relaxed), ctl.items_total.load(Relaxed));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn big_and_sparse_files_arrive_whole() {
     let t = Place::new();
@@ -162,7 +177,7 @@ fn what_happens_when_a_name_is_taken() {
 fn never_into_itself() {
     let t = Place::new();
     t.file("a/b/c", "x");
-    symlink(t.p("a/b"), t.p("door")).unwrap();
+    symlink(t.p("a/b"), t.p("door"));
     for to in ["a", "a/b", "door"] {
         assert!(ops::copy(&Ctl::unattended(&[]), &[t.p("a")], &t.p(to)).is_err(), "{to}");
         assert!(ops::mv(&Ctl::unattended(&[]), &[t.p("a")], &t.p(to), false).is_err(), "{to}");
@@ -174,11 +189,11 @@ fn never_into_itself() {
 fn moves_on_one_drive_and_between_two() {
     let t = Place::new();
     t.file("src/f/x", "1");
-    symlink("x", t.p("src/f/l")).unwrap();
+    symlink("x", t.p("src/f/l"));
     t.dir("dst");
-    let ino = fs::metadata(t.p("src/f/x")).unwrap().ino();
+    let ino = meta(t.p("src/f/x")).ino;
     let r = ops::mv(&Ctl::default(), &[t.p("src/f")], &t.p("dst"), false).unwrap();
-    assert_eq!(fs::metadata(t.p("dst/f/x")).unwrap().ino(), ino, "only the name moved");
+    assert_eq!(meta(t.p("dst/f/x")).ino, ino, "only the name moved");
     assert!(!t.p("src/f").exists());
     r.undo.unwrap().run(&Ctl::default()).unwrap();
     assert_eq!((t.read("src/f/x"), t.p("dst/f").exists()), ("1".into(), false));
@@ -220,13 +235,18 @@ fn deletes_the_link_not_what_it_points_to() {
     let t = Place::new();
     t.file("keep/precious", "p");
     t.file("gone/a/b", "x");
-    symlink(t.p("keep"), t.p("gone/door")).unwrap();
-    symlink(t.p("keep"), t.p("door")).unwrap();
+    symlink(t.p("keep"), t.p("gone/door"));
+    symlink(t.p("keep"), t.p("door"));
+    // Neither stops a delete the person asked for.
+    #[cfg(target_os = "linux")]
     fs::set_permissions(t.p("gone/a/b"), PermissionsExt::from_mode(0o000)).unwrap();
+    #[cfg(windows)]
+    zima_files_engine::sys::set_attributes(&t.p("gone/a/b"), 1).unwrap();
     ops::delete(&Ctl::default(), &[t.p("gone"), t.p("door")], false).unwrap();
     assert_eq!(tree(&t.d), ["keep", "keep/precious"]);
 }
 
+#[cfg(target_os = "linux")]
 /// The rules themselves are tested in guard.rs without touching anything. Here: every operation asks them, shown on a
 /// home folder made for this test.
 #[test]
@@ -246,6 +266,7 @@ fn every_operation_asks_the_guard() {
     assert_eq!(t.read("home/.ssh/id"), "key");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn trash_and_back() {
     let t = Place::new();
@@ -283,6 +304,7 @@ fn trash_and_back() {
     assert!(trash::list().is_empty());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn undo_of_a_copy_goes_to_the_trash() {
     let t = Place::new();
@@ -333,10 +355,11 @@ fn creates_files_folders_and_links() {
     assert_eq!(c("f.txt", New::File, None, false).unwrap_err().kind, Kind::Exists);
     c("s", New::SymbolicLink, Some(&t.p("f.txt")), false).unwrap();
     c("h", New::HardLink, Some(&t.p("f.txt")), false).unwrap();
-    assert_eq!(fs::metadata(t.p("h")).unwrap().nlink(), 2);
+    assert_eq!(zima_files_engine::meta::properties(&t.p("h")).unwrap().links, 2);
     assert_eq!(c("hd", New::HardLink, Some(&t.p("New folder")), false).unwrap_err().kind, Kind::Unsupported);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn respects_permissions() {
     let t = Place::new();

@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -27,7 +26,7 @@ use crate::{kinds, paths};
 const MAGIC: &[u8; 8] = b"ZFINDEX2";
 const NONE: u32 = u32::MAX;
 /// Folders whose content is machinery: caches, version control, package stores.
-const SKIP: &[&str] = &[".cache", ".git", ".hg", ".svn", "node_modules", ".Trash", "__pycache__", ".npm", ".cargo", ".rustup", ".gradle", ".m2", ".var", ".steam", ".mozilla", ".thunderbird"];
+const SKIP: &[&str] = &[".cache", ".git", ".hg", ".svn", "node_modules", ".Trash", "__pycache__", ".npm", ".cargo", ".rustup", ".gradle", ".m2", ".var", ".steam", ".mozilla", ".thunderbird", "AppData", "$Recycle.Bin", "System Volume Information"];
 
 // File layout: header (8 x u64), then folders, entry folder numbers, entry name ends, folded name ends (u32 each),
 // kinds (u8), names, folded names. Everything little-endian and rebuilt whole, written beside and renamed into place.
@@ -268,7 +267,7 @@ pub struct Built {
 
 pub fn build(roots: &[PathBuf], file: &Path, old: Option<&Index>, stop: &AtomicBool) -> Result<Built> {
     let t = std::time::Instant::now();
-    let now = unsafe { libc::time(std::ptr::null_mut()) } as i64;
+    let now = sys::now();
     // What the last run knew, by path. A folder touched just before it ran may have changed again unseen: read those.
     let mut known: HashMap<PathBuf, usize> = HashMap::new();
     if let Some(o) = old {
@@ -309,8 +308,9 @@ pub fn build(roots: &[PathBuf], file: &Path, old: Option<&Index>, stop: &AtomicB
             }
             None => {
                 read += 1;
-                if let Ok(fd) = sys::open_dir(&dir) {
-                    let _ = sys::read_names(&fd, |n, k| {
+                if let Ok(fd) = sys::view_dir(&dir) {
+                    let _ = sys::read_names(&fd, |e| {
+                        let (n, k) = (e.name, e.kind);
                         if !sys::is_part_name(n) {
                             let k = if k == FileKind::Unknown { sys::lstat_at(&fd, &paths::name_from(n)).map_or(k, |m| m.kind) } else { k };
                             b.push(id, n, k as u8);
@@ -369,10 +369,23 @@ fn write(b: &Builder, roots: &[PathBuf], file: &Path, now: i64) -> Result<usize>
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join(sys::part_name());
     let r = (|| -> Result<()> {
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+        let mut f = sys::private_file(&tmp)?;
         f.write_all(&head)?;
         f.write_all(&body)?;
         f.sync_all()?;
+        // Windows can't replace a file that is still being read from memory, but it can be moved aside. What is left
+        // over goes the next time.
+        #[cfg(windows)]
+        if let Some(dir) = file.parent() {
+            for old in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "old")) {
+                let _ = std::fs::remove_file(old.path());
+            }
+            let aside = dir.join(format!("{}.old", sys::random_tag()));
+            let _ = std::fs::rename(file, &aside);
+            std::fs::rename(&tmp, file)?;
+            let _ = std::fs::remove_file(aside);
+        }
+        #[cfg(target_os = "linux")]
         std::fs::rename(&tmp, file)?;
         Ok(())
     })();
@@ -470,16 +483,17 @@ mod tests {
         assert_eq!(i.search(&q("report"), 10, true, None).total, 4);
         assert_eq!(i.search(&q("report"), 10, false, Some(&root.join("Docs"))).total, 2);
         assert_eq!(i.search(&q("kind:pdf"), 10, false, None).total, 2);
+        #[cfg(target_os = "linux")]
         assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&file).unwrap().permissions()) & 0o777, 0o600);
         // Age the folders so the next run trusts their times; then change one.
         let past = std::time::SystemTime::now() - std::time::Duration::from_secs(100);
         for d in ["", "Docs", "Docs/deep", "node_modules"] {
-            std::fs::File::open(root.join(d)).unwrap().set_modified(past).unwrap();
+            crate::sys::set_time_of(&root.join(d), past);
         }
         s.refresh().unwrap();
         std::fs::write(root.join("Docs/deep/new report.txt"), "").unwrap();
         std::fs::remove_file(root.join("report.pdf")).unwrap();
-        std::fs::File::open(&root).unwrap().set_modified(past).unwrap();
+        sys::set_time_of(&root, past);
         let b = s.refresh().unwrap().unwrap();
         assert_eq!(b.read, 1, "only the changed folder is read again");
         let f = s.get().unwrap().search(&q("report"), 10, false, None);

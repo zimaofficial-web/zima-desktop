@@ -17,6 +17,7 @@ pub struct Mount {
     pub fs: String,
     pub source: String,
     pub read_only: bool,
+    pub network: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,6 +63,7 @@ pub fn parse(text: &str) -> Vec<Mount> {
                 point: unescape(l.get(4)?),
                 read_only: l.get(5)?.split(',').any(|o| o == "ro") || r.get(2).is_some_and(|o| o.split(',').any(|o| o == "ro")),
                 fs: r.first()?.to_string(),
+                network: is_network(r.first()?),
                 source: unescape(r.get(1)?).to_string_lossy().into_owned(),
             })
         })

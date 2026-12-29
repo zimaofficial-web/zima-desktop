@@ -5,18 +5,15 @@
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Seek, Write};
-use std::os::fd::OwnedFd;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 
-use rustix::fs::{self as rfs, AtFlags, Mode, OFlags, Timespec, Timestamps};
-use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 
 use crate::checksum::open_file;
 use crate::error::{Error, Kind, Result};
 use crate::job::{Ctl, Outcome, Problem};
-use crate::sys::{self, FileKind};
+use crate::sys::{self, Dir, Errno, FileKind};
 use crate::undo::Undo;
 use crate::{paths, query};
 
@@ -195,7 +192,7 @@ pub fn list(path: &Path, max: usize) -> Result<(Vec<Entry>, usize, u64)> {
 /// Writes entries below one open folder.
 struct Sink<'a> {
     ctl: &'a Ctl,
-    root: OwnedFd,
+    root: Dir,
     written: u64,
     room: u64,
     problems: Vec<Problem>,
@@ -203,6 +200,8 @@ struct Sink<'a> {
     folders: Vec<(PathBuf, u32, i64)>,
     /// Links are made last too: nothing in the archive can be written through them.
     links: Vec<(PathBuf, PathBuf)>,
+    /// The archive came from the internet: what comes out of it did too.
+    mark: Option<Vec<u8>>,
 }
 
 /// The entry's place below the root, or a refusal.
@@ -225,11 +224,11 @@ fn inside(name: &[u8]) -> Result<PathBuf> {
 
 impl Sink<'_> {
     /// Opens (creating) the folder `rel`, refusing links at every step.
-    fn folder(&self, rel: &Path) -> Result<OwnedFd> {
-        let mut fd = rustix::io::fcntl_dupfd_cloexec(&self.root, 0)?;
+    fn folder(&self, rel: &Path) -> Result<Dir> {
+        let mut fd = sys::dup(&self.root)?;
         for c in rel.components() {
             let n = c.as_os_str();
-            match rfs::mkdirat(&fd, n, Mode::from_raw_mode(0o777)) {
+            match sys::mkdir(&fd, n, false) {
                 Ok(()) | Err(Errno::EXIST) => {}
                 Err(e) => return Err(e.into()),
             }
@@ -283,8 +282,7 @@ impl Sink<'_> {
         let name = rel.file_name().unwrap_or_default();
         // Read and write for the owner always; "may run" is kept, set-user-ID never.
         let mode = mode.unwrap_or(0o644) & 0o777 | 0o600;
-        let fd = rfs::openat(&dir, name, OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::RUSR | Mode::WUSR)?;
-        let mut f = File::from(fd);
+        let mut f = sys::create_file(&dir, name, true)?;
         let mut buf = vec![0u8; 256 << 10];
         let r = loop {
             let n = match data.read(&mut buf) {
@@ -302,11 +300,15 @@ impl Sink<'_> {
             }
         };
         if let Err(e) = r {
-            let _ = rfs::unlinkat(&dir, name, AtFlags::empty());
+            drop(f);
+            let _ = sys::unlink(&dir, name);
             return Err(e);
         }
-        let _ = rfs::fchmod(&f, Mode::from_raw_mode(mode));
-        let _ = rfs::futimens(&f, &at(mtime));
+        sys::set_mode(&f, mode);
+        if let Some(m) = &self.mark {
+            sys::set_origin_mark(&dir, name, m);
+        }
+        sys::set_mtime(&f, mtime);
         Ok(())
     }
 
@@ -331,15 +333,15 @@ impl Sink<'_> {
                 self.skip(&name, "This link leads outside the folder, so it was left out");
                 continue;
             }
-            let r = self.folder(rel.parent().unwrap_or(Path::new(""))).and_then(|d| rfs::symlinkat(&target, &d, rel.file_name().unwrap_or_default()).map_err(Error::from));
+            let r = self.folder(rel.parent().unwrap_or(Path::new(""))).and_then(|d| sys::symlink(&target, &d, rel.file_name().unwrap_or_default()).map_err(Error::from));
             if let Err(e) = r {
                 self.skip(&name, e.message);
             }
         }
         for (rel, mode, mtime) in std::mem::take(&mut self.folders).into_iter().rev() {
             if let Ok(d) = self.folder(&rel) {
-                let _ = rfs::fchmod(&d, Mode::from_raw_mode(mode | 0o700));
-                let _ = rfs::futimens(&d, &at(mtime));
+                sys::set_mode(&d, mode | 0o700);
+                sys::set_mtime(&d, mtime);
             }
         }
         Ok(())
@@ -353,23 +355,15 @@ enum What {
     Other,
 }
 
-fn at(mtime: i64) -> Timestamps {
-    let t = Timespec { tv_sec: mtime, tv_nsec: 0 };
-    Timestamps { last_access: t, last_modification: t }
-}
-
 /// The name as text, or its bytes as they are when it isn't valid text.
 fn entry_name<R: Read + ?Sized>(e: &zip::read::ZipFile<'_, R>) -> Vec<u8> {
     e.name().map(|n| n.as_bytes().to_vec()).unwrap_or_else(|_| e.name_raw().to_vec())
 }
 
 fn dos_time(t: Option<zip::DateTime>) -> i64 {
-    let Some(t) = t else { return unsafe { libc::time(std::ptr::null_mut()) } as i64 };
+    let Some(t) = t else { return sys::now() };
     // ZIP stores local time without saying where.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    (tm.tm_year, tm.tm_mon, tm.tm_mday) = (t.year() as i32 - 1900, t.month() as i32 - 1, t.day() as i32);
-    (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_isdst) = (t.hour() as i32, t.minute() as i32, t.second() as i32, -1);
-    unsafe { libc::mktime(&mut tm) as i64 }
+    sys::from_local(sys::Local { year: t.year() as i32, month: t.month() as u32, day: t.day() as u32, hour: t.hour() as u32, minute: t.minute() as u32, second: t.second() as u32 })
 }
 
 /// Extracts into a new folder inside `dest`, named after the archive. An archive holding a single folder or file gives
@@ -381,12 +375,12 @@ pub fn extract(ctl: &Ctl, archive: &Path, dest: &Path) -> Result<Outcome> {
     let size = f.metadata()?.len();
     let dir = sys::open_dir(dest)?;
     let tmp = sys::part_name();
-    rfs::mkdirat(&dir, &tmp, Mode::RWXU).map_err(|e| Error::from(e).at(dest))?;
+    sys::mkdir(&dir, &tmp, true).map_err(|e| Error::from(e).at(dest))?;
     let work = (|| {
         let root = sys::open_dir_at(&dir, &tmp)?;
         // Leaves the system some air: filling a drive to the last byte breaks other programs.
         let room = sys::free_space(&dir).map_or(u64::MAX, |r| r.saturating_sub(64 << 20));
-        let mut s = Sink { ctl, root, written: 0, room, problems: vec![], folders: vec![], links: vec![] };
+        let mut s = Sink { ctl, root, written: 0, room, problems: vec![], folders: vec![], links: vec![], mark: sys::origin_mark(archive) };
         match format {
             Format::Zip => unzip(ctl, f, &mut s)?,
             Format::SevenZ => un7z(ctl, f, &mut s)?,
@@ -405,14 +399,16 @@ pub fn extract(ctl: &Ctl, archive: &Path, dest: &Path) -> Result<Outcome> {
         }
         e.at(archive)
     };
-    let s = work.map_err(clean)?;
-    let top = sys::names(&s.root)?;
+    let Sink { root, problems, .. } = work.map_err(clean)?;
+    let top = sys::names(&root)?;
+    // Windows won't move or remove a folder that is still held open.
+    let mut root = Some(root).filter(|_| top.len() == 1);
     if top.is_empty() {
-        let why = s.problems.first().map_or("The archive is empty".into(), |p| p.message.clone());
+        let why = problems.first().map_or("The archive is empty".into(), |p| p.message.clone());
         return Err(clean(Error::invalid(why)));
     }
     // One thing inside: no extra folder around it.
-    let (from_dir, from, wanted) = if top.len() == 1 { (&s.root, top[0].0.clone(), top[0].0.clone()) } else { (&dir, tmp.clone(), paths::split_ext(name).0.to_os_string()) };
+    let (from_dir, from, wanted) = if let Some(root) = &root { (root, top[0].0.clone(), top[0].0.clone()) } else { (&dir, tmp.clone(), paths::split_ext(name).0.to_os_string()) };
     let mut to = wanted.clone();
     for n in 2..100_000 {
         match sys::rename_new(from_dir, &from, &dir, &to) {
@@ -424,11 +420,12 @@ pub fn extract(ctl: &Ctl, archive: &Path, dest: &Path) -> Result<Outcome> {
         }
     }
     if top.len() == 1 {
-        let _ = rfs::unlinkat(&dir, &tmp, AtFlags::REMOVEDIR);
+        drop(root.take());
+        let _ = sys::rmdir(&dir, &tmp);
     } else {
-        let _ = sys::open_dir_at(&dir, &to).map(|d| rfs::fchmod(&d, Mode::from_raw_mode(0o755)));
+        let _ = sys::open_dir_at(&dir, &to).map(|d| sys::set_mode(&d, 0o755));
     }
-    Ok(Outcome { problems: s.problems, created: vec![paths::encode_os(&to)], touched: vec![paths::encode(dest)], undo: Some(Undo::Created(vec![dest.join(to)])), ..Default::default() })
+    Ok(Outcome { problems, created: vec![paths::encode_os(&to)], touched: vec![paths::encode(dest)], undo: Some(Undo::Created(vec![dest.join(to)])), ..Default::default() })
 }
 
 fn unzip(ctl: &Ctl, f: File, s: &mut Sink) -> Result<()> {
@@ -519,7 +516,7 @@ fn hard_link(s: &Sink, name: &[u8], target: &[u8]) -> Result<()> {
     let (n, t) = (inside(name)?, inside(target)?);
     let from = s.folder(t.parent().unwrap_or(Path::new("")))?;
     let to = s.folder(n.parent().unwrap_or(Path::new("")))?;
-    rfs::linkat(&from, t.file_name().unwrap_or_default(), &to, n.file_name().unwrap_or_default(), AtFlags::empty())?;
+    sys::hard_link(&from, t.file_name().unwrap_or_default(), &to, n.file_name().unwrap_or_default())?;
     Ok(())
 }
 
@@ -569,10 +566,10 @@ pub fn create(ctl: &Ctl, sources: &[PathBuf], dest: &Path, name: &OsStr, format:
     }
     let dir = sys::open_dir(dest)?;
     let tmp = sys::part_name();
-    let fd = rfs::openat(&dir, &tmp, OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::from_raw_mode(0o666)).map_err(|e| Error::from(e).at(dest))?;
+    let file = sys::create_file(&dir, &tmp, false).map_err(|e| Error::from(e).at(dest))?;
     let mut out = Outcome::default();
     let work = (|| -> Result<()> {
-        let f = BufWriter::with_capacity(1 << 20, File::from(fd));
+        let f = BufWriter::with_capacity(1 << 20, file);
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get()) as u32;
         let mut p = match format {
             Format::Zip => Pack::Zip(Box::new(zip::ZipWriter::new(f))),
@@ -622,7 +619,7 @@ pub fn create(ctl: &Ctl, sources: &[PathBuf], dest: &Path, name: &OsStr, format:
         Err(Errno::EXIST.into())
     });
     if let Err(e) = placed {
-        let _ = rfs::unlinkat(&dir, &tmp, AtFlags::empty());
+        let _ = sys::unlink(&dir, &tmp);
         return Err(e);
     }
     out.created.push(paths::encode_os(&to));
@@ -631,7 +628,7 @@ pub fn create(ctl: &Ctl, sources: &[PathBuf], dest: &Path, name: &OsStr, format:
     Ok(out)
 }
 
-fn count(ctl: &Ctl, dir: &OwnedFd, name: &OsStr) -> Result<()> {
+fn count(ctl: &Ctl, dir: &Dir, name: &OsStr) -> Result<()> {
     ctl.check()?;
     let Ok(m) = sys::lstat_at(dir, name) else { return Ok(()) };
     ctl.items_total.fetch_add(1, Relaxed);
@@ -648,7 +645,7 @@ fn count(ctl: &Ctl, dir: &OwnedFd, name: &OsStr) -> Result<()> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn add(ctl: &Ctl, p: &mut Pack, dir: &OwnedFd, name: &OsStr, path: &Path, rel: &Path, me: &sys::Meta, out: &mut Outcome) -> Result<()> {
+fn add(ctl: &Ctl, p: &mut Pack, dir: &Dir, name: &OsStr, path: &Path, rel: &Path, me: &sys::Meta, out: &mut Outcome) -> Result<()> {
     ctl.check()?;
     ctl.now(path);
     let m = match sys::lstat_at(dir, name) {
@@ -684,14 +681,14 @@ fn add(ctl: &Ctl, p: &mut Pack, dir: &OwnedFd, name: &OsStr, path: &Path, rel: &
             put_header(p, rel, &m, Some(&t))?;
         }
         FileKind::File => {
-            let fd = match rfs::openat(dir, name, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK, Mode::empty()) {
+            let fd = match sys::open_file_at(dir, name) {
                 Ok(f) => f,
                 Err(e) => {
                     unreadable(out, e.into());
                     return Ok(());
                 }
             };
-            let mut data = Watched { inner: BufReader::with_capacity(256 << 10, File::from(fd)), ctl, count: true };
+            let mut data = Watched { inner: BufReader::with_capacity(256 << 10, fd), ctl, count: true };
             match p {
                 Pack::Zip(z) => {
                     z.start_file(zip_name(rel)?, zip_options(&m)).map_err(damaged)?;
@@ -717,7 +714,7 @@ fn add(ctl: &Ctl, p: &mut Pack, dir: &OwnedFd, name: &OsStr, path: &Path, rel: &
 
 fn header(m: &sys::Meta) -> tar::Header {
     let mut h = tar::Header::new_gnu();
-    h.set_mode(m.mode & 0o777);
+    h.set_mode(sys::portable_mode(m));
     h.set_mtime(m.mtime.max(0) as u64);
     // The account's number and name stay out: an archive gets shared.
     h.set_uid(0);
@@ -751,9 +748,7 @@ fn zip_name(rel: &Path) -> Result<String> {
 }
 
 fn zip_options(m: &sys::Meta) -> zip::write::SimpleFileOptions {
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    let t = m.mtime as libc::time_t;
-    unsafe { libc::localtime_r(&t, &mut tm) };
-    let when = zip::DateTime::from_date_and_time((tm.tm_year + 1900).clamp(1980, 2107) as u16, (tm.tm_mon + 1) as u8, tm.tm_mday as u8, tm.tm_hour as u8, tm.tm_min as u8, tm.tm_sec.min(59) as u8).unwrap_or_default();
-    zip::write::SimpleFileOptions::default().unix_permissions(m.mode & 0o777).last_modified_time(when).large_file(m.size >= u32::MAX as u64).compression_method(zip::CompressionMethod::Deflated)
+    let l = sys::local(m.mtime);
+    let when = zip::DateTime::from_date_and_time(l.year.clamp(1980, 2107) as u16, l.month as u8, l.day as u8, l.hour as u8, l.minute as u8, l.second as u8).unwrap_or_default();
+    zip::write::SimpleFileOptions::default().unix_permissions(sys::portable_mode(m)).last_modified_time(when).large_file(m.size >= u32::MAX as u64).compression_method(zip::CompressionMethod::Deflated)
 }

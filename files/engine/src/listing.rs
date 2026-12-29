@@ -103,6 +103,7 @@ struct Data {
     arena: Vec<u8>,
     ends: Vec<u32>,
     kinds: Vec<FileKind>,
+    hidden: Vec<bool>,
 }
 
 impl Data {
@@ -114,10 +115,11 @@ impl Data {
         let start = if i == 0 { 0 } else { self.ends[i - 1] as usize };
         &self.arena[start..self.ends[i] as usize]
     }
-    fn push(&mut self, name: &[u8], kind: FileKind) {
+    fn push(&mut self, name: &[u8], kind: FileKind, hidden: bool) {
         self.arena.extend_from_slice(name);
         self.ends.push(self.arena.len() as u32);
         self.kinds.push(kind);
+        self.hidden.push(hidden);
     }
 }
 
@@ -183,12 +185,15 @@ pub fn natural(a: &[u8], b: &[u8]) -> Ordering {
     (a.len() - i).cmp(&(b.len() - j)).then_with(|| a.cmp(b))
 }
 
-fn read_stat(dir: &std::os::fd::OwnedFd, name: &[u8], kind: FileKind) -> Stat {
+fn pack(m: &Meta, state: u8) -> Stat {
+    Stat { size: m.size, mtime: m.mtime, uid: m.uid, mode: m.mode as u16, kind: m.kind, state }
+}
+
+fn read_stat(dir: &sys::Dir, name: &[u8], kind: FileKind) -> Stat {
     let n = paths::name_from(name);
     match sys::lstat_at(dir, &n) {
         Err(_) => Stat { state: GONE, kind, ..BLANK },
         Ok(m) => {
-            let pack = |m: &Meta, state| Stat { size: m.size, mtime: m.mtime, uid: m.uid, mode: m.mode as u16, kind: m.kind, state };
             if m.kind != FileKind::Link {
                 return pack(&m, READ);
             }
@@ -278,14 +283,17 @@ impl Listing {
         let stale = || self.wanted.load(Relaxed) != ticket;
         let first = self.version.load(Relaxed) == 0;
         let mut data = Data::default();
+        let mut known: Vec<Stat> = Vec::new();
         let started = Instant::now();
         let mut next_show = Duration::from_millis(60);
-        let done = sys::open_dir(&self.dir).and_then(|fd| {
-            self.writable.store(rustix::fs::accessat(&fd, c".", rustix::fs::Access::WRITE_OK, rustix::fs::AtFlags::EACCESS).is_ok(), Relaxed);
-            sys::read_names(&fd, |name, kind| {
+        let done = sys::view_dir(&self.dir).and_then(|fd| {
+            self.writable.store(sys::can_write(&fd), Relaxed);
+            sys::read_names(&fd, |e| {
                 // An operation's unfinished file isn't something to show.
-                if !sys::is_part_name(name) {
-                    data.push(name, kind);
+                if !sys::is_part_name(e.name) {
+                    data.push(e.name, e.kind, e.hidden);
+                    // A link's own details aren't what is shown: those of the file behind it are, read when needed.
+                    known.push(e.meta.filter(|_| e.kind != FileKind::Link).map_or(BLANK, |m| pack(&m, READ)));
                 }
                 if data.len() & 0xFFF == 0 {
                     if stale() || data.arena.len() > u32::MAX as usize - 256 {
@@ -294,9 +302,8 @@ impl Listing {
                     // First visit of a big folder: show what is there, more and more rarely.
                     if first && started.elapsed() > next_show {
                         next_show = started.elapsed() * 3;
-                        let part = Data { arena: data.arena.clone(), ends: data.ends.clone(), kinds: data.kinds.clone() };
-                        let n = part.len();
-                        self.arrange(ticket, Arc::new(part), Arc::new(RwLock::new(vec![BLANK; n])), false);
+                        let part = Data { arena: data.arena.clone(), ends: data.ends.clone(), kinds: data.kinds.clone(), hidden: data.hidden.clone() };
+                        self.arrange(ticket, Arc::new(part), Arc::new(RwLock::new(known.clone())), false);
                         self.bump();
                     }
                 }
@@ -315,8 +322,7 @@ impl Listing {
             Ok(()) => {
                 *self.error.lock() = None;
                 data.arena.shrink_to_fit();
-                let n = data.len();
-                self.arrange(ticket, Arc::new(data), Arc::new(RwLock::new(vec![BLANK; n])), true);
+                self.arrange(ticket, Arc::new(data), Arc::new(RwLock::new(known)), true);
             }
         }
         if !stale() {
@@ -349,13 +355,13 @@ impl Listing {
             if s.state == READ { s.kind == FileKind::Folder } else { data.kinds[i as usize] == FileKind::Folder }
         };
 
-        let hidden = (0..data.len() as u32).into_par_iter().filter(|&i| is_hidden(data.name(i))).count();
+        let hidden = (0..data.len() as u32).into_par_iter().filter(|&i| data.hidden[i as usize]).count();
         let q = &view.filter;
         let mut order: Vec<u32> = (0..data.len() as u32)
             .into_par_iter()
             .filter(|&i| {
                 let name = data.name(i);
-                if !view.hidden && is_hidden(name) {
+                if !view.hidden && data.hidden[i as usize] {
                     return false;
                 }
                 if q.is_empty() {
@@ -400,7 +406,7 @@ impl Listing {
 
     fn fill(&self, data: &Data, stats: &RwLock<Vec<Stat>>, which: &[u32]) {
         // Opened for each batch: a window must not keep a USB drive busy.
-        let Ok(fd) = sys::open_dir(&self.dir) else { return };
+        let Ok(fd) = sys::view_dir(&self.dir) else { return };
         let got: Vec<(u32, Stat)> = if which.len() < 64 {
             which.iter().map(|&i| (i, read_stat(&fd, data.name(i), data.kinds[i as usize]))).collect()
         } else {
@@ -427,7 +433,7 @@ impl Listing {
             self.fill(&data, &stats, &missing);
         }
         let s = stats.read();
-        let rows = ids.iter().enumerate().map(|(k, &i)| make_row(offset + k, data.name(i), data.kinds[i as usize], &s[i as usize])).collect();
+        let rows = ids.iter().enumerate().map(|(k, &i)| make_row(offset + k, data.name(i), data.kinds[i as usize], data.hidden[i as usize], &s[i as usize])).collect();
         Rows {
             version: self.version.load(Relaxed),
             total,
@@ -471,7 +477,7 @@ impl Listing {
         if !all {
             for id in ids {
                 let n = paths::decode_os(id)?;
-                paths::valid_name(&n)?;
+                paths::safe_name(&n)?;
                 out.push(self.dir.join(n));
             }
             return Ok(out);
@@ -488,11 +494,7 @@ impl Listing {
     }
 }
 
-fn is_hidden(name: &[u8]) -> bool {
-    name.first() == Some(&b'.')
-}
-
-fn make_row(i: usize, name: &[u8], kind: FileKind, s: &Stat) -> Row {
+fn make_row(i: usize, name: &[u8], kind: FileKind, hidden: bool, s: &Stat) -> Row {
     let os = paths::name_from(name);
     let real = if s.state == READ { s.kind } else { kind };
     let folder = real == FileKind::Folder;
@@ -506,11 +508,11 @@ fn make_row(i: usize, name: &[u8], kind: FileKind, s: &Stat) -> Row {
         ext: if folder { String::new() } else { kinds::extension(name) },
         link: kind == FileKind::Link || s.state == BROKEN,
         broken: s.state == BROKEN,
-        hidden: is_hidden(name),
+        hidden,
         size: if folder { 0 } else { s.size },
         modified: s.mtime,
         mode: meta::mode_text(real, s.mode as u32),
-        executable: real == FileKind::File && s.mode & 0o111 != 0,
+        executable: real == FileKind::File && meta::may_run(name, s.mode as u32),
         owner: meta::user_name(s.uid),
         known: matches!(s.state, READ | BROKEN),
     }
@@ -520,8 +522,9 @@ fn make_row(i: usize, name: &[u8], kind: FileKind, s: &Stat) -> Row {
 pub fn row_for(path: &Path) -> Option<Row> {
     let (dir, name) = sys::parent_of(path).ok()?;
     let b = paths::bytes(OsStr::new(&name)).to_vec();
-    let kind = sys::lstat_at(&dir, &name).ok()?.kind;
-    let mut r = make_row(0, &b, kind, &read_stat(&dir, &b, kind));
+    let m = sys::lstat_at(&dir, &name).ok()?;
+    let kind = m.kind;
+    let mut r = make_row(0, &b, kind, sys::is_hidden(&b, &m), &read_stat(&dir, &b, kind));
     r.id = paths::encode(path);
     Some(r)
 }
@@ -559,8 +562,10 @@ mod tests {
             std::fs::write(d.join(n), vec![0u8; s]).unwrap();
         }
         std::fs::create_dir(d.join("zdir")).unwrap();
-        std::os::unix::fs::symlink("zdir", d.join("link")).unwrap();
-        std::os::unix::fs::symlink("nowhere", d.join("bad")).unwrap();
+        let here = crate::sys::open_dir(d).unwrap();
+        crate::sys::make_link("zdir".as_ref(), &here, "link".as_ref()).unwrap();
+        crate::sys::make_link("nowhere".as_ref(), &here, "bad".as_ref()).unwrap();
+        drop(here);
         let l = Listing::open(1, d.to_path_buf(), View::default(), |_| {});
         let r = settle(&l);
         // A link to a folder sorts and opens like the folder; unfinished copies never show.
@@ -581,7 +586,7 @@ mod tests {
 
     #[test]
     fn a_missing_folder_says_so() {
-        let l = Listing::open(1, "/nope/nope".into(), View::default(), |_| {});
+        let l = Listing::open(1, std::env::temp_dir().join("nope").join("nope"), View::default(), |_| {});
         assert_eq!(settle(&l).error.unwrap().kind, crate::Kind::NotFound);
     }
 }

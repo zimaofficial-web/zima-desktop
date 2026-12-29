@@ -1,7 +1,6 @@
 //! What takes the space: sizes of everything in a folder, counted the way the drive counts them.
 
 use std::collections::HashSet;
-use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -12,7 +11,7 @@ use serde::Serialize;
 use crate::error::{Error, Result};
 use crate::job::{Ctl, Outcome};
 use crate::kinds::{self, Family};
-use crate::sys::{self, FileKind};
+use crate::sys::{self, Dir, FileKind, Listed, Meta};
 use crate::paths;
 
 #[derive(Debug, Clone, Serialize)]
@@ -41,10 +40,10 @@ const BIG: usize = 100;
 
 impl Scan<'_> {
     /// (bytes on the drive, items) of one entry.
-    fn entry(&self, dir: &OwnedFd, name: &std::ffi::OsStr, path: &Path) -> (u64, u64) {
-        let Ok(m) = sys::lstat_at(dir, name) else { return (0, 0) };
+    fn entry(&self, dir: &Dir, name: &std::ffi::OsStr, path: &Path, known: Option<Meta>) -> (u64, u64) {
+        let Some(m) = known.or_else(|| sys::lstat_at(dir, name).ok()) else { return (0, 0) };
         self.ctl.items.fetch_add(1, Relaxed);
-        if m.dev != self.dev || (m.links > 1 && !m.is_dir() && !self.seen.lock().insert((m.dev, m.ino))) {
+        if m.dev != self.dev || (m.links != 1 && !m.is_dir() && !self.seen.lock().insert((m.dev, m.ino))) {
             return (0, 1);
         }
         if m.is_dir() {
@@ -68,17 +67,17 @@ impl Scan<'_> {
         (m.disk, 1)
     }
 
-    fn folder(&self, dir: &OwnedFd, name: &std::ffi::OsStr, path: &Path) -> (u64, u64) {
+    fn folder(&self, dir: &Dir, name: &std::ffi::OsStr, path: &Path) -> (u64, u64) {
         if self.ctl.check().is_err() {
             return (0, 0);
         }
         self.ctl.now(path);
-        let read = sys::open_dir_at(dir, name).and_then(|fd| sys::names(&fd).map(|n| (fd, n)));
+        let read = sys::open_dir_at(dir, name).and_then(|fd| sys::entries(&fd).map(|n| (fd, n)));
         let Ok((fd, names)) = read else {
             self.unreadable.fetch_add(1, Relaxed);
             return (0, 0);
         };
-        names.par_iter().with_min_len(64).map(|(n, _)| self.entry(&fd, n, &path.join(n))).reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        names.par_iter().with_min_len(64).map(|e| self.entry(&fd, &e.name, &path.join(&e.name), e.meta)).reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
     }
 }
 
@@ -86,14 +85,14 @@ pub fn scan(ctl: &Ctl, dir: &Path) -> Result<Outcome> {
     let m = sys::stat(dir)?;
     let s = Scan { ctl, dev: m.dev, seen: Mutex::default(), families: Default::default(), unreadable: AtomicU64::new(0), big: Mutex::default() };
     let fd = sys::open_dir(dir)?;
-    let names = sys::names(&fd).map_err(|e| Error::from(e).at(dir))?;
+    let names = sys::entries(&fd).map_err(|e| Error::from(e).at(dir))?;
     let pool = rayon::ThreadPoolBuilder::new().num_threads(std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8)).stack_size(64 << 20).build().map_err(|e| Error::new(crate::Kind::Other, e.to_string()))?;
     let mut parts: Vec<Part> = pool.install(|| {
         names
             .par_iter()
-            .map(|(n, k)| {
+            .map(|Listed { name: n, kind: k, meta, .. }| {
                 let p = dir.join(n);
-                let (size, items) = s.entry(&fd, n, &p);
+                let (size, items) = s.entry(&fd, n, &p, *meta);
                 let folder = *k == FileKind::Folder;
                 Part { path: paths::encode(&p), name: paths::display_os(n), folder, size, items, family: if folder { Family::Folder } else { kinds::family(paths::bytes(n)) } }
             })
@@ -115,7 +114,7 @@ pub fn scan(ctl: &Ctl, dir: &Path) -> Result<Outcome> {
 
 /// The apparent size of a selection, for Properties: (bytes, disk bytes, files, folders).
 pub fn measure(ctl: &Ctl, list: &[PathBuf]) -> Result<Outcome> {
-    fn go(ctl: &Ctl, dir: &OwnedFd, name: &std::ffi::OsStr, t: &mut [u64; 4], seen: &mut HashSet<(u64, u64)>) -> Result<()> {
+    fn go(ctl: &Ctl, dir: &Dir, name: &std::ffi::OsStr, t: &mut [u64; 4], seen: &mut HashSet<(u64, u64)>) -> Result<()> {
         ctl.check()?;
         let Ok(m) = sys::lstat_at(dir, name) else { return Ok(()) };
         if m.is_dir() {

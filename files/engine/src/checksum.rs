@@ -29,9 +29,7 @@ pub fn hex(b: impl AsRef<[u8]>) -> String {
 
 /// A regular file, opened without waiting on pipes.
 pub fn open_file(path: &Path) -> Result<std::fs::File> {
-    use rustix::fs::{CWD, Mode, OFlags, openat};
-    let fd = openat(CWD, path, OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK, Mode::empty()).map_err(|e| Error::from(e).at(path))?;
-    let f = std::fs::File::from(fd);
+    let f = crate::sys::open_file(path).map_err(|e| Error::from(e).at(path))?;
     if !f.metadata().map_err(|e| Error::from(e).at(path))?.is_file() {
         return Err(Error::invalid("This isn't a regular file").at(path));
     }

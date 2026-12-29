@@ -25,6 +25,10 @@ pub fn group_name(id: u32) -> String {
     GROUPS.lock().entry(id).or_insert_with(|| nix::unistd::Group::from_gid(id.into()).ok().flatten().map_or_else(|| id.to_string(), |g| g.name)).clone()
 }
 
+pub fn may_run(_name: &[u8], mode: u32) -> bool {
+    mode & 0o111 != 0
+}
+
 /// `drwxr-xr-x`
 pub fn mode_text(kind: FileKind, mode: u32) -> String {
     let mut s = String::with_capacity(10);

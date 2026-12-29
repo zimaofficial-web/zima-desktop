@@ -92,7 +92,7 @@ fn count(v: &[PathBuf]) -> String {
 #[tauri::command]
 pub async fn start(app: S<'_>, window: tauri::WebviewWindow) -> Result<Value> {
     let s = app.start.lock().remove(window.label()).unwrap_or_default();
-    Ok(json!({ "start": s, "home": paths::encode(&paths::home()), "settings": settings::load(), "version": env!("CARGO_PKG_VERSION"), "admin": sys::euid() == 0, "undo": app.jobs.undo.next(), "jobs": app.jobs.active() }))
+    Ok(json!({ "start": s, "home": paths::encode(&paths::home()), "settings": settings::load(), "version": env!("CARGO_PKG_VERSION"), "admin": sys::elevated(), "undo": app.jobs.undo.next(), "jobs": app.jobs.active() }))
 }
 
 #[tauri::command]
@@ -229,7 +229,7 @@ pub async fn open_folder(app: S<'_>, path: String, look: Look) -> Result<Value> 
     app.listings.lock().insert(id, l);
     let mut crumbs: Vec<Value> = dir.ancestors().map(|a| json!({ "name": a.file_name().map(paths::display_os).unwrap_or_else(|| "/".into()), "path": paths::encode(a) })).collect();
     crumbs.reverse();
-    Ok(json!({ "id": id, "path": paths::encode(&dir), "display": paths::display(&dir), "parent": dir.parent().map(paths::encode), "crumbs": crumbs, "network": mounts::holding(&dir).is_some_and(|m| mounts::is_network(&m.fs)) }))
+    Ok(json!({ "id": id, "path": paths::encode(&dir), "display": paths::display(&dir), "parent": dir.parent().map(paths::encode), "crumbs": crumbs, "network": mounts::holding(&dir).is_some_and(|m| m.network) }))
 }
 
 #[tauri::command]
