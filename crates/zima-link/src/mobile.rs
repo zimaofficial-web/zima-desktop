@@ -296,6 +296,10 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(pc.send_input(&phone_id, tap).is_err(), "nothing is shared any more");
+        // A Mac has no second loopback address to play the router's part.
+        if cfg!(target_os = "macos") {
+            return;
+        }
         // The computer moved to the phone's hotspot: its old address is dead, the phone is the router.
         let kept = pc.devices().into_iter().find(|d| d.id == phone_id).unwrap();
         assert_eq!(kept.last_address.unwrap(), format!("127.0.0.1:{phone_port}"));
