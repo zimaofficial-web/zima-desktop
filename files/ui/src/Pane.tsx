@@ -48,6 +48,7 @@ function Bar({ pane, info, title, text, inside, more }: { pane: P; info?: Folder
   const search = useRef<HTMLInputElement>(null);
   const s = use((x) => x.settings);
   const home = use((x) => x.home);
+  const places = use((x) => x.places);
   const back = folderOf(pane.at);
   const timer = useRef(0);
   useEffect(() => setQ(text ?? ""), [pane.at.t === "search"]);
@@ -72,7 +73,10 @@ function Bar({ pane, info, title, text, inside, more }: { pane: P; info?: Folder
   searchBox.set(pane.id, () => search.current?.select());
   // Inside the home folder the trail starts there: what lies above it rarely matters.
   const all = info?.crumbs ?? [];
-  const crumbs = all.slice(Math.max(0, all.findIndex((c) => c.path === home)));
+  // The same goes for a drive or a server.
+  const tops = new Map<string, string>([[home, "Home"], ["/", "Computer"]]);
+  for (const v of [...(places?.drives ?? []), ...(places?.volumes ?? [])]) if (v.path && !tops.has(v.path)) tops.set(v.path, v.name);
+  const crumbs = all.slice(Math.max(0, all.findLastIndex((c) => tops.has(c.path))));
   const up = info?.parent;
   return (
     <div className="bar">
@@ -88,7 +92,7 @@ function Bar({ pane, info, title, text, inside, more }: { pane: P; info?: Folder
             <span key={c.path}>
               {i > 0 && <ChevronRight size={13} />}
               <button aria-current={i === crumbs.length - 1 ? "page" : undefined} onClick={() => go({ t: "folder", path: c.path }, pane.id)} onAuxClick={(e) => e.button === 1 && openTab({ t: "folder", path: c.path }, false)} {...dropOn(c.path)}>
-                {c.path === home ? "Home" : c.path === "/" ? "Computer" : c.name}
+                {tops.get(c.path) ?? c.name}
               </button>
             </span>
           ))}

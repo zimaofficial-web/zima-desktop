@@ -128,6 +128,8 @@ pub fn drives() -> Vec<Drive> {
         .filter(|m| !is_pseudo(&m.fs) || m.point == Path::new("/"))
         // A folder of a drive mounted elsewhere (btrfs subvolumes, containers' /etc/hosts) isn't another drive.
         .filter(|m| m.point == Path::new("/") || !["/boot", "/efi", "/snap", "/var/lib", "/etc", "/proc", "/sys", "/dev", "/run/credentials"].iter().any(|p| m.point.starts_with(p)))
+        // A read-only piece of the system (an app image, a vendor partition), not a disc someone put in.
+        .filter(|m| !m.read_only || is_network(&m.fs) || ["/media", "/mnt", "/run/media", "/home"].iter().any(|p| m.point.starts_with(p)) || m.point == Path::new("/") || removable(&m.source))
         .filter(|m| m.point.is_dir())
         .filter(|m| m.point == Path::new("/") || seen.insert(m.source.clone()))
         .collect();

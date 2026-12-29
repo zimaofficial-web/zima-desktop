@@ -54,6 +54,19 @@ pub fn serve(app: &AppHandle) {
             eprintln!("zima-files: {iface}: {e}");
         }
         // The desktop's own file manager keeps the standard name if it has it.
-        gio::bus_own_name_on_connection(&c, iface, gio::BusNameOwnerFlags::DO_NOT_QUEUE, |_, _| {}, |_, _| {});
+        // Asked for directly: GIO's own helper panics here when the bus goes away before the app does.
+        const DO_NOT_QUEUE: u32 = 4;
+        c.call(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            Some(&(iface, DO_NOT_QUEUE).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            5000,
+            gio::Cancellable::NONE,
+            |_| {},
+        );
     }
 }

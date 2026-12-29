@@ -151,6 +151,14 @@ fn put_one(dir: &OwnedFd, name: &OsStr, path: &Path) -> Result<Trashed> {
 pub fn put(ctl: &Ctl, list: &[PathBuf], confirmed: bool) -> Result<Outcome> {
     guard::check_all(list, confirmed)?;
     ctl.items_total.store(list.len() as u64, std::sync::atomic::Ordering::Relaxed);
+    // No Trash on that drive at all: said once, before anything moves, instead of once per item.
+    if let Some(p) = list.first()
+        && let Ok(m) = sys::lstat(p)
+        && let Err(e) = can_for(p, m.dev)
+        && e.kind == Kind::Unsupported
+    {
+        return Err(e);
+    }
     let mut out = Outcome::default();
     let mut done = Vec::new();
     for p in list {

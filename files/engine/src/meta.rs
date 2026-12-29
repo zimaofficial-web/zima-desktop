@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -12,7 +13,7 @@ use serde::Serialize;
 use crate::error::{Error, Kind, Result};
 use crate::job::{Ctl, Outcome, with_retry};
 use crate::sys::{self, FileKind};
-use crate::{guard, mounts, paths};
+use crate::{guard, kinds, mounts, paths};
 
 static USERS: LazyLock<Mutex<HashMap<u32, String>>> = LazyLock::new(Default::default);
 static GROUPS: LazyLock<Mutex<HashMap<u32, String>>> = LazyLock::new(Default::default);
@@ -60,6 +61,8 @@ pub struct Properties {
     pub name: String,
     pub folder_path: String,
     pub kind: FileKind,
+    pub family: kinds::Family,
+    pub ext: String,
     pub size: u64,
     pub disk: u64,
     pub modified: i64,
@@ -86,6 +89,7 @@ pub struct Properties {
 
 pub fn properties(path: &Path) -> Result<Properties> {
     let m = sys::lstat(path)?;
+    let name = path.file_name().map(|n| n.as_bytes()).unwrap_or_default();
     let link = m.kind == FileKind::Link;
     let target = link.then(|| sys::readlink_at(CWD, path.as_os_str()).ok()).flatten();
     let broken = link && sys::stat(path).is_err();
@@ -108,6 +112,8 @@ pub fn properties(path: &Path) -> Result<Properties> {
         folder_path: path.parent().map(paths::display).unwrap_or_default(),
         path: paths::encode(path),
         kind: m.kind,
+        family: kinds::family(name),
+        ext: kinds::extension(name),
         size: m.size,
         disk: m.disk,
         modified: m.mtime,

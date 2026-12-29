@@ -207,7 +207,8 @@ export async function run(start: (confirmed: boolean) => Promise<number>, done?:
       confirmed = true;
       continue;
     }
-    if (job.state === "failed") toast(job.error ? `${job.error.message}${job.error.path ? ` (${job.error.path})` : ""}` : "That didn't work", { bad: true });
+    // The caller offers to delete for good instead.
+    if (job.state === "failed" && !(job.kind === "trash" && job.error?.kind === "unsupported")) toast(job.error ? `${job.error.message}${job.error.path ? ` (${job.error.path})` : ""}` : "That didn't work", { bad: true });
     if (job.state === "done") {
       const problems = job.outcome?.problems.length ?? 0;
       const text = done?.(job);

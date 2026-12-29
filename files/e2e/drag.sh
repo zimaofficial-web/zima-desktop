@@ -30,5 +30,10 @@ xdotool mousemove 900 134 mousedown 1                                       # co
 for i in 1 2 3 4 5 6 7 8 9 10; do xdotool mousemove $((900 - 56 * i)) $((134 + 20 * i)); sleep .06; done
 sleep .4; xdotool mouseup 1; sleep 1.5
 check "from another window it copies" '[ -f "$HOME/out.txt" ] && [ -f "$HOME/B/out.txt" ]'
+# Browsers' "show in folder" asks whoever owns this standard name.
+windows() { xdotool search --onlyvisible --name "Zima Files" | wc -l; }
+n=$(windows)
+gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems "['file://$HOME/three.txt']" "" > /dev/null; sleep 2
+check "another program's \"show in folder\" opens a window" '[ "$(windows)" -eq $((n + 1)) ]'
 [ -n "${PICTURES:-}" ] && import -window root "$PICTURES/drag.png"
 kill $app; rm -rf "$HOME"; exit $bad

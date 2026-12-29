@@ -310,12 +310,17 @@ fn operation(app: &AppHandle) -> gio::MountOperation {
     let op = gio::MountOperation::new();
     LOGINS.with(|l| l.borrow_mut().insert(id, op.clone()));
     let a = app.clone();
-    op.connect_ask_password(move |_, message, user, domain, f| {
+    // GIO's own handler runs next and answers "not handled" by itself: the emission is stopped so the person's answer counts.
+    op.connect_ask_password(move |op, message, user, domain, f| {
+        op.stop_signal_emission_by_name("ask-password");
         use gio::AskPasswordFlags as F;
         let _ = a.emit("login", Login { id, message: message.into(), user: user.into(), domain: domain.into(), need_user: f.contains(F::NEED_USERNAME), need_domain: f.contains(F::NEED_DOMAIN), need_password: f.contains(F::NEED_PASSWORD), can_be_guest: f.contains(F::ANONYMOUS_SUPPORTED), can_save: f.contains(F::SAVING_SUPPORTED), choices: vec![] });
     });
     let a = app.clone();
     op.connect_local("ask-question", false, move |v| {
+        if let Some(op) = v.first().and_then(|v| v.get::<gio::MountOperation>().ok()) {
+            op.stop_signal_emission_by_name("ask-question");
+        }
         let message = v.get(1).and_then(|v| v.get::<String>().ok()).unwrap_or_default();
         let choices = v.get(2).and_then(|v| v.get::<Vec<String>>().ok()).unwrap_or_default();
         let _ = a.emit("login", Login { id, message, user: String::new(), domain: String::new(), need_user: false, need_domain: false, need_password: false, can_be_guest: false, can_save: false, choices });

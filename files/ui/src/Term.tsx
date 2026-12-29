@@ -25,9 +25,22 @@ export default function Term() {
     out.onmessage = (b) => t.write(new Uint8Array(b));
     api
       .termOpen(dir.current, t.cols, t.rows, out)
-      .then((n) => (over ? void api.termClose(n) : ((id = n), t.focus())))
+      .then((n) => (over ? void api.termClose(n) : ((id = n), t.focus(), void send())))
       .catch((e) => (fail(e), set({ terminal: false })));
-    t.onData((d) => id && void api.termWrite(id, d).catch(() => {}));
+    // One message at a time: sent side by side, quickly typed letters could overtake each other.
+    let typed = "";
+    let sending = false;
+    const send = async () => {
+      if (sending || !id) return;
+      sending = true;
+      while (typed && !over) {
+        const now = typed;
+        typed = "";
+        await api.termWrite(id, now).catch(() => {});
+      }
+      sending = false;
+    };
+    t.onData((d) => ((typed += d), void send()));
     t.onResize((s) => id && void api.termResize(id, s.cols, s.rows).catch(() => {}));
     t.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;

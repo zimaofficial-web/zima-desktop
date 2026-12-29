@@ -76,13 +76,13 @@ export async function remove(c: Ctx, forever: boolean): Promise<void> {
   const what = r ? `“${r.name}”` : items(k);
   // The selection may change while a question is open: decide now what this is about.
   const s = sel(c);
-  if (forever) {
-    if (!(await confirm({ title: `Delete ${what} for good?`, danger: true, yes: "Delete for good", text: "It won't go to the Trash and can't be brought back." }))) return;
-    return void (await run((ok) => api.delete(s, ok), () => undefined, sure));
-  }
+  const erase = async (why: string) => {
+    if (await confirm({ title: `Delete ${what} for good?`, danger: true, yes: "Delete for good", text: why })) await run((ok) => api.delete(s, ok), () => undefined, sure);
+  };
+  if (forever) return erase("It won't go to the Trash and can't be brought back.");
   if (get().settings.confirmTrash && !(await confirm({ title: `Move ${what} to the Trash?`, yes: "Move to the Trash", text: "You can bring it back from there." }))) return;
   const j = await run((ok) => api.trash(s, ok), () => `Moved ${what} to the Trash`, sure);
-  if (j?.state === "failed" && j.error?.kind === "unsupported") toast("This drive has no Trash. Shift Delete removes for good", { bad: true });
+  if (j?.state === "failed" && j.error?.kind === "unsupported") await erase("This drive has no Trash, so it can't be brought back afterwards.");
 }
 
 export function rename(c: Ctx): void {

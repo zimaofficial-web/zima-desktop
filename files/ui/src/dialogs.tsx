@@ -14,7 +14,13 @@ export function Box({ title, close, children, foot, wide, icon }: { title: strin
   useEffect(() => {
     const el = ref.current!;
     if (!el.contains(document.activeElement)) (el.querySelector<HTMLElement>("[autofocus], input:not([type=checkbox]), footer button.main, footer button") ?? el).focus();
-    return () => before?.focus?.({ preventScroll: true });
+    // A moment later: the Enter that closed this box must not also press the button it returns to. After a choice in the
+    // sidebar or the menu the keyboard belongs to the files.
+    return () => void setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const to = before?.closest(".sidebar, .menu") || !before?.isConnected ? document.querySelector<HTMLElement>(".pane.active .scroll, .pane:only-child .scroll") : before;
+      to?.focus({ preventScroll: true });
+    });
   }, []);
   return (
     <div className="shade" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -322,7 +328,7 @@ function Props({ path, close }: { path: string; close: () => void }) {
       wide
       title={p.name}
       close={close}
-      icon={<FileIcon path={path} family={folder ? "folder" : "other"} ext="" size={30} modified={p.modified as number} />}
+      icon={<FileIcon path={path} family={folder ? "folder" : p.family} ext={p.ext} size={30} modified={p.modified as number} />}
       foot={
         <>
           {!folder && <button onClick={() => (close(), checksums({ paths: [path] }))}><FileCheck2 size={15} /> Checksums</button>}
@@ -541,7 +547,7 @@ export function LoginBox({ l }: { l: Login }) {
   return (
     <Box title="Sign in" icon={<KeyRound size={18} />} close={() => send({ cancel: true })} foot={<><button onClick={() => send({ cancel: true })}>Cancel</button><button className="main" onClick={go}>Connect</button></>}>
       <form onSubmit={(e) => (e.preventDefault(), go())}>
-        <p>{l.message}</p>
+        <p>{rest.join(" ").trim() || first}</p>
         {l.canBeGuest && <label className="check"><input type="checkbox" checked={guest} onChange={(e) => setGuest(e.target.checked)} /> As a guest</label>}
         {!guest && l.needUser && <label className="field"><span>Name</span><input value={user} spellCheck={false} autoComplete="off" onChange={(e) => setUser(e.target.value)} /></label>}
         {!guest && l.needDomain && <label className="field"><span>Domain</span><input value={domain} spellCheck={false} autoComplete="off" onChange={(e) => setDomain(e.target.value)} /></label>}

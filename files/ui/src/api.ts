@@ -142,6 +142,8 @@ export type Preview =
   | { type: "folder"; items: number; sample: string[] }
   | { type: "none"; reason: string };
 export interface Properties {
+  family: Family;
+  ext: string;
   path: string;
   name: string;
   typeName: string;
