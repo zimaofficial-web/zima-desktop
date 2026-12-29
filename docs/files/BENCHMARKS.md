@@ -40,4 +40,8 @@ cd files && cargo run --release -p zima-files-engine --example bench 1000000
 
 In the finished app, a folder of 100,000 files shows its first names about 0.12 s after pressing Enter.
 
+## Windows
+
+A rented Windows Server 2022 (4 cores): in the finished app, a folder of 100,000 files shows its first names 0.10 to 0.18 s after pressing Enter, over several runs. The installer is 4 MB. The larger tests above haven't been run on Windows.
+
 These compare Zima Files with nothing: no other file manager was measured.

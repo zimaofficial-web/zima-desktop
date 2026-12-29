@@ -1,6 +1,6 @@
 # Safety assessment
 
-Version 0.1.0 for Linux, reviewed 29 December 2026 by its author (an AI assistant) while building it. Nobody outside has reviewed it.
+Version 0.1.0 for Linux and Windows, reviewed 29 December 2026 by its author (an AI assistant) while building it. Nobody outside has reviewed it.
 
 ## What could go wrong, and what stops it
 
@@ -17,7 +17,18 @@ Version 0.1.0 for Linux, reviewed 29 December 2026 by its author (an AI assistan
 | A harmful picture | Pictures are read by memory-safe code, with size limits | code |
 | Other people on the computer reading the search list | Readable only by its owner | code |
 | Passwords for servers | Handed to the desktop's gvfs, never logged or stored by Zima Files; "remember" uses the desktop's own keyring | code |
-| Getting administrator powers | It never asks for them and has no way to | design |
+| Getting administrator powers | It never asks for them and has no way to. On Windows, started as administrator, it shows a red warning | design |
+
+### Only on Windows
+
+| Danger | What Zima Files does | Checked by |
+|---|---|---|
+| Breaking Windows | `C:\Windows`, `Program Files`, `ProgramData`, everyone's profile folder, the tops of drives and Windows' own files there are guarded, under every spelling (short names, links, `\\?\`) | rules tested without touching anything |
+| Something deleted for good without a word | If the Recycle Bin can't take it, it stops and asks | tests |
+| Permissions | Windows decides; a refusal is shown and nothing is worked around | test with a real "deny" rule |
+| A program from the internet | Double-clicking any program or script asks first and says if it came from the internet; Windows' SmartScreen still follows | test |
+| The "came from the internet" mark getting lost | Kept when copying, and passed on to files unpacked from a marked archive | code |
+| Taking over folders | Only when you switch it on, only for your account, undone on uninstall | tests |
 
 ## Privacy
 
@@ -31,6 +42,7 @@ Scanned with `cargo audit` on 29 December 2026. The first scan found nine in the
 
 - The terminal is a real shell. It can do whatever you can.
 - "Open with" starts the program you choose with the file you choose.
+- On Windows, *More from Windows…* shows Windows' own menu. What other programs put there runs with their code, inside Zima Files, exactly as it does in Explorer.
 - The packages aren't signed yet. Compare the checksum with the one on the download page.
 - A drive without permissions (FAT, exFAT) can't keep files private from other accounts.
 - Deleting for good doesn't scrub the disk; recovery tools may still find the data.

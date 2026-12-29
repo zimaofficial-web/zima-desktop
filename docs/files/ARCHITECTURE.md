@@ -27,7 +27,17 @@ Zima's bar must never freeze. A file manager talks to slow drives and dead netwo
 
 - One process, many windows. A second start asks the first, over D-Bus, to open a window. It also answers `org.freedesktop.FileManager1` ("show in folder") when no other file manager does.
 - Desktop services come from GIO on the main thread. Calls from elsewhere wait with a time limit.
+- On Windows a hidden window with its own thread does the shell's work: menus, property pages, news about drives, and requests from a second start.
 - The interface has no file access of its own. It can only call the listed commands.
+
+## The Windows layer
+
+- Every path is used in its `\\?\` form: paths longer than 260 letters work, and names like `aux` mean the file.
+- Between interface and engine, paths are written `C:/Users/…`. Names that aren't valid text survive the trip.
+- A folder being worked in is held open so that nobody can rename it or swap it for a link during a job.
+- Deleting goes through Windows' own delete, so the desktop's Recycle Bin shows it. If Windows would delete something for good instead (too big for the bin, a network drive), Zima Files stops and asks.
+- Windows won't rename a folder that something is watching, so watchers let go for a moment before a rename.
+- "Instead of Explorer" is a setting in the person's own registry, removed by switching it off or uninstalling.
 
 ## Interface
 
