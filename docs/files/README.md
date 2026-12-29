@@ -9,12 +9,12 @@ A file manager of its own in the Zima family: tabs, split view, search in plain 
 
 ## Install on Windows
 
-Needs 64-bit Windows 10 (version 1809 or later) or Windows 11.
+Needs 64-bit Windows 10 (version 1809 or later) or Windows 11. All files are on the [download page](https://github.com/zimaofficial-web/zima-downloads#zima-files).
 
-1. Open `Zima Files_0.1.0_x64-setup.exe`. It is not signed yet, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**.
+1. Open `Zima-Files_0.1.0_x64-setup.exe`. It is not signed yet, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**.
 2. It installs for your account only and never asks for an administrator.
 
-**Without installing:** unpack `zima-files-portable.zip` anywhere, a USB stick included, and open `zima-files.exe`. Its settings are still kept in your account, not beside the program.
+**Without installing:** unpack `Zima-Files_0.1.0_portable.zip` anywhere, a USB stick included, and open `zima-files.exe`. Its settings are still kept in your account, not beside the program.
 
 **Folders keep opening in Explorer.** Right-click a folder and choose Zima Files, or switch on *Use Zima Files instead of Explorer* in its settings: folders opened from other programs, and Windows + E, then come here. Explorer stays in charge of the desktop and the taskbar.
 
@@ -29,16 +29,16 @@ Needs a 64-bit Intel or AMD computer and a system from 2022 or later (Ubuntu 22.
 Ubuntu, Debian, Mint:
 
 ```bash
-sudo apt install "./Zima Files_0.1.0_amd64.deb"
+sudo apt install ./Zima-Files_0.1.0_amd64.deb
 ```
 
 Fedora:
 
 ```bash
-sudo dnf install "./Zima Files-0.1.0-1.x86_64.rpm"
+sudo dnf install ./Zima-Files-0.1.0-1.x86_64.rpm
 ```
 
-Anything else: make the AppImage runnable and open it.
+Anything else: build the AppImage (below), make it runnable and open it. It isn't on the download page: it is 84 MB.
 
 ```bash
 chmod +x "Zima Files_0.1.0_amd64.AppImage"
