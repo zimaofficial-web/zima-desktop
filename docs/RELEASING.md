@@ -2,8 +2,8 @@
 
 ## Two repositories
 
-The code (this repository) is private. `zimaofficial-web/zima-downloads` is public and holds only what people and the app
-download: `windows/` (the newest installer), `latest.json` (what installed copies read), `wallpapers/` and the README. No code goes there. Issues are reported there.
+The code is in this repository. `zimaofficial-web/zima-downloads` is public and holds only what people and the app
+download: `windows/`, `linux/` and `android/` (the newest packages), `latest.json` (what installed copies read), `wallpapers/` and the README. No code goes there. Issues are reported there.
 
 ## Every push
 
@@ -19,7 +19,15 @@ the Windows and macOS installers and tests.
 3. When the tests are green, download `Zima_<version>_x64-setup.exe` and its `.sig` from the draft into one folder, then
    run `node scripts/update-file.mjs <folder>/Zima_<version>_x64-setup.exe ../zima-downloads`. It checks the signature,
    copies the installer, updates the README's link and checksum, and writes `latest.json`.
-4. Commit and push zima-downloads: installed copies now see the new version. The draft here can stay a draft.
+4. For Linux, download the draft's `.deb` and `.rpm` into one folder and run
+   `node scripts/page-files.mjs <folder> ../zima-downloads`: it changes the page's links, versions, sizes and checksums, and
+   removes the older packages.
+5. Update "New in ..." on the page. Commit and push zima-downloads: installed copies now see the new version. The draft
+   here can stay a draft.
+
+Zima Files has its own version (`files/Cargo.toml`, `files/app/tauri.conf.json`). **Actions › files › Run workflow** tests it on
+Linux and Windows and, when all is green, leaves a draft release `files-v<version>`. Download its four packages into one
+folder and run `page-files.mjs` on it, as above.
 
 Release notes, in the same shape every time:
 
