@@ -418,7 +418,11 @@ for (const [name, f] of Object.entries(tests)) {
   } catch (e) {
     bad++;
     console.log(`FAIL ${name}\n     ${e.message}`);
-    if (process.env.PICTURES) await app.picture(`${process.env.PICTURES}/fail-${bad}.png`).catch(() => {});
+    if (process.env.PICTURES) {
+      const f = `${process.env.PICTURES}/fail-${bad}.png`;
+      await app.picture(f).catch(() => {});
+      if (process.env.CI && fs.existsSync(f)) console.log(`PICTURE fail-${bad} ${fs.readFileSync(f).toString("base64")}`);
+    }
     // Leave whatever is open, so one failure isn't the next one's too.
     for (let i = 0; i < 3; i++) await app.key("Escape").catch(() => {});
     await app.js(`document.querySelectorAll('.dialog [aria-label="Close"], .lookbox [aria-label="Close"], [aria-label="Close the terminal"]').forEach((b) => b.click())`).catch(() => {});

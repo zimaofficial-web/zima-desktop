@@ -53,7 +53,8 @@ try {
   $app = Start-Process $Exe $t -PassThru
   $w = Window "zima-drag"; [void][W]::MoveWindow($w, 0, 0, 1000, 700, $true); [void][W]::SetForegroundWindow($w); Start-Sleep 3
   Picture "windows-app"
-  $row = { param($i) 134 + 34 * $i }                                     # A B one three two
+  # The runner works as the administrator, and the line that says so sits above the list.
+  $row = { param($i) 167 + 34 * $i }                                     # A B one three two
   Drag 330 (& $row 2) 330 (& $row 0) -Show "windows-dragging"
   Picture "windows-after"
   Check "dragging onto a folder moves" { (Test-Path "$t\A\one.txt") -and -not (Test-Path "$t\one.txt") }
@@ -66,7 +67,7 @@ try {
   Check "one running copy serves both windows" { @(Get-Process zima-files).Count -eq 1 }
   [void][W]::MoveWindow($w, 0, 0, 520, 600, $true); [void][W]::MoveWindow($w2, 520, 0, 500, 600, $true); Start-Sleep 2
   Picture "windows-two"
-  Drag 850 134 330 500
+  Drag 770 205 330 430
   Check "to another window it copies" { (Test-Path "$t\a-out.txt") -and (Test-Path "$t\B\a-out.txt") }
   Picture "windows-dragged"
   # Folders from other programs: first to Explorer, as Windows does it, then here.

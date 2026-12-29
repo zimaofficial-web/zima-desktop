@@ -119,7 +119,8 @@ export function FileView(p: ViewProps) {
       revealed.current = `${source.key}\n${reveal}`;
       select({ all: false, ids: new Set([reveal]), focus: i, anchor: i });
       show(i, true);
-      box.current?.focus({ preventScroll: true });
+      // Someone already typing (a new name, an address) keeps the keyboard.
+      if (!document.activeElement?.matches("input, textarea")) box.current?.focus({ preventScroll: true });
     });
   }, [reveal, source, select, show]);
   useEffect(() => void (reveal || (revealed.current = null)), [reveal]);

@@ -23,6 +23,14 @@ export function Box({ title, close, children, foot, wide, icon }: { title: strin
       to?.focus({ preventScroll: true });
     });
   }, []);
+  // A button that has just been switched off drops the keyboard; Escape must close the box all the same.
+  const shut = useRef(close);
+  shut.current = close;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !ref.current?.contains(document.activeElement?.matches(":disabled") ? null : document.activeElement) && shut.current();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   return (
     <div className="shade" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div
