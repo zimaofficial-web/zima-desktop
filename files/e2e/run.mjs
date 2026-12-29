@@ -305,7 +305,7 @@ const tests = {
   async "drives are listed and open"() {
     if (!WIN) return "Windows only";
     await app.click(".place button", "~C:");
-    await app.row("Program Files");
+    await app.until("what is on it", async () => (await app.rows()).length > 3 && (await app.js(`return document.querySelector(".crumbs")?.textContent`))?.includes("C:"));
     ok(!(await app.js(`return document.querySelector('[aria-label="Up"]').disabled === false`)), "nothing above a drive");
   },
   async "permissions"() {

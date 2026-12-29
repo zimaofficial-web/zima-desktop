@@ -147,7 +147,7 @@ fn respects_permissions() {
     };
     let locked = d.join("locked");
     // Nobody may write, add, delete or rename here.
-    run("icacls", &[locked.as_os_str(), "/deny".as_ref(), &rule(":(OI)(CI)(WD,AD,WEA,WA,D,DC)")]);
+    run("icacls", &[locked.as_os_str(), "/deny".as_ref(), &rule(":(OI)(CI)(WD,AD,WEA,WA,DE,DC)")]);
     run("icacls", &[d.join("mixed").join("no").as_os_str(), "/deny".as_ref(), &rule(":(R)")]);
     let c = || Ctl::unattended(&[]);
     let secret = locked.join("secret");
