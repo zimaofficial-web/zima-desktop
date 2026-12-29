@@ -172,3 +172,40 @@ mod tests {
         assert!(v.build > 0);
     }
 }
+
+/// The routers of the networks in use (IPv4).
+pub fn routers() -> Vec<std::net::IpAddr> {
+    use windows::Win32::NetworkManagement::IpHelper::{
+        GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH, IP_ADAPTER_GATEWAY_ADDRESS_LH,
+    };
+    use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+    let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut found = Vec::new();
+    let mut size = 32u32 << 10;
+    for _ in 0..3 {
+        let mut buf = vec![0u64; size as usize / 8 + 1]; // aligned for the list
+        let first = buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH;
+        match unsafe { GetAdaptersAddresses(AF_INET.0 as u32, flags, None, Some(first), &mut size) } {
+            0 => {}
+            111 => continue, // ERROR_BUFFER_OVERFLOW: `size` now says how much
+            _ => break,
+        }
+        let mut adapter = first as *const IP_ADAPTER_ADDRESSES_LH;
+        while let Some(a) = unsafe { adapter.as_ref() } {
+            let mut gateway: *const IP_ADAPTER_GATEWAY_ADDRESS_LH = if a.OperStatus == IfOperStatusUp { a.FirstGatewayAddress } else { std::ptr::null() };
+            while let Some(g) = unsafe { gateway.as_ref() } {
+                if let Some(at) = unsafe { (g.Address.lpSockaddr as *const SOCKADDR_IN).as_ref() }.filter(|at| at.sin_family == AF_INET) {
+                    let ip = std::net::IpAddr::from(unsafe { at.sin_addr.S_un.S_addr }.to_ne_bytes());
+                    if !found.contains(&ip) && !ip.is_unspecified() {
+                        found.push(ip);
+                    }
+                }
+                gateway = g.Next;
+            }
+            adapter = a.Next;
+        }
+        break;
+    }
+    found
+}

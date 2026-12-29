@@ -100,7 +100,8 @@ pub fn start(app: &AppHandle) {
         let events = handle.clone();
         let result = Link::open(Arc::new(DbStore(handle.clone())), device_name(), std::env::consts::OS.to_string(), inbox(), move |e| on_event(&events, e))
             .and_then(|link| {
-                link.listen(SocketAddr::from(([0, 0, 0, 0], 0))).map_err(|e| e.to_string())?;
+                link.set_routers(crate::win32::os::routers);
+                link.listen_everywhere().map_err(|e| e.to_string())?;
                 Ok(link)
             });
         match result {
@@ -109,6 +110,7 @@ pub fn start(app: &AppHandle) {
                     Ok(d) => *DISCOVERY.lock() = Some(d),
                     Err(e) => super::log(&format!("mDNS off: {e}")),
                 }
+                watch_routers(Arc::downgrade(&link));
                 let _ = LINK.set(link);
                 let _ = handle.emit("link:event", Event::DevicesChanged);
             }
@@ -116,6 +118,24 @@ pub fn start(app: &AppHandle) {
                 super::log(&format!("Link could not start: {e}"));
                 *START_ERROR.lock() = Some(e);
             }
+        }
+    });
+}
+
+/// On another network (a phone's hotspot, a USB cable) the paired phones are greeted once at its router.
+fn watch_routers(link: std::sync::Weak<Link>) {
+    let _ = std::thread::Builder::new().name("zima-link-routers".into()).spawn(move || {
+        let mut known = Vec::new();
+        while let Some(link) = link.upgrade() {
+            let now = crate::win32::os::routers();
+            if now != known {
+                known = now;
+                if !known.is_empty() {
+                    link.greet_router();
+                }
+            }
+            drop(link);
+            std::thread::sleep(std::time::Duration::from_secs(15));
         }
     });
 }
@@ -260,32 +280,56 @@ pub async fn link_ask_screen(id: String) -> Result<(), String> {
     blocking(move |l| l.ask_screen(&id)).await
 }
 
+/// Asks the phone that shows its screen here to be controlled too; its owner answers on the phone.
+#[tauri::command]
+pub async fn link_ask_control(id: String) -> Result<(), String> {
+    blocking(move |l| l.ask_control(&id)).await
+}
+
+/// One tap, swipe, key or piece of text for that phone.
+#[tauri::command]
+pub async fn link_input(window: tauri::WebviewWindow, id: String, input: serde_json::Value) -> Result<(), String> {
+    if window.label() != SCREEN_WINDOW || input.to_string().len() > 32 << 10 {
+        return Err("refused".into());
+    }
+    blocking(move |l| l.send_input(&id, input)).await
+}
+
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SharedScreen {
     id: String,
     name: String,
+    /// The phone's Zima is recent enough to be controlled.
+    can_control: bool,
+}
+
+fn can_control(id: &str) -> bool {
+    LINK.get().is_some_and(|l| l.devices().iter().any(|d| d.id == id && d.features.iter().any(|f| f == "screen-control")))
 }
 
 /// The phones showing their screen here now.
 #[tauri::command]
 pub fn link_screens() -> Vec<SharedScreen> {
-    LINK.get().map(|l| l.screens()).unwrap_or_default().into_iter().map(|id| SharedScreen { name: device_label(&id), id }).collect()
+    LINK.get().map(|l| l.screens()).unwrap_or_default().into_iter().map(|id| SharedScreen { name: device_label(&id), can_control: can_control(&id), id }).collect()
 }
 
 /// The newest picture of a phone's screen after picture `after`, waiting up to a second for one: its number
-/// (8 bytes, little-endian), then the JPEG. Empty when nothing changed; an error once sharing has ended.
+/// (8 bytes, little-endian), 1 while the phone may be controlled from here (1 byte), then the JPEG, when there is a new
+/// one. An error once sharing has ended.
 #[tauri::command]
 pub async fn link_screen_frame(id: String, after: u64) -> Result<tauri::ipc::Response, String> {
     let bytes = blocking(move |l| {
         let screen = l.screen(&id).ok_or("ended")?;
         match screen.next(after, std::time::Duration::from_secs(1)) {
-            Ok(Some((seq, jpeg))) => {
-                let mut out = Vec::with_capacity(jpeg.len() + 8);
+            Ok(next) => {
+                let (seq, jpeg) = next.unwrap_or((after, Default::default()));
+                let mut out = Vec::with_capacity(jpeg.len() + 9);
                 out.extend_from_slice(&seq.to_le_bytes());
+                out.push(screen.control().into());
                 out.extend_from_slice(&jpeg);
                 Ok(out)
             }
-            Ok(None) => Ok(Vec::new()),
             Err(()) => Err("ended".into()),
         }
     })

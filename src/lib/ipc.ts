@@ -51,6 +51,13 @@ export const isExtraDock = new URLSearchParams(window.location.search).has("extr
 
 export type HitRect = [number, number, number, number];
 
+/** What the computer does on a phone whose owner allows it. Places are fractions of the picture (0..1). */
+export type PhoneInput =
+  | { do: "stroke"; path: [number, number][]; ms: number }
+  | { do: "key"; key: "back" | "home" | "recents" | "enter" | "erase" }
+  | { do: "text"; text: string }
+  | { do: "release" };
+
 export const ipc = {
   getSettings: () => invoke<Settings>("get_settings"),
   updateSettings: (settings: Settings) => invoke<Settings>("update_settings", { settings }),
@@ -304,8 +311,11 @@ export const ipc = {
   linkStatus: (id: string) => invoke<{ battery?: number; charging?: boolean }>("link_status", { id }),
   /** Asks a phone to show its screen here; its owner answers on the phone. */
   linkAskScreen: (id: string) => invoke<void>("link_ask_screen", { id }),
-  linkScreens: () => invoke<{ id: string; name: string }[]>("link_screens"),
-  /** Picture number (u64 LE) + JPEG; empty when nothing changed within a second; rejects once sharing ended. */
+  linkScreens: () => invoke<{ id: string; name: string; canControl?: boolean }[]>("link_screens"),
+  /** The phone's owner answers on the phone. */
+  linkAskControl: (id: string) => invoke<void>("link_ask_control", { id }),
+  linkInput: (id: string, input: PhoneInput) => invoke<void>("link_input", { id, input }),
+  /** Picture number (u64 LE), 1 while the phone may be controlled (u8), then a JPEG when there is a new one; rejects once sharing ended. */
   linkScreenFrame: (id: string, after: number) => invoke<ArrayBuffer>("link_screen_frame", { id, after }),
   linkOpenInbox: () => invoke<void>("link_open_inbox"),
 };

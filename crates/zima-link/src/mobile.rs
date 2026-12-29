@@ -58,7 +58,7 @@ pub fn start(data_dir: &str, name: &str, kind: &str, inbox: &str) -> String {
     let result = FileStore::open(PathBuf::from(data_dir))
         .and_then(|store| Link::open(Arc::new(store), name.to_string(), kind.to_string(), PathBuf::from(inbox), |e| push_event(serde_json::to_string(&e).unwrap_or_default())))
         .and_then(|link| {
-            let port = link.listen(SocketAddr::from(([0, 0, 0, 0], 0))).map_err(|e| e.to_string())?;
+            let port = link.listen_everywhere().map_err(|e| e.to_string())?;
             let _ = LINK.set(link);
             Ok(json!({ "port": port }))
         });
@@ -122,6 +122,13 @@ pub fn screen_frame(jpeg: &[u8]) -> bool {
         *screen = None;
     }
     going_on
+}
+
+/// Its owner lets the computer that sees this screen control the phone (or no longer).
+pub fn screen_control(on: bool) {
+    if let Some(s) = SCREEN.lock().as_mut() {
+        s.set_control(on);
+    }
 }
 
 pub fn screen_stop() {
@@ -260,7 +267,44 @@ mod tests {
         assert_eq!(shared["ok"], true, "{shared}");
         assert!(screen_frame(&[0xff, 0xd8, 1]));
         assert_eq!(pc.screen(&phone_id).unwrap().next(0, Duration::from_secs(2)).unwrap().unwrap().1[2], 1);
+        // Watching is not controlling: only after the phone's owner allows it does anything reach the phone.
+        let tap = json!({ "do": "stroke", "path": [[0.5, 0.5]], "ms": 40 });
+        assert!(pc.send_input(&phone_id, tap.clone()).is_err());
+        pc.ask_control(&phone_id).unwrap();
+        assert_eq!(wait_event("controlAsked")["from"], pc.me().id);
+        assert!(pc.send_input(&phone_id, tap.clone()).is_err(), "asking is not enough");
+        screen_control(true);
+        assert!(screen_frame(&[]), "a sign of life tells it");
+        for n in 0..20 {
+            pc.send_input(&phone_id, json!({ "do": "text", "text": n.to_string() })).unwrap();
+        }
+        for n in 0..20 {
+            let e = wait_event("input");
+            assert_eq!((e["from"].as_str(), e["input"]["text"].as_str()), (Some(pc.me().id.as_str()), Some(n.to_string().as_str())), "in order");
+        }
+        screen_control(false);
+        assert!(screen_frame(&[]));
+        assert!(pc.send_input(&phone_id, tap.clone()).is_err(), "taken back");
+        screen_control(true);
+        assert!(screen_frame(&[]));
         screen_stop();
         assert!(!screen_frame(&[0xff, 0xd8, 2]));
+        for _ in 0..50 {
+            if pc.screen(&phone_id).is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(pc.send_input(&phone_id, tap).is_err(), "nothing is shared any more");
+        // The computer moved to the phone's hotspot: its old address is dead, the phone is the router.
+        let kept = pc.devices().into_iter().find(|d| d.id == phone_id).unwrap();
+        assert_eq!(kept.last_address.unwrap(), format!("127.0.0.1:{phone_port}"));
+        pc.remove_nearby(&phone_id);
+        pc.set_routers(|| vec!["127.0.0.2".parse().unwrap()]);
+        assert!(pc.greet_router());
+        pc.send_clipboard(&phone_id, "over the hotspot").unwrap();
+        assert_eq!(wait_event("clipboardReceived")["text"], "over the hotspot");
+        let moved = pc.devices().into_iter().find(|d| d.id == phone_id).unwrap();
+        assert_eq!(moved.last_address.unwrap(), format!("127.0.0.2:{phone_port}"), "reached at the router");
     }
 }

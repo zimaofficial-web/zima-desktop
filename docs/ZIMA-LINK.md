@@ -67,8 +67,26 @@ trust today's public roots (Android 7.0 and older, for example, do not trust cur
 4. While it lasts, the phone shows a notification with *Stop sharing*. It also ends when the computer's window is closed
    (the answer is then `{"type":"screen-stop"}`), when the device is removed, or after 10 seconds without a sign of life.
 
-Pictures are never written to disk. Apps that forbid screenshots (banks, private browsing) appear black. The computer
-only sees the screen: it cannot touch it. Sound is not shared.
+Pictures are never written to disk. Apps that forbid screenshots (banks, private browsing) appear black. Sound is not
+shared. Seeing the screen is not controlling it: that is the next section.
+
+## Controlling a phone from the computer
+
+Only from the computer that sees the phone's screen, only while it does (Android 7 or newer, feature `screen-control`).
+
+1. The computer asks: `{"type":"control-ask"}`. The phone shows who asks; asking changes nothing.
+2. The owner says yes on the phone, **every time**. The first time, Android also makes them turn on *Zima: control from
+   your computer* in its accessibility settings; no app can do that for them.
+3. The phone's pictures then carry `"control":true`, and the computer sends over a second connection, in order:
+   `{"type":"input","input":…}` with `{"do":"stroke","path":[[x,y],…],"ms":n}` (0..1 of the picture: a tap, long press or
+   swipe), `{"do":"key","key":"back|home|recents|enter|erase"}`, `{"do":"text","text":…}` or `{"do":"release"}`.
+4. The phone checks each one against what its owner allowed now, whatever the computer believes.
+5. A red label with *Stop* stays on the phone's screen while it lasts. Control ends there, in the notification, on the
+   computer, when the sharing ends, and when the phone is locked. It is never remembered.
+
+The accessibility service receives no events from other apps. It looks for the text field in use when text arrives, and
+nothing it sees is stored or sent. What is typed is never logged. Before Android 13 a password that was begun on the phone
+itself cannot be continued from the computer, because Android shows Zima only dots.
 
 ## Keeping devices joined
 
@@ -106,6 +124,14 @@ only sees the screen: it cannot touch it. Sound is not shared.
   Zima OS only sees encrypted bytes and device ids: the devices encrypt end to end with their own keys. A device is
   registered with Zima OS by its public key, without a login that expires. The apps pin Zima OS's key too, so old
   phones reach it without relying on their system's certificate roots.
+
+### Without Wi-Fi
+
+A computer on the phone's **hotspot**, or on a cable with **USB tethering**, is on a network with the phone, and the phone is
+its router. Zima listens on port 47653 when it is free, so a computer that joins another network greets its paired phones at
+the router's address (`Link::greet_router`), and tries it on every send. Whoever answers must still prove it has the paired
+phone's key. This uses no mobile data. Two devices that share no network at all cannot reach each other: that would need a
+relay server on the internet, which Zima does not have.
 
 ## What Zima Link does
 

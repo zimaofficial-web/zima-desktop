@@ -156,9 +156,13 @@ fn noise_finish(stream: TcpStream, hs: snow::HandshakeState, version: u16, mode:
 
 /// Connect to a device. `code` is required in pairing mode.
 pub fn connect(addr: SocketAddr, private_key: &[u8; 32], mode: Mode, code: Option<&str>) -> io::Result<Session> {
+    connect_within(Duration::from_secs(5), addr, private_key, mode, code)
+}
+
+pub fn connect_within(patience: Duration, addr: SocketAddr, private_key: &[u8; 32], mode: Mode, code: Option<&str>) -> io::Result<Session> {
     // People read this: no "os error 111".
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
-        .map_err(|_| err("No answer. Check that Zima is open on the other device and that both are on the same Wi-Fi."))?;
+    let mut s = TcpStream::connect_timeout(&addr, patience)
+        .map_err(|_| err("No answer. Check that Zima is open on the other device and that both are on the same Wi-Fi, or the computer on the phone's hotspot."))?;
     s.set_read_timeout(Some(TIMEOUT))?;
     s.set_nodelay(true)?;
     let mut hello = MAGIC.to_vec();

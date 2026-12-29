@@ -3,7 +3,7 @@
 //!
 //!   computer <phone ip:port> <code> <folder> <file to send>
 //!
-//! It watches for 20 seconds and stops; then it asks again and waits until the phone stops.
+//! It watches for 45 seconds, asks to control the phone meanwhile (then swipes, types and goes home), and stops; then it asks again and waits until the phone stops.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -32,7 +32,7 @@ impl Store for Memory {
 }
 
 /// Saves the pictures of the phone's screen until it ends or `limit` passes; returns how many came.
-fn watch(link: &Link, id: &str, events: &mpsc::Receiver<Event>, folder: &std::path::Path, limit: Duration) -> usize {
+fn watch(link: &Arc<Link>, id: &str, events: &mpsc::Receiver<Event>, folder: &std::path::Path, limit: Duration) -> usize {
     let started = Instant::now() + Duration::from_secs(90);
     loop {
         match events.recv_timeout(started.saturating_duration_since(Instant::now())).expect("the phone did not share its screen") {
@@ -42,8 +42,33 @@ fn watch(link: &Link, id: &str, events: &mpsc::Receiver<Event>, folder: &std::pa
     }
     println!("SHARING");
     let screen = link.screen(id).expect("screen");
+    let tap = serde_json::json!({ "do": "stroke", "path": [[0.5, 0.5]], "ms": 40 });
+    assert!(link.send_input(id, tap).is_err(), "seeing is not controlling");
+    let (mut asked, mut controlled) = (!folder.ends_with("first"), false);
     let (until, mut seen, mut count, mut bytes) = (Instant::now() + limit, 0, 0, 0);
     while Instant::now() < until {
+        if !asked && count > 0 {
+            asked = true;
+            link.ask_control(id).expect("asking for control");
+            println!("CONTROL ASKED");
+        }
+        if !controlled && screen.control() {
+            controlled = true;
+            println!("CONTROL ALLOWED");
+            let (link, id) = (Arc::clone(link), id.to_string());
+            std::thread::spawn(move || {
+                // Time for the test to open the app it types in.
+                std::thread::sleep(Duration::from_secs(8));
+                for c in "zima".chars() {
+                    let _ = link.send_input(&id, serde_json::json!({ "do": "text", "text": c.to_string() }));
+                }
+                println!("TYPED");
+                std::thread::sleep(Duration::from_secs(5));
+                let _ = link.send_input(&id, serde_json::json!({ "do": "stroke", "path": [[0.5, 0.7], [0.5, 0.3]], "ms": 300 }));
+                let _ = link.send_input(&id, serde_json::json!({ "do": "key", "key": "home" }));
+                println!("HOME");
+            });
+        }
         match screen.next(seen, Duration::from_secs(1)) {
             Ok(Some((seq, jpeg))) => {
                 seen = seq;
@@ -78,7 +103,7 @@ fn main() {
     link.send_files(&device.id, &[PathBuf::from(file)]).expect("sending a file");
     println!("FILE SENT");
 
-    for (round, limit) in [("first", 20), ("second", 90)] {
+    for (round, limit) in [("first", 60), ("second", 90)] {
         let dir = folder.join(round);
         std::fs::create_dir_all(&dir).unwrap();
         link.ask_screen(&device.id).expect("asking");

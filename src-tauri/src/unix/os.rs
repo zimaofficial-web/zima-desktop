@@ -38,3 +38,34 @@ impl OsVersion {
     }
 }
 
+
+/// The routers of the networks in use (Linux; elsewhere none is found this way).
+pub fn routers() -> Vec<std::net::IpAddr> {
+    let table = std::fs::read_to_string("/proc/net/route").unwrap_or_default();
+    routers_in(&table)
+}
+
+fn routers_in(table: &str) -> Vec<std::net::IpAddr> {
+    let mut found: Vec<std::net::IpAddr> = Vec::new();
+    for line in table.lines().skip(1) {
+        let mut cols = line.split_whitespace().skip(1);
+        let (Some("00000000"), Some(gateway)) = (cols.next(), cols.next()) else { continue };
+        // Written as the number the address makes in memory.
+        let Ok(n) = u32::from_str_radix(gateway, 16) else { continue };
+        let ip = std::net::IpAddr::from(n.to_ne_bytes());
+        if n != 0 && !found.contains(&ip) {
+            found.push(ip);
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_router_is_read_from_the_route_table() {
+        let table = "Iface\tDestination\tGateway \tFlags\nwlan0\t00000000\t012BA8C0\t0003\nwlan0\t002BA8C0\t00000000\t0001\nusb0\t00000000\t012BA8C0\t0003\n";
+        assert_eq!(super::routers_in(table), ["192.168.43.1".parse::<std::net::IpAddr>().unwrap()]);
+        assert!(super::routers_in("").is_empty());
+    }
+}

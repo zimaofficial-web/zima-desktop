@@ -3,9 +3,10 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::{RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
@@ -21,13 +22,16 @@ pub const FEATURES: &[&str] = &["files", "clipboard", "ring", "status"];
 
 /// `FEATURES`, and the side of screen sharing this kind of device has: a phone shares its screen, a computer shows it.
 pub fn features_of(kind: &str) -> Vec<&'static str> {
-    let screen = match kind {
-        "android" => Some("screen-share"),
-        "windows" | "macos" | "linux" => Some("screen-view"),
-        _ => None,
+    let screen: &[&str] = match kind {
+        "android" => &["screen-share", "screen-control"],
+        "windows" | "macos" | "linux" => &["screen-view"],
+        _ => &[],
     };
-    FEATURES.iter().copied().chain(screen).collect()
+    FEATURES.iter().chain(screen).copied().collect()
 }
+/// Where a device listens when nothing else does already. A phone whose hotspot a computer uses is that computer's
+/// router: with a known port it is found there without mDNS, which hotspots often block.
+pub const USUAL_PORT: u16 = 47_653;
 /// A pairing code is shown this long (the pairing it makes never expires).
 pub const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
 /// Pairing attempts one shown code answers; then it goes, so nobody on the network can try them all.
@@ -93,6 +97,10 @@ pub enum Event {
     Removed { id: String },
     /// A paired computer would like to see this device's screen. Nothing is shared until its owner agrees.
     ScreenAsked { from: String },
+    /// The computer that sees this screen would like to control this device too.
+    ControlAsked { from: String },
+    /// A tap, a swipe, a key or text from a computer. The app obeys only what its owner allowed.
+    Input { from: String, input: Value },
     /// A paired phone started, or stopped, showing its screen here.
     ScreenStarted { from: String },
     ScreenEnded { from: String },
@@ -129,6 +137,10 @@ pub struct Link {
     status: Mutex<Value>,
     /// The screens other devices are showing here now, by device id.
     screens: Mutex<HashMap<String, Arc<Screen>>>,
+    /// What is typed and tapped for each phone under control, on its way there.
+    inputs: Mutex<HashMap<String, SyncSender<Value>>>,
+    /// The routers of the networks this device is on now (asked each time: networks change).
+    routers: Mutex<fn() -> Vec<IpAddr>>,
 }
 
 const KEY_IDENTITY: &str = "link_identity";
@@ -167,6 +179,8 @@ impl Link {
             port: Mutex::new(0),
             status: Mutex::new(json!({})),
             screens: Mutex::new(HashMap::new()),
+            inputs: Mutex::new(HashMap::new()),
+            routers: Mutex::new(Vec::new),
         }))
     }
 
@@ -217,12 +231,51 @@ impl Link {
 
     fn addresses_of(&self, id: &str) -> Vec<SocketAddr> {
         let mut out: Vec<SocketAddr> = self.nearby.lock().get(id).map(|(_, a)| a.clone()).unwrap_or_default();
-        if let Some(last) = self.devices.lock().iter().find(|d| d.id == id).and_then(|d| d.last_address.as_ref()?.parse().ok()) {
-            if !out.contains(&last) {
-                out.push(last);
+        let Some(device) = self.devices.lock().iter().find(|d| d.id == id).cloned() else { return out };
+        let last: Option<SocketAddr> = device.last_address.as_ref().and_then(|a| a.parse().ok());
+        let mut add = |a: SocketAddr| {
+            if !out.contains(&a) {
+                out.push(a);
+            }
+        };
+        // Through the phone's own hotspot (or USB tethering) the phone is the router. Whoever answers must still have its key.
+        if matches!(device.kind.as_str(), "android" | "ios") {
+            let ask = *self.routers.lock();
+            for ip in ask() {
+                add(SocketAddr::new(ip, USUAL_PORT));
+                if let Some(last) = last {
+                    add(SocketAddr::new(ip, last.port()));
+                }
             }
         }
+        if let Some(last) = last {
+            add(last);
+        }
         out
+    }
+
+    /// Tells how to find the routers of the current networks.
+    pub fn set_routers(&self, ask: fn() -> Vec<IpAddr>) {
+        *self.routers.lock() = ask;
+    }
+
+    /// Says hello to the paired phones that may be this computer's router now (their hotspot), and returns whether one
+    /// answered. Each side then knows where the other is, also when the hotspot blocks mDNS.
+    pub fn greet_router(&self) -> bool {
+        let phones: Vec<String> = self.devices.lock().iter().filter(|d| matches!(d.kind.as_str(), "android" | "ios")).map(|d| d.id.clone()).collect();
+        let ask = *self.routers.lock();
+        let routers = ask();
+        phones.iter().any(|id| {
+            let there = self.addresses_of(id).into_iter().filter(|a| routers.contains(&a.ip()));
+            self.open_session_at(id, there.collect()).is_ok_and(|mut s| s.send_json(&json!({ "type": "bye" })).is_ok())
+        })
+    }
+
+    fn connect(&self, addr: SocketAddr) -> io::Result<Session> {
+        let ask = *self.routers.lock();
+        // A router is one hop away: it answers at once or not at all.
+        let patience = if ask().contains(&addr.ip()) { Duration::from_millis(1200) } else { Duration::from_secs(5) };
+        wire::connect_within(patience, addr, &self.identity.private, Mode::Known, None)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -365,10 +418,14 @@ impl Link {
     // ---------------------------------------------------------------------------------------------
 
     fn open_session(&self, id: &str) -> Result<Session, String> {
+        self.open_session_at(id, self.addresses_of(id))
+    }
+
+    fn open_session_at(&self, id: &str, addrs: Vec<SocketAddr>) -> Result<Session, String> {
         let device = self.devices.lock().iter().find(|d| d.id == id).cloned().ok_or("this device is not paired")?;
         let mut last_err = format!("{} is not reachable", device.name);
-        for addr in self.addresses_of(id) {
-            match wire::connect(addr, &self.identity.private, Mode::Known, None) {
+        for addr in addrs {
+            match self.connect(addr) {
                 Ok(mut s) => {
                     if hex::encode(s.remote_key) != device.public_key {
                         last_err = "the device answering is not the paired one".into();
@@ -450,6 +507,64 @@ impl Link {
         s.send_json(&json!({ "type": "bye" })).map_err(|e| e.to_string())
     }
 
+    /// Asks a phone that shows its screen here to be controlled from here too. Its owner decides, on the phone, every time.
+    pub fn ask_control(&self, id: &str) -> Result<(), String> {
+        let mut s = self.open_session(id)?;
+        self.require_feature(id, "screen-control")?;
+        s.send_json(&json!({ "type": "control-ask" })).map_err(|e| e.to_string())?;
+        s.send_json(&json!({ "type": "bye" })).map_err(|e| e.to_string())
+    }
+
+    /// Sends a tap, a swipe, a key or text to a phone whose owner allows it now. In order, over one connection that
+    /// stays open while the phone shows its screen.
+    pub fn send_input(self: &Arc<Self>, id: &str, input: Value) -> Result<(), String> {
+        if !self.screen(id).is_some_and(|s| s.control()) {
+            return Err("the phone does not allow it now".into());
+        }
+        let mut inputs = self.inputs.lock();
+        let input = match inputs.get(id).map(|tx| tx.try_send(input.clone())) {
+            Some(Ok(())) => return Ok(()),
+            Some(Err(TrySendError::Full(_))) => return Err("the phone is not keeping up".into()),
+            Some(Err(TrySendError::Disconnected(input))) => input,
+            None => input,
+        };
+        let (tx, rx) = sync_channel::<Value>(64);
+        let _ = tx.try_send(input);
+        let (me, device) = (Arc::clone(self), id.to_string());
+        std::thread::Builder::new()
+            .name("zima-link-input".into())
+            .spawn(move || {
+                let mut session: Option<Session> = None;
+                loop {
+                    let msg = match rx.recv_timeout(Duration::from_secs(4)) {
+                        Ok(input) => json!({ "type": "input", "input": input }),
+                        // A sign of life: the phone gives up on a silent connection.
+                        Err(RecvTimeoutError::Timeout) => json!({ "type": "alive" }),
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    };
+                    if !me.screen(&device).is_some_and(|s| s.control()) {
+                        break;
+                    }
+                    // Once more over a new connection when the old one is gone.
+                    let sent = session.as_mut().is_some_and(|s| s.send_json(&msg).is_ok())
+                        || me.open_session(&device).is_ok_and(|mut s| {
+                            let ok = s.send_json(&msg).is_ok();
+                            session = Some(s);
+                            ok
+                        });
+                    if !sent {
+                        break;
+                    }
+                }
+                if let Some(mut s) = session {
+                    let _ = s.send_json(&json!({ "type": "bye" }));
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        inputs.insert(id.to_string(), tx);
+        Ok(())
+    }
+
     /// Starts showing this device's screen on a paired computer. Call only after its owner agreed.
     pub fn share_screen(&self, id: &str) -> Result<ScreenSender, String> {
         let s = self.open_session(id)?;
@@ -517,6 +632,11 @@ impl Link {
         Ok(port)
     }
 
+    /// Listens on every network at the usual port, or any other when that one is taken.
+    pub fn listen_everywhere(self: &Arc<Self>) -> io::Result<u16> {
+        self.listen(SocketAddr::from(([0, 0, 0, 0], USUAL_PORT))).or_else(|_| self.listen(SocketAddr::from(([0, 0, 0, 0], 0))))
+    }
+
     fn serve(&self, stream: TcpStream) -> io::Result<()> {
         let mut s = wire::accept(stream, &self.identity.private, || self.code_for_attempt())?;
         let pairing = s.mode == Mode::Pairing;
@@ -549,6 +669,8 @@ impl Link {
                 }
                 "ring" => (self.on_event)(Event::Ring { from: device.id.clone(), stop: msg["stop"].as_bool().unwrap_or(false) }),
                 "screen-ask" if self.kind == "android" => (self.on_event)(Event::ScreenAsked { from: device.id.clone() }),
+                "control-ask" if self.kind == "android" => (self.on_event)(Event::ControlAsked { from: device.id.clone() }),
+                "input" if self.kind == "android" => (self.on_event)(Event::Input { from: device.id.clone(), input: msg["input"].clone() }),
                 "screen" if features_of(&self.kind).contains(&"screen-view") => return self.serve_screen(&mut s, &device.id),
                 "file" => {
                     let path = receive_file(&mut s, &msg, &self.inbox)?;

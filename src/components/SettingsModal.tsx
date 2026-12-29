@@ -2105,6 +2105,7 @@ function DevicesTab() {
           {codeInput("address")}
           {pairButton("address", address)}
         </Row>
+        <p className="px-1 pt-1 text-[11.5px]" style={{ color: "var(--lb-muted)" }}>{t("link.noWifi")}</p>
       </Section>
       <Section title={t("link.paired")} description={o.devices.length ? t("link.dropHint") : t("link.pairedEmpty")}>
         {o.devices.map((d) => {

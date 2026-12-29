@@ -5,6 +5,7 @@
 //! `{"type":"frame-ok"}` before the next one is sent: on a slow network pictures are skipped instead of piling up,
 //! so what is shown is never old. `size` 0 is a sign of life while nothing moves on the screen. Either side ends
 //! it: the sharer with `{"type":"screen-end"}`, the viewer by answering `{"type":"screen-stop"}`.
+//! `"control":true` on a picture: the owner lets the viewer tap and type for now (`Link::send_input`).
 
 use std::io;
 use std::sync::Arc;
@@ -20,18 +21,23 @@ const LOST_AFTER: Duration = Duration::from_secs(10);
 const MAX_FRAME: usize = 8 << 20;
 
 /// The sharing side.
-pub struct ScreenSender(Session);
+pub struct ScreenSender(Session, bool);
 
 impl ScreenSender {
     pub(crate) fn start(mut s: Session) -> io::Result<Self> {
         s.set_timeout(LOST_AFTER)?;
         s.send_json(&json!({ "type": "screen" }))?;
-        Ok(Self(s))
+        Ok(Self(s, false))
+    }
+
+    /// Whether its owner lets the viewer control this device; told with every picture from now on.
+    pub fn set_control(&mut self, on: bool) {
+        self.1 = on;
     }
 
     /// Sends a picture (empty: only a sign of life). False when the viewer stopped watching.
     pub fn send(&mut self, jpeg: &[u8]) -> io::Result<bool> {
-        self.0.send_json(&json!({ "type": "frame", "size": jpeg.len() }))?;
+        self.0.send_json(&json!({ "type": "frame", "size": jpeg.len(), "control": self.1 }))?;
         for chunk in jpeg.chunks(CHUNK) {
             self.0.send_chunk(chunk)?;
         }
@@ -54,6 +60,7 @@ struct Shown {
     seq: u64,
     jpeg: Arc<Vec<u8>>,
     stopped: bool,
+    control: bool,
 }
 
 /// The viewing side: the newest picture of a device's screen.
@@ -81,6 +88,12 @@ impl Screen {
                 return Ok(None);
             }
         }
+    }
+
+    /// The phone's owner lets this side control it now.
+    pub fn control(&self) -> bool {
+        let shown = self.shown.lock();
+        shown.control && !shown.stopped
     }
 
     pub fn stop(&self) {
@@ -113,6 +126,7 @@ impl Screen {
                 drop(shown);
                 return s.send_json(&json!({ "type": "screen-stop" }));
             }
+            shown.control = msg["control"].as_bool().unwrap_or(false);
             // Only pictures are ever handed to the window that shows them.
             if jpeg.starts_with(&[0xff, 0xd8]) {
                 shown.seq += 1;

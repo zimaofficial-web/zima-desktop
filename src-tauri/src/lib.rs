@@ -300,6 +300,8 @@ pub fn run() {
             link::app::link_ring,
             link::app::link_status,
             link::app::link_ask_screen,
+            link::app::link_ask_control,
+            link::app::link_input,
             link::app::link_screens,
             link::app::link_screen_frame,
             link::app::link_send_screenshot,
