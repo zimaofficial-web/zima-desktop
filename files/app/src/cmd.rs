@@ -223,7 +223,7 @@ pub async fn open_folder(app: S<'_>, path: String, look: Look) -> Result<Value> 
         w.add(&dir);
     }
     let h = app.handle.clone();
-    let l = Listing::open(id, dir.clone(), look.view(), move |id| {
+    let l = Listing::open(id, dir.clone(), look.view(), move |_version| {
         let _ = h.emit("listing", id);
     });
     app.listings.lock().insert(id, l);
@@ -329,8 +329,13 @@ fn job(app: &S<'_>, kind: &str, title: String, f: impl FnOnce(&Ctl) -> Result<Ou
 }
 
 #[tauri::command]
-pub async fn transfer(app: S<'_>, sel: Sel, dest: String, cut: bool, confirmed: bool) -> Result<u64> {
+pub async fn transfer(app: S<'_>, sel: Sel, dest: String, cut: Option<bool>, confirmed: bool) -> Result<u64> {
     let (v, d) = (sel.get(&app)?, paths::decode(&dest)?);
+    // Dragged without a key held: within a drive it moves, to another drive it copies, as everywhere.
+    let cut = match cut {
+        Some(c) => c,
+        None => sys::stat(&d)?.dev == sys::lstat(&v[0])?.dev,
+    };
     let to = d.file_name().map(paths::display_os).unwrap_or_else(|| "/".into());
     if cut {
         job(&app, "move", format!("Moving {} to {to}", count(&v)), move |c| ops::mv(c, &v, &d, confirmed))
@@ -490,6 +495,19 @@ pub async fn job_answer(app: S<'_>, id: u64, choice: Choice, for_all: bool) -> R
 }
 
 // ------------------------------------------------------------------------------------------------------- search
+
+/// The full paths of a selection, for dragging to other programs and for “Copy path”.
+#[tauri::command]
+pub async fn paths_of(app: S<'_>, sel: Sel) -> Result<Value> {
+    let v = sel.get(&app)?;
+    Ok(json!(v.iter().take(1000).map(|p| json!({ "path": paths::encode(p), "text": p.to_string_lossy(), "uri": paths::file_uri(p) })).collect::<Vec<_>>()))
+}
+
+/// What was just dropped on this window from another program. A page may not read file addresses from a drag itself.
+#[tauri::command]
+pub fn dropped(window: tauri::WebviewWindow) -> Vec<String> {
+    desktop::take_drag(window.label())
+}
 
 /// Everything under the home folder, from the index: instant. None when a live search is needed instead.
 #[tauri::command]

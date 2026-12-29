@@ -46,11 +46,14 @@ pub fn open_window(app: &AppHandle, start: cmd::Start) {
             .min_inner_size(520.0, 360.0)
             .decorations(false)
             .transparent(true)
+            // The page handles drags itself: inside the window, and to and from other programs.
+            .disable_drag_drop_handler()
             // The page asks to be shown once it has drawn, so nobody sees an empty window.
             .visible(false)
             .on_navigation(|u| matches!(u.scheme(), "tauri" | "http") && matches!(u.host_str(), Some("localhost" | "tauri.localhost")));
         match b.build() {
             Ok(w) => {
+                desktop::note_drags(&w);
                 // If the page never gets that far, a visible error beats an invisible program.
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(4));
@@ -78,7 +81,7 @@ fn report(app: Arc<App>) {
 }
 
 fn thumbnail(uri: &tauri::http::Uri) -> Result<Vec<u8>, u16> {
-    let size = uri.query().and_then(|q| q.strip_prefix("s=")).and_then(|s| s.parse().ok()).unwrap_or(256);
+    let size = uri.query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("s="))).and_then(|s| s.parse().ok()).unwrap_or(256);
     let id = paths::percent_decode(uri.path().trim_start_matches('/'));
     let path = id.to_str().and_then(|s| paths::decode(s).ok()).ok_or(400u16)?;
     let file = preview::thumbnail(&path, size).map_err(|_| 404u16)?;
@@ -129,6 +132,8 @@ fn main() {
             cmd::position,
             cmd::seek,
             cmd::suggest,
+            cmd::paths_of,
+            cmd::dropped,
             cmd::rename,
             cmd::create,
             cmd::properties,

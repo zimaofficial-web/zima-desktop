@@ -8,6 +8,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use gio::prelude::*;
+use parking_lot::Mutex;
 use gtk::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -440,4 +441,26 @@ impl MapList for &[&str] {
     fn map_list(&self) -> String {
         self.iter().filter(|s| **s != "ssh").map(|s| format!("{s}://")).collect::<Vec<_>>().join(", ")
     }
+}
+
+/// Files carried by the drag over each window, noted as the desktop hands them over.
+static DRAGS: Mutex<Vec<(String, Vec<String>)>> = Mutex::new(Vec::new());
+
+pub fn note_drags(w: &tauri::WebviewWindow) {
+    let label = w.label().to_string();
+    let _ = w.with_webview(move |v| {
+        v.inner().connect_drag_data_received(move |_, _, _, _, data, _, _| {
+            let list: Vec<String> = data.uris().iter().filter_map(|u| gio::File::for_uri(u).path()).map(|p| paths::encode(&p)).collect();
+            if !list.is_empty() {
+                let mut d = DRAGS.lock();
+                d.retain(|(l, _)| *l != label);
+                d.push((label.clone(), list));
+            }
+        });
+    });
+}
+
+pub fn take_drag(label: &str) -> Vec<String> {
+    let mut d = DRAGS.lock();
+    d.iter().position(|(l, _)| l == label).map(|i| d.remove(i).1).unwrap_or_default()
 }

@@ -78,6 +78,7 @@ pub fn apply(ctl: &Ctl, dir: &Path, groups: &[Group]) -> Result<Outcome> {
     ctl.items_total.store(groups.iter().map(|g| g.files.len() as u64).sum(), Relaxed);
     let mut out = Outcome { touched: vec![paths::encode(dir)], ..Default::default() };
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut made: Vec<PathBuf> = Vec::new();
     let done = (|| {
         for g in groups {
             let name = paths::decode_os(&g.folder)?;
@@ -87,7 +88,7 @@ pub fn apply(ctl: &Ctl, dir: &Path, groups: &[Group]) -> Result<Outcome> {
                 Ok(m) if m.is_dir() => {}
                 // A file or a link called "Pictures": following it could take files anywhere.
                 Ok(_) => return Err(Error::invalid("Something that isn't a folder already has this name").at(&to)),
-                Err(_) => drop(ops::create(dir, &name, ops::New::Folder, None, false)?),
+                Err(_) => made.push(ops::create(dir, &name, ops::New::Folder, None, false)?),
             }
             for f in &g.files {
                 ctl.check()?;
@@ -109,7 +110,7 @@ pub fn apply(ctl: &Ctl, dir: &Path, groups: &[Group]) -> Result<Outcome> {
         Ok(())
     })();
     if !moved.is_empty() {
-        out.undo = Some(Undo::Moved(moved));
+        out.undo = Some(Undo::Tidied { moved, made });
     }
     match done {
         // Stopped or failed half-way: what has moved can still be undone.

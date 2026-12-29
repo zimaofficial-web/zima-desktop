@@ -43,7 +43,7 @@ impl Query {
     pub fn explain(&self) -> Vec<String> {
         let mut v = Vec::new();
         if !self.words.is_empty() {
-            v.push(format!("name has “{}”", self.words.join(" ")));
+            v.push(format!("name has {}", self.words.iter().map(|w| format!("“{w}”")).collect::<Vec<_>>().join(" and ")));
         }
         v.extend(self.globs.iter().map(|g| format!("name is {g}")));
         if !self.families.is_empty() {

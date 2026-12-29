@@ -15,6 +15,8 @@ use crate::{ops, paths, sys};
 pub enum Undo {
     /// (from, to)
     Moved(Vec<(PathBuf, PathBuf)>),
+    /// Files moved into folders, and the folders made for them: those go too, if nothing else is in them by then.
+    Tidied { moved: Vec<(PathBuf, PathBuf)>, made: Vec<PathBuf> },
     Created(Vec<PathBuf>),
     Trashed(Vec<Trashed>),
 }
@@ -26,6 +28,7 @@ impl Undo {
             Undo::Moved(v) if v.len() == 1 && v[0].0.parent() == v[0].1.parent() => "Undo rename".into(),
             Undo::Moved(v) if v.iter().all(|(a, b)| a.parent() == b.parent()) => format!("Undo renaming {}", n(v.len())),
             Undo::Moved(v) => format!("Undo moving {}", n(v.len())),
+            Undo::Tidied { moved, .. } => format!("Undo tidying up {}", n(moved.len())),
             Undo::Created(v) => format!("Undo creating {}", n(v.len())),
             Undo::Trashed(v) => format!("Restore {} from the Trash", n(v.len())),
         }
@@ -33,6 +36,14 @@ impl Undo {
 
     /// The first step was approved, so putting it back needs no second yes. What must never move still never does.
     pub fn run(self, ctl: &Ctl) -> Result<Outcome> {
+        if let Undo::Tidied { moved, made } = self {
+            let r = Undo::Moved(moved).run(ctl)?;
+            for d in &made {
+                // Only ever removes an empty folder.
+                let _ = std::fs::remove_dir(d);
+            }
+            return Ok(r);
+        }
         let mut out = Outcome::default();
         let mut note = |p: &Path| {
             let d = paths::encode(p.parent().unwrap_or(p));
@@ -70,6 +81,7 @@ impl Undo {
                 let r = trash::put(ctl, &list, true)?;
                 out.problems = r.problems;
             }
+            Undo::Tidied { .. } => unreachable!("handled above"),
             Undo::Trashed(list) => {
                 for t in &list {
                     note(&t.original);
