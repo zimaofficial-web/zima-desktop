@@ -170,7 +170,7 @@ pub fn list(path: &Path, max: usize) -> Result<(Vec<Entry>, usize, u64)> {
             let mut z = zip::ZipArchive::new(BufReader::new(f)).map_err(damaged)?;
             for i in 0..z.len() {
                 let e = z.by_index_raw(i).map_err(damaged)?;
-                add(e.name().to_string(), e.size(), e.is_dir());
+                add(String::from_utf8_lossy(&entry_name(&e)).into_owned(), e.size(), e.is_dir());
             }
         }
         Format::SevenZ => {
@@ -358,6 +358,11 @@ fn at(mtime: i64) -> Timestamps {
     Timestamps { last_access: t, last_modification: t }
 }
 
+/// The name as text, or its bytes as they are when it isn't valid text.
+fn entry_name<R: Read + ?Sized>(e: &zip::read::ZipFile<'_, R>) -> Vec<u8> {
+    e.name().map(|n| n.as_bytes().to_vec()).unwrap_or_else(|_| e.name_raw().to_vec())
+}
+
 fn dos_time(t: Option<zip::DateTime>) -> i64 {
     let Some(t) = t else { return unsafe { libc::time(std::ptr::null_mut()) } as i64 };
     // ZIP stores local time without saying where.
@@ -432,7 +437,7 @@ fn unzip(ctl: &Ctl, f: File, s: &mut Sink) -> Result<()> {
     ctl.bytes_total.store((0..z.len()).filter_map(|i| z.by_index_raw(i).ok().map(|e| e.size())).sum(), Relaxed);
     for i in 0..z.len() {
         let e = z.by_index(i).map_err(damaged)?;
-        let (raw, mode, time, limit) = (e.name().as_bytes().to_vec(), e.unix_mode(), dos_time(e.last_modified()), e.size());
+        let (raw, mode, time, limit) = (entry_name(&e), e.unix_mode(), dos_time(e.last_modified()), e.size());
         let kind = mode.map_or(0, |m| m & 0o170000);
         let mut data = Watched { inner: e, ctl, count: true };
         if data.inner.is_dir() {

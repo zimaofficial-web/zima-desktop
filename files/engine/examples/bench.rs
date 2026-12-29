@@ -145,7 +145,7 @@ fn main() {
         f(&big);
         show(what, t.elapsed(), speed(t.elapsed(), bytes));
     };
-    run("Copy a 1 GB file (kept safe on disk)", gb, &|b| drop(ops::copy(&Ctl::default(), &[b.into()], &to).unwrap()));
+    run("Copy a 1 GB file (into memory; Linux writes it out after)", gb, &|b| drop(ops::copy(&Ctl::default(), &[b.into()], &to).unwrap()));
     run("Five checksums of 1 GB", gb, &|b| drop(checksum::compute(&Ctl::default(), &[b.into()]).unwrap()));
     run("Find the duplicate among them", 2 * gb, &|_| drop(duplicates::find(&Ctl::default(), &[d.join("to"), d.to_path_buf()], 1 << 20, false).unwrap()));
     run("Pack 1 GB as tar.zst", gb, &|b| drop(archive::create(&Ctl::default(), &[b.into()], &to, "b.tar.zst".as_ref(), archive::Format::TarZst).unwrap()));
