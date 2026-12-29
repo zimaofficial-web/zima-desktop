@@ -70,3 +70,47 @@ jobs:
           $env:ZIMA_TEST_OTHER_DRIVE = "D:\other"
           files/test.ps1
         shell: pwsh
+  windows-app:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env: { PICTURES: "${{ github.workspace }}\\pictures" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: files }
+      - run: npm ci --ignore-scripts; mkdir pictures
+      - name: Installer and portable copy
+        working-directory: files/app
+        run: |
+          npx tauri build
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory portable | Out-Null
+          Copy-Item ../target/release/zima-files.exe, windows/READ-ME.txt portable
+          Compress-Archive portable/* ../target/release/bundle/zima-files-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zima-files-windows
+          path: |
+            files/target/release/bundle/nsis/*.exe
+            files/target/release/bundle/zima-files-portable.zip
+      - name: Installs for one person
+        run: |
+          Start-Process (Get-Item files/target/release/bundle/nsis/*.exe) /S -Wait
+          Test-Path "$env:LOCALAPPDATA\Zima Files\zima-files.exe" -PathType Leaf | ForEach-Object { if (-not $_) { throw "not installed" } }
+      - name: End to end
+        run: node files/e2e/run.mjs "$env:LOCALAPPDATA\Zima Files\zima-files.exe"
+      - name: Dragging and other programs
+        if: success() || failure()
+        run: files/e2e/windows.ps1 "$env:LOCALAPPDATA\Zima Files\zima-files.exe"
+      - name: Uninstalls without a trace
+        if: success() || failure()
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Zima Files\uninstall.exe" /S -Wait; Start-Sleep 5
+          if (Test-Path "$env:LOCALAPPDATA\Zima Files\zima-files.exe") { throw "the program is still there" }
+          if (Test-Path HKCU:\Software\Classes\Directory\shell\ZimaFiles) { throw "the folder menu is still there" }
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with: { name: pictures-windows, path: pictures, if-no-files-found: ignore }

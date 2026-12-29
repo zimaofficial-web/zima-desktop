@@ -1,11 +1,12 @@
-import type { Family } from "./api";
+import { WIN, type Family } from "./api";
 
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
-/** Decimal units, as drives are sold and other Linux file managers count. */
+/** As the rest of the system counts: in thousands on Linux, in 1024s on Windows. */
+const STEP = WIN ? 1024 : 1000;
 export function size(n: number): string {
   let i = 0;
-  while (n >= 999.5 && i < UNITS.length - 1) {
-    n /= 1000;
+  while (n >= STEP - 0.5 && i < UNITS.length - 1) {
+    n /= STEP;
     i++;
   }
   return `${i === 0 || n >= 99.95 ? Math.round(n) : n.toFixed(1)} ${UNITS[i]}`;

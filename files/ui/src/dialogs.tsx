@@ -2,7 +2,8 @@
 
 import { AlertTriangle, Check, Copy, FileCheck2, KeyRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, baseOf, isFault, parentOf, readable, say, type Fault, type Job, type Login, type OpenApp, type Properties, type Row, type Sel, type Settings, type Sums, type TidyGroup } from "./api";
+import { api, BIN, WIN, baseOf, isFault, parentOf, readable, say, type Fault, type Job, type Login, type OpenApp, type Properties, type Row, type Sel, type Settings, type Sums, type TidyGroup } from "./api";
+import { start } from "./actions";
 import { items, number, size, whenFull } from "./format";
 import { FileIcon, Mark } from "./icons";
 import { dialog, fail, get, go, run, set, setShowProblems, setting, toast, track, use } from "./store";
@@ -265,7 +266,7 @@ function ArchiveBox({ path, name, close }: { path: string; name: string; close: 
       close={close}
       foot={
         <>
-          <button onClick={() => (close(), void api.open({ paths: [path] }).catch(fail))}>Open with another app</button>
+          <button onClick={() => (close(), void start([path]))}>Open with another app</button>
           <button className="main" disabled={!p} onClick={() => (close(), void extractTo({ paths: [path] }, parentOf(path)))}>Extract here</button>
         </>
       }
@@ -323,6 +324,11 @@ function Props({ path, close }: { path: string; close: () => void }) {
     const j = await run((ok) => api.changeMode({ paths: [path] }, { set: mode & ~old, clear: old & ~mode, recursive: deep, group: null }, ok), () => "Permissions changed", sure);
     if (j) void load();
   };
+  // Windows: 1 is read-only, 2 is hidden.
+  const mark = async (bit: number) => {
+    const on = !(mode & bit);
+    if (await run((ok) => api.changeMode({ paths: [path] }, { set: on ? bit : 0, clear: on ? 0 : bit, recursive: false, group: null }, ok), () => undefined, sure)) void load();
+  };
   return (
     <Box
       wide
@@ -345,12 +351,26 @@ function Props({ path, close }: { path: string; close: () => void }) {
         {row("Changed", whenFull(p.modified as number))}
         {row("Opened", whenFull(p.accessed as number))}
         {row("Created", p.created ? whenFull(p.created as number) : null)}
-        {row("Owner", `${p.owner as string}, group ${p.group as string}`)}
+        {row("Owner", WIN ? (p.owner as string) : `${p.owner as string}, group ${p.group as string}`)}
         {row("Drive", `${p.drive as string} (${p.fileSystem as string})`)}
         {(p.links as number) > 1 && !folder && row("Names", `${p.links as number} names share this file (hard links)`)}
-        {row("Rights", <code>{p.modeText as string} {((p.mode as number) & 0o7777).toString(8)}</code>)}
+        {WIN && row("Came from", p.downloaded ? "The internet" : null)}
+        {!WIN && row("Rights", <code>{p.modeText as string} {((p.mode as number) & 0o7777).toString(8)}</code>)}
       </dl>
-      {p.kind !== "link" && (
+      {WIN && p.kind !== "link" && (
+        <section className="rights">
+          <label className="check"><input type="checkbox" checked={!!(mode & 1)} disabled={folder} onChange={() => void mark(1)} /> Read-only</label>
+          <label className="check"><input type="checkbox" checked={!!(mode & 2)} onChange={() => void mark(2)} /> Hidden</label>
+          <h3>Who can do what</h3>
+          <table>
+            <tbody>
+              {(p.access as { who: string; what: string; allow: boolean }[]).map((a, i) => <tr key={i}><th>{a.who}</th><td>{a.allow ? a.what : `Not allowed: ${a.what.toLowerCase()}`}</td></tr>)}
+            </tbody>
+          </table>
+          <button onClick={() => void api.systemProperties(path).catch(fail)}>Change in Windows…</button>
+        </section>
+      )}
+      {!WIN && p.kind !== "link" && (
         <section className="rights">
           <h3>Who can do what</h3>
           <table>
@@ -504,11 +524,11 @@ function Connect({ close }: { close: () => void }) {
     }
   };
   return (
-    <Box title="Connect to a server" close={close} foot={<><button onClick={close}>Cancel</button><button className="main" disabled={busy || !uri.trim()} onClick={() => void start(uri)}>{busy ? "Connecting…" : "Connect"}</button></>}>
+    <Box title={WIN ? "Connect to a shared folder" : "Connect to a server"} close={close} foot={<><button onClick={close}>Cancel</button><button className="main" disabled={busy || !uri.trim()} onClick={() => void start(uri)}>{busy ? "Connecting…" : "Connect"}</button></>}>
       <label className="field">
         <span>Address</span>
-        <input autoFocus spellCheck={false} placeholder="sftp://name@server/folder" value={uri} onChange={(e) => setUri(e.target.value)} onKeyDown={(e) => e.key === "Enter" && uri.trim() && void start(uri)} />
-        <small>sftp:// for a Linux server, smb:// for a Windows or NAS share. The password is asked for next and Zima Files never keeps it.</small>
+        <input autoFocus spellCheck={false} placeholder={WIN ? "\\\\server\\folder" : "sftp://name@server/folder"} value={uri} onChange={(e) => setUri(e.target.value)} onKeyDown={(e) => e.key === "Enter" && uri.trim() && void start(uri)} />
+        <small>{WIN ? "A shared folder on another computer or a NAS. When a password is needed, Windows asks for it in its own window; Zima Files never sees it." : "sftp:// for a Linux server, smb:// for a Windows or NAS share. The password is asked for next and Zima Files never keeps it."}</small>
       </label>
       {bad && <p className="bad">{bad}</p>}
       {saved.length > 0 && (
@@ -609,6 +629,8 @@ export const settings = (): void => dialog((close) => <Prefs close={close} />);
 function Prefs({ close }: { close: () => void }) {
   const s = use((x) => x.settings);
   const [ix, setIx] = useState<{ busy: boolean; built: number | null; entries: number } | null>(null);
+  const [ours, setOurs] = useState<boolean | null>(null);
+  useEffect(() => void (WIN && api.foldersHere().then(setOurs).catch(() => {})), []);
   const look = () => void api.indexState().then(setIx).catch(() => {});
   useEffect(() => {
     look();
@@ -635,8 +657,8 @@ function Prefs({ close }: { close: () => void }) {
           {ACCENTS.map((a) => <button key={a} aria-label={a} aria-pressed={(s.accent ?? ACCENTS[0]) === a} style={{ background: a }} onClick={() => setting({ accent: a })} />)}
         </div>
       </div>
-      {check("hidden", "Show hidden files", "Names that start with a dot: mostly settings of programs (Ctrl H)")}
-      {check("confirmTrash", "Ask before moving to the Trash", "Things in the Trash can be brought back, so it's off at first")}
+      {check("hidden", "Show hidden files", WIN ? "What Windows marks as hidden: mostly settings of programs (Ctrl H)" : "Names that start with a dot: mostly settings of programs (Ctrl H)")}
+      {check("confirmTrash", `Ask before moving to the ${BIN}`, "Things there can be brought back, so it's off at first")}
       <div className="option">
         <span>
           <b>Instant search</b>
@@ -647,6 +669,12 @@ function Prefs({ close }: { close: () => void }) {
           void (e.target.checked ? api.indexRefresh() : api.indexClear()).then(look).catch(fail);
         }} />
       </div>
+      {ours !== null && (
+        <label className="option">
+          <span><b>Use Zima Files instead of Explorer</b><small>Folders opened from other programs and Windows + E come here. Switching it off gives them back to Explorer.</small></span>
+          <input type="checkbox" className="switch" checked={ours} onChange={(e) => void api.foldersHere(e.target.checked).then(setOurs).catch(fail)} />
+        </label>
+      )}
       <div className="about">
         <Mark size={34} />
         <span><b>Zima Files {get().version}</b><small>Nothing leaves this computer: no account, no tracking.</small></span>
@@ -658,7 +686,7 @@ function Prefs({ close }: { close: () => void }) {
 const KEYS: [string, string][] = [
   ["Open", "Enter"], ["Up to the parent folder", "Alt ↑ or Backspace"], ["Back, forward", "Alt ← →"], ["Type an address", "Ctrl L"], ["Search", "Ctrl F"], ["Look inside", "Space"],
   ["New tab, close tab", "Ctrl T, Ctrl W"], ["Next tab", "Ctrl Tab"], ["New window", "Ctrl N"], ["Split view", "F3"], ["Other pane", "F6"], ["Terminal", "F4"], ["Rename", "F2"], ["New folder", "Ctrl Shift N"],
-  ["Copy, cut, paste", "Ctrl C, X, V"], ["Undo", "Ctrl Z"], ["Select all", "Ctrl A"], ["Move to the Trash", "Delete"], ["Delete for good", "Shift Delete"], ["Hidden files", "Ctrl H"], ["List, grid", "Ctrl 1, Ctrl 2"], ["Preview panel", "F11"], ["Properties", "Alt Enter"], ["Read again", "F5"],
+  ["Copy, cut, paste", "Ctrl C, X, V"], ["Undo", "Ctrl Z"], ["Select all", "Ctrl A"], [`Move to the ${BIN}`, "Delete"], ["Delete for good", "Shift Delete"], ["Hidden files", "Ctrl H"], ["List, grid", "Ctrl 1, Ctrl 2"], ["Preview panel", "F11"], ["Properties", "Alt Enter"], ["Read again", "F5"],
 ];
 export const keys = (): void =>
   dialog((close) => (

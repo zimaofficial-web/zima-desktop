@@ -1,7 +1,7 @@
 // A small store: one object, changed with `set`, read with `use`. Tabs, panes, tasks, dialogs and preferences live here.
 
 import { useSyncExternalStore, type ReactNode } from "react";
-import { api, isFault, on, parentOf, say, type Fault, type Job, type Login, type Places, type Sel, type Settings } from "./api";
+import { api, isFault, on, isTop, parentOf, say, type Fault, type Job, type Login, type Places, type Sel, type Settings } from "./api";
 
 export type Where =
   | { t: "folder"; path: string; select?: string }
@@ -93,13 +93,13 @@ export function goBack(pane: number, steps = 1): void {
     const from = p.at.t === "folder" ? p.at.path : undefined;
     const to = all[k]!;
     // Coming back to the parent: the folder just left is selected.
-    const at: Where = to.t === "folder" && from && parentOf(from) === to.path && from !== "/" ? { ...to, select: from.startsWith("\0") ? undefined : from.slice(from.lastIndexOf("/") + 1) } : to;
+    const at: Where = to.t === "folder" && from && parentOf(from) === to.path && from !== to.path ? { ...to, select: from.startsWith("\0") ? undefined : from.slice(from.lastIndexOf("/") + 1) } : to;
     return { ...p, at, back: all.slice(0, k), forward: [...all.slice(k + 1), ...p.forward] };
   });
 }
 /** Up to the folder above, with the one just left selected. */
 export function goUp(path: string, pane: number): void {
-  if (path !== "/") go({ t: "folder", path: parentOf(path), select: path.startsWith("\0") ? undefined : path.slice(path.lastIndexOf("/") + 1) }, pane);
+  if (!isTop(path)) go({ t: "folder", path: parentOf(path), select: path.startsWith("\0") ? undefined : path.slice(path.lastIndexOf("/") + 1) }, pane);
 }
 export function goForward(pane: number): void {
   editPane(pane, (p) => (p.forward[0] ? { ...p, at: p.forward[0], back: [...p.back, p.at], forward: p.forward.slice(1) } : p));

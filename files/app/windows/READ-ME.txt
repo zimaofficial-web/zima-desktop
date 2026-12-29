@@ -1,0 +1,6 @@
+Zima Files, portable
+
+Start zima-files.exe; nothing is installed. It needs Microsoft's WebView2, which Windows 11 and an up-to-date
+Windows 10 already have. Your settings and the search list are kept in %LOCALAPPDATA%\org.zima.Files on each
+computer: delete that folder to leave nothing behind. If you let Zima Files open folders instead of Explorer,
+switch that off in its settings before you remove this copy.

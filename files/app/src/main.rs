@@ -51,12 +51,17 @@ pub fn open_window(app: &AppHandle, start: cmd::Start) {
             .inner_size(1180.0, 760.0)
             .min_inner_size(520.0, 360.0)
             .decorations(false)
-            .transparent(true)
+            // Windows rounds the corners and draws the shadow; on Linux the page does.
+            .transparent(cfg!(target_os = "linux"))
+            .shadow(cfg!(windows))
             // The page handles drags itself: inside the window, and to and from other programs.
             .disable_drag_drop_handler()
             // The page asks to be shown once it has drawn, so nobody sees an empty window.
             .visible(false)
             .on_navigation(|u| matches!(u.scheme(), "tauri" | "http") && matches!(u.host_str(), Some("localhost" | "tauri.localhost")));
+        // A page that never leaves the program needs none of the browser's own services.
+        #[cfg(windows)]
+        let b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,AutofillServerCommunication --disable-background-networking --disable-sync --disable-component-update");
         match b.build() {
             Ok(w) => {
                 desktop::note_drags(&w);
@@ -184,6 +189,7 @@ fn main() {
             cmd::drag_out,
             cmd::system_properties,
             cmd::system_menu,
+            cmd::folders_here,
             cmd::open_with,
             cmd::recent,
             cmd::clip_set,

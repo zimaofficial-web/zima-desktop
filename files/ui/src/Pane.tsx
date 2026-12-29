@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Columns2, FolderOpen, LayoutGrid, List as ListIcon, MoreHorizontal, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { copy, create, finishRename, itemMenu, only, open, openItem, paste, placeMenu, remove, rename, selectAll, type Ctx } from "./actions";
-import { api, on, readable, say, type Folder, type Look, type Row, type SortBy, type TrashItem } from "./api";
+import { api, BIN, WIN, on, readable, say, type Folder, type Look, type Row, type SortBy, type TrashItem } from "./api";
 import { confirm, note as dialog, properties, settings } from "./dialogs";
 import { dropOn } from "./dnd";
 import { FileView } from "./FileView";
@@ -143,7 +143,7 @@ function Address({ from, pane, end }: { from: string; pane: number; end: () => v
   const [k, setK] = useState(-1);
   useEffect(() => {
     let over = false;
-    if (text !== from) void api.suggest(text).then((l) => over || (setList(l), setK(-1))).catch(() => {});
+    if (text !== from) void api.suggest(text).then((l) => over || (setList(l.map(readable)), setK(-1))).catch(() => {});
     return () => void (over = true);
   }, [text, from]);
   const enter = async (t: string) => {
@@ -177,7 +177,7 @@ function Address({ from, pane, end }: { from: string; pane: number; end: () => v
             setK((x) => Math.max(-1, Math.min(list.length - 1, x + (e.key === "ArrowDown" ? 1 : -1))));
           } else if (e.key === "Tab" && list.length) {
             e.preventDefault();
-            setText(`${list[Math.max(0, k)]!.replace(/\/$/, "")}/`);
+            setText(`${list[Math.max(0, k)]!.replace(/[/\\]$/, "")}${WIN ? "\\" : "/"}`);
           }
         }}
       />
@@ -443,7 +443,7 @@ function TrashPane({ pane }: { pane: P }) {
   };
   const erase = async (all: boolean) => {
     const what = all ? items(source.total) : items(n);
-    if (!(await confirm({ title: all ? "Empty the Trash?" : `Delete ${what} for good?`, danger: true, yes: all ? "Empty the Trash" : "Delete for good", text: `${what} will be gone for good and can't be brought back.` }))) return;
+    if (!(await confirm({ title: all ? `Empty the ${BIN}?` : `Delete ${what} for good?`, danger: true, yes: all ? `Empty the ${BIN}` : "Delete for good", text: `${what} will be gone for good and can't be brought back.` }))) return;
     await run(() => api.trashErase(all ? { paths: [] } : source.sel(selected), all));
     setSelected(NONE);
     load();
@@ -461,12 +461,12 @@ function TrashPane({ pane }: { pane: P }) {
   }, [pane.id]);
   return (
     <>
-      <Bar pane={pane} title="Trash" />
+      <Bar pane={pane} title={BIN} />
       <div className="strip">
-        <span>{list && !list.length ? "The Trash is empty" : "Things here can still be put back where they were"}</span>
+        <span>{list && !list.length ? `The ${BIN} is empty` : "Things here can still be put back where they were"}</span>
         <span className="grow" />
         <button disabled={!n} onClick={() => void restore()}><RotateCcw size={15} /> Put back</button>
-        <button className="danger" disabled={!source.total} onClick={() => void erase(!n)}><Trash2 size={15} /> {n ? "Delete for good" : "Empty the Trash"}</button>
+        <button className="danger" disabled={!source.total} onClick={() => void erase(!n)}><Trash2 size={15} /> {n ? "Delete for good" : `Empty the ${BIN}`}</button>
       </div>
       <div className="middle">
         <FileView
@@ -480,8 +480,8 @@ function TrashPane({ pane }: { pane: P }) {
             const t = about(r.id);
             if (t) dialog({ title: t.name, text: <>It was in <code className="path">{t.originalFolder}</code> and was moved here {when(r.modified)}.</> });
           }}
-          menu={(x, y, r) => openMenu(x, y, r ? [{ label: "Put back", icon: RotateCcw, run: () => void restore() }, { label: "Delete for good…", icon: Trash2, danger: true, line: true, run: () => void erase(false) }] : [{ label: "Empty the Trash…", icon: Trash2, danger: true, disabled: !source.total, run: () => void erase(true) }])}
-          empty={<><Trash2 size={36} /><b>The Trash is empty</b></>}
+          menu={(x, y, r) => openMenu(x, y, r ? [{ label: "Put back", icon: RotateCcw, run: () => void restore() }, { label: "Delete for good…", icon: Trash2, danger: true, line: true, run: () => void erase(false) }] : [{ label: `Empty the ${BIN}…`, icon: Trash2, danger: true, disabled: !source.total, run: () => void erase(true) }])}
+          empty={<><Trash2 size={36} /><b>The {BIN} is empty</b></>}
           onKey={(e) => {
             if (e.key !== "Delete" || !n) return false;
             void erase(false);

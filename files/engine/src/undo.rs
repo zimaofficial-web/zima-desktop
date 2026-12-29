@@ -30,7 +30,7 @@ impl Undo {
             Undo::Moved(v) => format!("Undo moving {}", n(v.len())),
             Undo::Tidied { moved, .. } => format!("Undo tidying up {}", n(moved.len())),
             Undo::Created(v) => format!("Undo creating {}", n(v.len())),
-            Undo::Trashed(v) => format!("Restore {} from the Trash", n(v.len())),
+            Undo::Trashed(v) => format!("Restore {} from the {}", n(v.len()), crate::BIN),
         }
     }
 

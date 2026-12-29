@@ -4,6 +4,11 @@
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+/** Paths have the same form on both systems, `C:/Users/ada` and `//server/share/` included; only what people read differs. */
+export const WIN = navigator.userAgent.includes("Windows");
+/** What the system calls the place deleted things wait in. */
+export const BIN = WIN ? "Recycle Bin" : "Trash";
+
 export type Family = "folder" | "image" | "video" | "audio" | "pdf" | "document" | "spreadsheet" | "presentation" | "text" | "code" | "archive" | "package" | "disk" | "font" | "program" | "other";
 export type SortBy = "name" | "size" | "modified" | "type";
 export interface Look {
@@ -252,6 +257,10 @@ export const api = {
   seek: (id: number, text: string, from: number) => c<number | null>("seek", { id, text, from }),
   pathsOf: (sel: Sel) => c<{ path: string; text: string; uri: string }[]>("paths_of", { sel }),
   dropped: () => c<string[]>("dropped"),
+  dragOut: (sel: Sel) => c<void>("drag_out", { sel }),
+  systemMenu: (sel: Sel) => c<void>("system_menu", { sel }),
+  foldersHere: (on?: boolean) => c<boolean>("folders_here", { on }),
+  systemProperties: (path: string) => c<void>("system_properties", { path }),
   rename: (path: string, name: string, confirmed: boolean) => c<string>("rename", { path, name, confirmed }),
   create: (dir: string, name: string, what: "folder" | "file" | "symbolicLink" | "hardLink", target: string | null, number: boolean) => c<string>("create", { dir, name, what, target, number }),
   properties: (path: string) => c<Properties>("properties", { path }),
@@ -284,7 +293,8 @@ export const api = {
   indexState: () => c<{ busy: boolean; built: number | null; entries: number }>("index_state"),
   indexRefresh: () => c<void>("index_refresh"),
   indexClear: () => c<void>("index_clear"),
-  open: (sel: Sel) => c<void>("open", { sel }),
+  /** The answer is a folder to show here instead, when a shortcut leads to one. */
+  open: (sel: Sel, confirmed: boolean) => c<string | null>("open", { sel, confirmed }),
   appsFor: (path: string) => c<OpenApp[]>("apps_for", { path }),
   openWith: (sel: Sel, id: string, always: boolean) => c<void>("open_with", { sel, id, always }),
   recent: () => c<Row[]>("recent"),
@@ -325,16 +335,24 @@ function unhex(h: string): string {
     return `\0${h}`;
   }
 }
+/** How much of a path is the drive or the shared folder: there is nothing above that. */
+const topOf = (p: string): number => (WIN ? (/^([A-Za-z]:\/|\/\/[^/]+\/[^/]+\/?)/.exec(p)?.[0].length ?? 1) : 1);
+export const isTop = (p: string): boolean => parentOf(p) === p;
 export function parentOf(p: string): string {
-  if (!p.startsWith("\0")) return p.slice(0, Math.max(1, p.lastIndexOf("/")));
+  if (!p.startsWith("\0")) {
+    const top = topOf(p);
+    return p.length <= top ? p : p.slice(0, Math.max(top, p.lastIndexOf("/")));
+  }
   const parts: string[] = p.slice(1).match(/../g) ?? [];
-  return unhex(parts.slice(0, Math.max(1, parts.lastIndexOf("2f"))).join(""));
+  const top = topOf(plain(p));
+  return unhex(parts.slice(0, Math.max(top, parts.lastIndexOf("2f"))).join(""));
 }
 export function joinPath(dir: string, id: string): string {
-  if (dir.startsWith("\0") || id.startsWith("\0")) return `\0${hex(dir)}${dir === "/" ? "" : "2f"}${hex(id)}`;
+  if (dir.startsWith("\0") || id.startsWith("\0")) return `\0${hex(dir)}${hex(dir).endsWith("2f") ? "" : "2f"}${hex(id)}`;
   return dir.endsWith("/") ? dir + id : `${dir}/${id}`;
 }
+const plain = (p: string): string => (p.startsWith("\0") ? new TextDecoder().decode(Uint8Array.from(p.slice(1).match(/../g) ?? [], (x) => parseInt(x, 16))) : p);
 /** For showing a path (or its last part) when only the exact form is at hand. */
-export const readable = (p: string): string => (p.startsWith("\0") ? new TextDecoder().decode(Uint8Array.from(p.slice(1).match(/../g) ?? [], (x) => parseInt(x, 16))) : p);
-export const baseOf = (p: string): string => readable(p).split("/").pop() || "/";
-export const thumb = (path: string, size: number, modified: number): string => `zthumb://localhost/${encodeURIComponent(path)}?s=${size}&v=${modified}`;
+export const readable = (p: string): string => (WIN ? plain(p).replaceAll("/", "\\") : plain(p));
+export const baseOf = (p: string): string => plain(p).replace(/\/+$/, "").split("/").pop() || "/";
+export const thumb = (path: string, size: number, modified: number): string => `${WIN ? "http://zthumb.localhost" : "zthumb://localhost"}/${encodeURIComponent(path)}?s=${size}&v=${modified}`;

@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Clock, Copy as Restore, FilePen, Download, Eject, FileText, Folder, HardDrive, House, Image as Picture, Keyboard, Menu as Burger, Minus, Monitor, Music, Network, Plug, Plus, Server, Settings as Cog, Square, Trash2, Usb, Video, X, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { api, baseOf, on, type Drive, type Place, type Volume } from "./api";
+import { api, BIN, baseOf, on, type Drive, type Place, type Volume } from "./api";
 import { connect, keys, LoginBox, settings } from "./dialogs";
 import { dropOn } from "./dnd";
 import { size } from "./format";
@@ -49,7 +49,7 @@ export function App() {
 
 // ------------------------------------------------------------------------------------------------------- window
 
-const label = (w: Where, home: string): string => (w.t === "folder" ? (w.path === home ? "Home" : w.path === "/" ? "Computer" : baseOf(w.path)) : w.t === "search" ? `“${w.text}”` : w.t === "recent" ? "Recent" : w.t === "trash" ? "Trash" : w.t === "storage" ? `Space in ${baseOf(w.path)}` : `Duplicates in ${baseOf(w.path)}`);
+const label = (w: Where, home: string): string => (w.t === "folder" ? (w.path === home ? "Home" : w.path === "/" ? "Computer" : baseOf(w.path)) : w.t === "search" ? `“${w.text}”` : w.t === "recent" ? "Recent" : w.t === "trash" ? BIN : w.t === "storage" ? `Space in ${baseOf(w.path)}` : `Duplicates in ${baseOf(w.path)}`);
 
 function TitleBar({ tabs, tab }: { tabs: Tab[]; tab: number }) {
   const home = use((s) => s.home);
@@ -172,8 +172,8 @@ function Sidebar() {
     </div>
   );
   const folder = (p: Place, menu?: Item[]) => line({ key: p.path, name: p.name, icon: ICONS[p.icon] ?? Folder, to: { t: "folder", path: p.path }, on: here === p.path, path: p.path, menu });
-  const eject = (id: string, path: string | null, name: string) => (
-    <button className="ghost" aria-label={`Remove ${name} safely`} title="Remove safely" onClick={() => void api.unmount(id, path).then(() => toast(`${name} can be unplugged now`)).catch(fail)}><Eject size={14} /></button>
+  const eject = ({ id, path, network }: Volume, name: string) => (
+    <button className="ghost" aria-label={network ? `Disconnect ${name}` : `Remove ${name} safely`} title={network ? "Disconnect" : "Remove safely"} onClick={() => void api.unmount(id, path).then(() => toast(network ? `${name} is disconnected` : `${name} can be unplugged now`)).catch(fail)}><Eject size={14} /></button>
   );
   const drive = (d: Drive) => {
     const v = places?.volumes.find((x) => x.path === d.path);
@@ -186,7 +186,7 @@ function Sidebar() {
       on: here === d.path,
       path: d.path,
       under: used !== null && <small><i style={{ width: `${used * 100}%` }} className={used > 0.92 ? "full" : ""} /><em>{size(d.free!)} free</em></small>,
-      end: v?.canUnmount || v?.canEject ? eject(v.id, v.path, d.name) : null,
+      end: v?.canUnmount || v?.canEject ? eject(v, d.name) : null,
     });
   };
   const mount = async (v: Volume) => {
@@ -205,14 +205,14 @@ function Sidebar() {
         {places?.home.slice(0, 1).map((p) => folder(p))}
         {line({ key: "recent", name: "Recent", icon: Clock, to: { t: "recent" }, on: at?.t === "recent" })}
         {places?.home.slice(1).map((p) => folder(p))}
-        {line({ key: "trash", name: "Trash", icon: Trash2, to: { t: "trash" }, on: at?.t === "trash" })}
+        {line({ key: "trash", name: BIN, icon: Trash2, to: { t: "trash" }, on: at?.t === "trash" })}
         {!!places?.bookmarks.length && <h3>Kept</h3>}
         {places?.bookmarks.map((p) => folder(p, [{ label: "Take out of the sidebar", line: true, run: () => void api.bookmark(p.path, false).catch(fail) }]))}
         <h3>Drives</h3>
         {places?.drives.map(drive)}
         {rest.map((v) =>
           v.path
-            ? line({ key: v.id, name: v.name, icon: v.network ? Network : HardDrive, to: { t: "folder", path: v.path }, on: here === v.path, path: v.path, end: v.canUnmount || v.canEject ? eject(v.id, v.path, v.name) : null })
+            ? line({ key: v.id, name: v.name, icon: v.network ? Network : HardDrive, to: { t: "folder", path: v.path }, on: here === v.path, path: v.path, end: v.canUnmount || v.canEject ? eject(v, v.name) : null })
             : (
               <div key={v.id} className="place off">
                 <button onClick={() => void mount(v)} title="Connect this drive"><Plug size={16} /><span>{v.name}</span></button>

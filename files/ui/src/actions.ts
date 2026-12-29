@@ -1,7 +1,7 @@
 // What can be done with the selected items, and the menus that offer it.
 
-import { AppWindow, Archive, ArchiveRestore, Bookmark, BookmarkMinus, ClipboardPaste, Columns2, Copy, CopyPlus, FilePlus2, FileCheck2, FolderOpen, FolderPlus, HardDrive, Info, Link2, ListChecks, Pencil, RefreshCw, Scissors, SquarePlus, TerminalSquare, Trash2, WandSparkles, Eye, Files } from "lucide-react";
-import { api, baseOf, parentOf, readable, type Row } from "./api";
+import { AppWindow, Archive, ArchiveRestore, Bookmark, BookmarkMinus, ClipboardPaste, Columns2, Copy, CopyPlus, FilePlus2, FileCheck2, FolderOpen, FolderPlus, HardDrive, Info, Link2, ListChecks, MoreHorizontal, Pencil, RefreshCw, Scissors, SquarePlus, TerminalSquare, Trash2, WandSparkles, Eye, Files } from "lucide-react";
+import { api, baseOf, BIN, isFault, parentOf, readable, WIN, type Row } from "./api";
 import { archive, ask, checksums, compress, confirm, extractTo, isArchive, openWith, properties, renameMany, sure, tidy, verifyList } from "./dialogs";
 import { items } from "./format";
 import type { Item } from "./Menu";
@@ -32,7 +32,23 @@ export function openItem(c: Ctx, r: Row): void {
   if (r.broken) return toast("This link leads to something that isn't there any more", { bad: true });
   if (r.folder) return go({ t: "folder", path }, c.pane);
   if (isArchive(r.name)) return archive(path, r.name);
-  void api.open({ paths: [path] }).catch(fail);
+  void start([path], c.pane);
+}
+/** Opens files with their usual apps. A program (on Windows, where a file is one by its name) asks first. */
+export async function start(paths: string[], pane?: number): Promise<void> {
+  try {
+    let folder: string | null;
+    try {
+      folder = await api.open({ paths }, false);
+    } catch (e) {
+      if (!isFault(e) || e.kind !== "needsConfirmation") throw e;
+      if (!(await confirm({ title: `Run “${baseOf((e.path ?? paths[0]!).replaceAll("\\", "/"))}”?`, yes: "Run it", text: `${e.message}.` }))) return;
+      folder = await api.open({ paths }, true);
+    }
+    if (folder) go({ t: "folder", path: folder }, pane);
+  } catch (e) {
+    if (!(isFault(e) && e.kind === "cancelled")) fail(e);
+  }
 }
 export function open(c: Ctx): void {
   const r = only(c);
@@ -42,7 +58,7 @@ export function open(c: Ctx): void {
   const folders = rows.filter((x) => x.folder);
   const files = rows.filter((x) => !x.folder);
   folders.slice(0, 10).forEach((x) => openTab({ t: "folder", path: c.source.path(x.id) }, false));
-  if (files.length) void api.open({ paths: files.map((x) => c.source.path(x.id)) }).catch(fail);
+  if (files.length) void start(files.map((x) => c.source.path(x.id)), c.pane);
 }
 
 export async function copy(c: Ctx, cut: boolean): Promise<void> {
@@ -79,10 +95,10 @@ export async function remove(c: Ctx, forever: boolean): Promise<void> {
   const erase = async (why: string) => {
     if (await confirm({ title: `Delete ${what} for good?`, danger: true, yes: "Delete for good", text: why })) await run((ok) => api.delete(s, ok), () => undefined, sure);
   };
-  if (forever) return erase("It won't go to the Trash and can't be brought back.");
-  if (get().settings.confirmTrash && !(await confirm({ title: `Move ${what} to the Trash?`, yes: "Move to the Trash", text: "You can bring it back from there." }))) return;
-  const j = await run((ok) => api.trash(s, ok), () => `Moved ${what} to the Trash`, sure);
-  if (j?.state === "failed" && j.error?.kind === "unsupported") await erase("This drive has no Trash, so it can't be brought back afterwards.");
+  if (forever) return erase(`It won't go to the ${BIN} and can't be brought back.`);
+  if (get().settings.confirmTrash && !(await confirm({ title: `Move ${what} to the ${BIN}?`, yes: `Move to the ${BIN}`, text: "You can bring it back from there." }))) return;
+  const j = await run((ok) => api.trash(s, ok), () => `Moved ${what} to the ${BIN}`, sure);
+  if (j?.state === "failed" && j.error?.kind === "unsupported") await erase(`This drive has no ${BIN}, so it can't be brought back afterwards.`);
 }
 
 export function rename(c: Ctx): void {
@@ -159,7 +175,8 @@ export function itemMenu(c: Ctx, r: Row): Item[] {
       icon: AppWindow,
       sub: async () => {
         const apps = await api.appsFor(path).catch(() => []);
-        return [...apps.slice(0, 7).map((a): Item => ({ label: a.name, image: a.icon, run: () => void api.openWith(sel(c), a.id, false).catch(fail) })), { label: "Another app…", line: true, run: () => openWith(sel(c), r, path) }];
+        return [...apps.slice(0, 7).map((a): Item => ({ label: a.name, image: a.icon, run: () => void api.openWith(sel(c), a.id, false).catch(fail) })), // Only Windows' own window may set what opens a kind of file.
+          { label: "Another app…", line: true, run: () => (WIN ? void api.openWith(sel(c), "", false).catch((e) => (isFault(e) && e.kind === "cancelled") || fail(e)) : openWith(sel(c), r, path)) }];
       },
     },
     one && { label: "Look inside", icon: Eye, keys: "Space", run: c.look },
@@ -177,9 +194,10 @@ export function itemMenu(c: Ctx, r: Row): Item[] {
     one && !!c.dir && { label: "Make a link", icon: Link2, sub: [{ label: "Link", run: () => void link(c, r, false) }, { label: "Hard link", disabled: r.folder, run: () => void link(c, r, true) }] },
     one && r.folder && { label: bookmarked(path) ? "Take out of the sidebar" : "Keep in the sidebar", icon: bookmarked(path) ? BookmarkMinus : Bookmark, run: () => void api.bookmark(path, !bookmarked(path)).catch(fail) },
     one && r.folder && { label: "What takes the space", icon: HardDrive, run: () => go({ t: "storage", path }, c.pane) },
-    { label: "Move to the Trash", icon: Trash2, keys: "Delete", line: true, danger: true, run: () => void remove(c, false) },
+    { label: `Move to the ${BIN}`, icon: Trash2, keys: "Delete", line: true, danger: true, run: () => void remove(c, false) },
     { label: "Delete for good…", icon: Trash2, keys: "Shift Delete", danger: true, run: () => void remove(c, true) },
     one && { label: "Properties", icon: Info, keys: "Alt Enter", line: true, run: () => properties(path) },
+    WIN && { label: "More from Windows…", icon: MoreHorizontal, line: !one, run: () => void api.systemMenu(sel(c)).catch(fail) },
   ];
   return v.filter((x): x is Item => !!x);
 }

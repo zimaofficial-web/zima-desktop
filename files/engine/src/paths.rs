@@ -278,9 +278,9 @@ mod places {
     pub fn home() -> PathBuf {
         var("USERPROFILE").unwrap_or_else(|| PathBuf::from(r"C:\"))
     }
-    /// Everything Zima Files keeps for itself lies in one folder.
+    /// Everything Zima Files keeps for itself lies in one folder, which the uninstaller offers to delete.
     fn own() -> PathBuf {
-        var("LOCALAPPDATA").unwrap_or_else(|| home().join(r"AppData\Local")).join("Zima Files")
+        var("LOCALAPPDATA").unwrap_or_else(|| home().join(r"AppData\Local")).join("org.zima.Files")
     }
     pub fn data_home() -> PathBuf {
         own().join("data")

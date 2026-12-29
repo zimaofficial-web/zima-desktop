@@ -4,3 +4,4 @@ pub mod bus;
 pub mod desktop;
 mod helper;
 mod shell;
+pub mod standard;

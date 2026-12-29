@@ -25,7 +25,7 @@ try {
     foreach ($b in $bins) {
       $i++
       Copy-Item $b "$work\t$i.exe"
-      Set-Content "$work\t$i.cmd" -Encoding ascii "@set RUST_BACKTRACE=0`r`n@set ZIMA_TEST_OTHER_DRIVE=$env:ZIMA_TEST_OTHER_DRIVE`r`n@$work\t$i.exe $More > $work\t$i.txt 2>&1`r`n@exit /b %ERRORLEVEL%"
+      Set-Content "$work\t$i.cmd" -Encoding ascii "@set RUST_BACKTRACE=0`r`n@set USERPROFILE=C:\Users\$name`r`n@set APPDATA=%USERPROFILE%\AppData\Roaming`r`n@set LOCALAPPDATA=%USERPROFILE%\AppData\Local`r`n@set TEMP=%LOCALAPPDATA%\Temp`r`n@set TMP=%LOCALAPPDATA%\Temp`r`n@if not exist %TEMP% mkdir %TEMP%`r`n@set ZIMA_TEST_OTHER_DRIVE=$env:ZIMA_TEST_OTHER_DRIVE`r`n@$work\t$i.exe $More > $work\t$i.txt 2>&1`r`n@exit /b %ERRORLEVEL%"
       $p = Start-Process cmd.exe -ArgumentList "/c $work\t$i.cmd" -Credential $who -LoadUserProfile -WorkingDirectory $work -PassThru -WindowStyle Hidden
       if (-not $p.WaitForExit(600000)) { $p.Kill(); $bad = 1 }
       Get-Content "$work\t$i.txt" -ErrorAction SilentlyContinue

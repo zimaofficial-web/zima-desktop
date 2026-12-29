@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { api, Channel, on, readable } from "./api";
+import { api, Channel, WIN, on, readable } from "./api";
 import { fail, folderOf, currentPane, get, set } from "./store";
 
 export default function Term() {
@@ -14,7 +14,7 @@ export default function Term() {
   useEffect(() => {
     const css = getComputedStyle(document.documentElement);
     const v = (k: string) => css.getPropertyValue(k).trim();
-    const t = new Terminal({ fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace', fontSize: 13, cursorBlink: true, scrollback: 5000, theme: { background: v("--term"), foreground: v("--term-text"), cursor: v("--accent"), selectionBackground: "#3d9bff55" } });
+    const t = new Terminal({ fontFamily: '"Cascadia Mono", Consolas, ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace', fontSize: 13, cursorBlink: true, scrollback: 5000, theme: { background: v("--term"), foreground: v("--term-text"), cursor: v("--accent"), selectionBackground: "#3d9bff55" } });
     const fit = new FitAddon();
     t.loadAddon(fit);
     t.open(box.current!);
@@ -46,6 +46,9 @@ export default function Term() {
       if (e.type !== "keydown") return true;
       // The window's own shortcut closes it.
       if (e.key === "F4") return false;
+      // As in every Windows terminal: Ctrl C copies when something is selected, Ctrl V pastes.
+      if (WIN && e.ctrlKey && !e.altKey && e.key.toLowerCase() === "v") return false;
+      if (WIN && e.ctrlKey && !e.altKey && e.key === "c" && t.hasSelection()) return void navigator.clipboard.writeText(t.getSelection()), t.clearSelection(), false;
       if (e.ctrlKey && e.shiftKey && e.key === "C") return void navigator.clipboard.writeText(t.getSelection()), false;
       if (e.ctrlKey && e.shiftKey && e.key === "V") return void navigator.clipboard.readText().then((x) => t.paste(x)).catch(() => {}), false;
       return true;

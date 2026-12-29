@@ -120,6 +120,11 @@ pub async fn locate(text: String, base: Option<String>) -> Result<Value> {
         {
             return Ok(json!({ "uri": t }));
         }
+        // A shared folder may need Windows to log in first.
+        #[cfg(windows)]
+        if t.starts_with(r"\\") || t.starts_with("//") {
+            return Ok(json!({ "uri": t }));
+        }
         // `C:` alone means the top of the drive to a person.
         #[cfg(windows)]
         let t = &if t.len() == 2 && t.ends_with(':') { format!("{t}/") } else { t.replace('\\', "/") };
@@ -365,7 +370,7 @@ pub async fn transfer(app: S<'_>, sel: Sel, dest: String, cut: Option<bool>, con
 #[tauri::command]
 pub async fn trash(app: S<'_>, sel: Sel, confirmed: bool) -> Result<u64> {
     let v = sel.get(&app)?;
-    job(&app, "trash", format!("Moving {} to the Trash", count(&v)), move |c| trash::put(c, &v, confirmed))
+    job(&app, "trash", format!("Moving {} to the {}", count(&v), zima_files_engine::BIN), move |c| trash::put(c, &v, confirmed))
 }
 
 #[tauri::command]
@@ -383,7 +388,7 @@ pub async fn trash_restore(app: S<'_>, sel: Sel) -> Result<u64> {
 #[tauri::command]
 pub async fn trash_erase(app: S<'_>, sel: Sel, everything: bool) -> Result<u64> {
     if everything {
-        return job(&app, "erase", "Emptying the Trash".into(), |c| trash::erase(c, None));
+        return job(&app, "erase", format!("Emptying the {}", zima_files_engine::BIN), |c| trash::erase(c, None));
     }
     let v = sel.get(&app)?;
     job(&app, "erase", format!("Deleting {} for good", count(&v)), move |c| trash::erase(c, Some(&v)))
@@ -550,6 +555,21 @@ pub async fn system_properties(path: String) -> Result<()> {
     {
         let _ = p;
         Err(Error::new(Kind::Unsupported, "There is no such window here"))
+    }
+}
+/// Whether folders opened anywhere in Windows come here instead of to Explorer; `on` changes it.
+#[tauri::command]
+pub async fn folders_here(on: Option<bool>) -> Result<bool> {
+    #[cfg(windows)]
+    return work(move || {
+        on.map(crate::win::standard::set).transpose()?;
+        Ok(crate::win::standard::get())
+    })
+    .await;
+    #[cfg(target_os = "linux")]
+    {
+        let _ = on;
+        Err(Error::new(Kind::Unsupported, "The desktop's settings decide this here"))
     }
 }
 /// Windows' own menu, with what other programs add to it.

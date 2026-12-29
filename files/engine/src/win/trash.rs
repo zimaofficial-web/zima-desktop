@@ -313,7 +313,7 @@ fn suits(path: &Path) -> Result<()> {
     }
     let real = sys::resolve_parent(path);
     if cans().iter().any(|c| key(&real).starts_with(key(c))) {
-        return Err(Error::invalid("It's already in the Trash").at(path));
+        return Err(Error::invalid("It's already in the Recycle Bin").at(path));
     }
     let top = mounts::holding(path.parent().unwrap_or(path));
     if top.is_none_or(|m| m.network || !matches!(mounts::drive_type(&m.point), DRIVE_FIXED | DRIVE_RAMDISK)) {
@@ -430,7 +430,7 @@ fn put_here(ctl: &Ctl, list: &[PathBuf]) -> Result<Outcome> {
 
 /// Turns the interface's path back into an entry, accepting only this person's own bins.
 fn find(path: &Path) -> Result<Trashed> {
-    let bad = || Error::new(Kind::NotFound, "It isn't in the Trash any more").at(path);
+    let bad = || Error::new(Kind::NotFound, "It isn't in the Recycle Bin any more").at(path);
     let (can, name) = (path.parent().ok_or_else(bad)?, path.file_name().ok_or_else(bad)?);
     let can = cans().into_iter().find(|c| key(c) == key(can)).ok_or_else(bad)?;
     let (original, ..) = note(&can, name).ok_or_else(bad)?;

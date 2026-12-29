@@ -2,7 +2,7 @@
 
 import { ChevronRight, FolderOpen, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, baseOf, parentOf, readable, say, type Dups, type Job, type Part, type Usage } from "./api";
+import { api, BIN, baseOf, isTop, parentOf, readable, say, type Dups, type Job, type Part, type Usage } from "./api";
 import { confirm, sure } from "./dialogs";
 import { familyName, items, number, size, when } from "./format";
 import { COLORS, FileIcon } from "./icons";
@@ -59,7 +59,7 @@ export function StoragePage({ path, pane }: { path: string; pane: number }) {
           </p>
         </div>
         <span className="grow" />
-        {path !== "/" && <button onClick={() => go({ t: "storage", path: parentOf(path) }, pane)}>Up</button>}
+        {!isTop(path) && <button onClick={() => go({ t: "storage", path: parentOf(path) }, pane)}>Up</button>}
         <button onClick={() => go({ t: "folder", path }, pane)}><FolderOpen size={15} /> Open</button>
         <button onClick={again} aria-label="Measure again"><RefreshCw size={15} /></button>
       </header>
@@ -169,8 +169,8 @@ export function DuplicatesPage({ path, pane }: { path: string; pane: number }) {
   const whole = d?.groups.filter((g) => g.files.every((f) => chosen.has(f.path))).length ?? 0;
   const freed = d?.groups.reduce((a, g) => a + g.size * g.files.filter((f) => chosen.has(f.path)).length, 0) ?? 0;
   const remove = async () => {
-    if (!(await confirm({ title: `Move ${items(chosen.size)} to the Trash?`, yes: "Move to the Trash", text: `This frees ${size(freed)} once the Trash is emptied. One copy of each file stays.` }))) return;
-    const j = await run((ok) => api.trash({ paths: [...chosen] }, ok), () => `Moved ${items(chosen.size)} to the Trash`, sure);
+    if (!(await confirm({ title: `Move ${items(chosen.size)} to the ${BIN}?`, yes: `Move to the ${BIN}`, text: `This frees ${size(freed)} once the ${BIN} is emptied. One copy of each file stays.` }))) return;
+    const j = await run((ok) => api.trash({ paths: [...chosen] }, ok), () => `Moved ${items(chosen.size)} to the ${BIN}`, sure);
     if (j?.state === "done") again();
   };
   return (

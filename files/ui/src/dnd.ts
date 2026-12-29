@@ -1,10 +1,10 @@
 // Dragging: between panes, onto folders, tabs, the sidebar and the path, and to and from other programs.
 
-import { joinPath, type Sel } from "./api";
+import { joinPath, WIN, type Sel } from "./api";
 import { sure } from "./dialogs";
 import type { Selected, Source } from "./source";
 import { howMany } from "./source";
-import { drag, run, toast } from "./store";
+import { drag, fail, run, toast } from "./store";
 import { api } from "./api";
 import { items } from "./format";
 
@@ -14,6 +14,15 @@ const uri = (p: string): string =>
 export function startDrag(e: React.DragEvent, source: Source, s: Selected): void {
   drag.sel = source.sel(s);
   drag.from = source.dir;
+  // On Windows a page can't offer files to other programs, so Windows does the dragging; our own window takes part in it
+  // like any other. (Very large selections stay inside the window.)
+  if (WIN && howMany(s, source.total) <= 2000) {
+    e.preventDefault();
+    const mine = drag.sel;
+    const end = () => window.setTimeout(() => drag.sel === mine && ((drag.sel = null), (drag.from = null)), 400);
+    void api.dragOut(mine).catch(fail).finally(end);
+    return;
+  }
   const t = e.dataTransfer;
   t.effectAllowed = "copyMove";
   t.setData("application/x-zima-files", "1");
@@ -75,6 +84,7 @@ export function dropOn(dest: string) {
       if (sel && !sel.all && (sel.paths ?? sel.ids?.map((i) => joinPath(from ?? "/", i)))?.includes(dest)) return;
       if (sel) return void dropInto(dest, sel, cut);
       // From another program: a copy unless Shift says move, so a slip never empties someone else's folder.
+      if (WIN) (window as unknown as { chrome: { webview: { postMessageWithAdditionalObjects(m: string, o: unknown): void } } }).chrome.webview.postMessageWithAdditionalObjects("dropped", e.dataTransfer.files);
       void api.dropped().then((paths) => (paths.length ? dropInto(dest, { paths }, e.shiftKey) : toast("Only files can be dropped here")));
     },
   };

@@ -40,3 +40,6 @@ pub mod usage;
 pub mod watch;
 
 pub use error::{Error, Kind, Result};
+
+/// What the system calls the place deleted things wait in.
+pub const BIN: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };

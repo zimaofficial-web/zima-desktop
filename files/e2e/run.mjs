@@ -1,16 +1,22 @@
 // End-to-end checks: every step is done with the mouse and keyboard in the real app, then checked on the disk.
-//   xvfb-run -a dbus-run-session -- node files/e2e/run.mjs path/to/zima-files [only this test]
+//   Linux:   xvfb-run -a dbus-run-session -- node files/e2e/run.mjs path/to/zima-files [only this test]
+//   Windows: node files/e2e/run.mjs path\to\zima-files.exe [only this test]
 // Works in a home folder of its own; refuses to run as root.
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { open } from "./driver.mjs";
+import { createHash } from "node:crypto";
+
+const WIN = process.platform === "win32";
+const BIN = WIN ? "Recycle Bin" : "Trash";
+const { open } = await import(WIN ? "./driver-win.mjs" : "./driver.mjs");
 
 const [binary, only] = process.argv.slice(2);
-if (process.getuid() === 0) throw new Error("Run this as an ordinary user");
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "zima-e2e-"));
-Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: `${home}/.config`, XDG_DATA_HOME: `${home}/.local/share`, XDG_CACHE_HOME: `${home}/.cache`, LANG: "C.UTF-8", LC_ALL: "C.UTF-8", GDK_BACKEND: "x11" });
+if (process.getuid?.() === 0) throw new Error("Run this as an ordinary user");
+const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "zima-e2e-")));
+if (WIN) Object.assign(process.env, { USERPROFILE: home, LOCALAPPDATA: `${home}\\AppData\\Local`, APPDATA: `${home}\\AppData\\Roaming` });
+else Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: `${home}/.config`, XDG_DATA_HOME: `${home}/.local/share`, XDG_CACHE_HOME: `${home}/.cache`, LANG: "C.UTF-8", LC_ALL: "C.UTF-8", GDK_BACKEND: "x11" });
 const at = (...p) => path.join(home, ...p);
 const has = (...p) => fs.existsSync(at(...p));
 const read = (...p) => fs.readFileSync(at(...p), "utf8");
@@ -23,6 +29,7 @@ const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what
 for (const d of ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "Work/Inner"]) fs.mkdirSync(at(d), { recursive: true });
 for (const n of ["alpha.txt", "beta.txt", "gamma.md", "file 10.txt", "file 2.txt"]) write(`Work/${n}`);
 write("Work/.secret");
+if (WIN) execFileSync("attrib", ["+h", at("Work/.secret")]);
 write("Work/Inner/deep.txt");
 
 const app = await open(path.resolve(binary), [], 4491);
@@ -137,8 +144,8 @@ const tests = {
     await goTo("Work");
     await app.click(await app.row("old.txt"));
     await app.key("Delete");
-    await app.until("gone", () => !has("Work/old.txt") && has(".local/share/Trash/files/old.txt"));
-    await app.click(".place button", "Trash");
+    await app.until("gone", () => !has("Work/old.txt") && (WIN || has(".local/share/Trash/files/old.txt")));
+    await app.click(".place button", BIN);
     await app.click(await app.row("old.txt"));
     await app.click(".strip button", "~Put back");
     await app.until("back", () => has("Work/old.txt"));
@@ -151,18 +158,20 @@ const tests = {
     ok(has("Work/old.txt"), "Enter must mean no");
     await app.key("Shift+Delete");
     await app.click(".dialog button.danger");
-    await app.until("deleted", () => !has("Work/old.txt") && !has(".local/share/Trash/files/old.txt"));
+    await app.until("deleted", () => !has("Work/old.txt") && (WIN || !has(".local/share/Trash/files/old.txt")));
     await quiet();
   },
   async "compress and extract"() {
     await goTo("Work");
     await app.right(await app.row("Inner"));
     await menu("Compress…");
-    await app.click(".choices button", "~.tar.zst");
+    const packed = WIN ? "Inner.zip" : "Inner.tar.zst";
+    await app.click(".choices button", `~${packed.slice(5)}`);
     await app.click(".dialog button.main");
-    await app.until("archive", () => has("Work/Inner.tar.zst"));
-    ok(execFileSync("tar", ["--zstd", "-tf", at("Work/Inner.tar.zst")]).toString().includes("Inner/deep.txt"), "the system's own tar reads it");
-    await app.right(await app.row("Inner.tar.zst"));
+    await app.until("archive", () => has("Work", packed));
+    const list = WIN ? execFileSync("C:\\Windows\\System32\\tar.exe", ["-tf", at("Work", packed)]) : execFileSync("tar", ["--zstd", "-tf", at("Work", packed)]);
+    ok(list.toString().includes("Inner/deep.txt"), "the system's own tar reads it");
+    await app.right(await app.row(packed));
     await menu("Extract here");
     await app.until("extracted", () => fs.readdirSync(at("Work")).filter((n) => n.startsWith("Inner")).length === 3);
     await quiet();
@@ -222,7 +231,7 @@ const tests = {
     await goTo("Work");
     await app.right(await app.row("beta.txt"));
     await menu("Checksums…");
-    const want = execFileSync("sha256sum", [at("Work/beta.txt")]).toString().split(" ")[0];
+    const want = createHash("sha256").update(fs.readFileSync(at("Work/beta.txt"))).digest("hex");
     await app.find(".sums dd", want);
     await app.click(".dialog input");
     await app.type(want);
@@ -231,7 +240,75 @@ const tests = {
     await app.find(".dialog p.bad");
     await app.key("Escape");
   },
+  async "read-only and hidden"() {
+    if (!WIN) return "Windows only";
+    write("Work/keep.txt");
+    await goTo("Work");
+    await app.click(await app.row("keep.txt"));
+    await app.key("Alt+Enter");
+    await app.find(".rights h3", "Who can do what");
+    await app.click(".rights .check", "Read-only");
+    await app.until("read-only", () => !(fs.statSync(at("Work/keep.txt")).mode & 0o200));
+    await app.click(".rights .check", "Read-only");
+    await app.until("free again", () => fs.statSync(at("Work/keep.txt")).mode & 0o200);
+    await app.key("Escape");
+  },
+  async "a program asks before it runs"() {
+    if (!WIN) return "Windows only";
+    write("Work/hello.cmd", `@echo ran> "${at("Work/ran.txt")}"\r\n`);
+    await goTo("Work");
+    await app.double(await app.row("hello.cmd"));
+    await app.find(".dialog h2", "~Run");
+    if (process.env.PICTURES) await app.picture(`${process.env.PICTURES}/run-asks.png`);
+    await app.key("Escape");
+    await app.sleep(600);
+    ok(!has("Work/ran.txt"), "Escape means no");
+    await app.double(await app.row("hello.cmd"));
+    await app.click(".dialog .main, .dialog .danger", "Run it");
+    await app.until("it ran", () => has("Work/ran.txt"));
+  },
+  async "files copied here can be pasted elsewhere, and the other way round"() {
+    if (!WIN) return "Windows only";
+    const ps = (c) => execFileSync("powershell.exe", ["-NoProfile", "-STA", "-Command", c]).toString().trim();
+    await goTo("Work");
+    await app.click(await app.row("beta.txt"));
+    await app.key("Ctrl+c");
+    await toast("Copied 1 item");
+    same(ps("(Get-Clipboard -Format FileDropList).FullName"), at("Work/beta.txt"), "what other programs get");
+    write("Documents/from outside.txt");
+    ps(`Set-Clipboard -Path '${at("Documents/from outside.txt")}'`);
+    await app.key("Ctrl+v");
+    await app.until("pasted", () => has("Work/from outside.txt"));
+    await quiet();
+  },
+  async "folders from other programs come here only when asked to"() {
+    if (!WIN) return "Windows only";
+    const ps = (c) => execFileSync("powershell.exe", ["-NoProfile", "-Command", c]).toString().trim();
+    const verb = () => ps(`(Get-Item 'HKCU:\\Software\\Classes\\Directory\\shell' -ErrorAction SilentlyContinue).GetValue('')`);
+    const others = () => ps(`(Get-Process zima-files | Where-Object Id -ne ${app.pid}).Id`);
+    const flip = async () => {
+      await app.click('[aria-label="More"], [aria-label="Menu"]');
+      await menu("Settings");
+      await app.click(".option", "~instead of Explorer");
+      await app.sleep(500);
+      await app.key("Escape");
+    };
+    await flip();
+    same(verb(), "ZimaFiles", "chosen");
+    ps(`Start-Process '${at("Music")}'`);
+    await app.until("a window for the folder", () => others(), 10000);
+    ps(`Stop-Process -Id ${others()}`);
+    await flip();
+    same(verb(), "", "given back");
+  },
+  async "drives are listed and open"() {
+    if (!WIN) return "Windows only";
+    await app.click(".place button", "~C:");
+    await app.row("Windows");
+    ok(!(await app.js(`return document.querySelector('[aria-label="Up"]').disabled === false`)), "nothing above a drive");
+  },
   async "permissions"() {
+    if (WIN) return "Linux only";
     write("Work/run.sh", "#!/bin/sh\n");
     await goTo("Work");
     await app.click(await app.row("run.sh"));
@@ -290,7 +367,7 @@ const tests = {
     await goTo("Work");
     await app.key("F4");
     await app.find(".term .xterm-screen");
-    await app.until("the prompt", () => app.js(`return /\\$/.test(document.querySelector(".term .xterm-rows")?.textContent ?? "")`));
+    await app.until("the prompt", () => app.js(`return ${WIN ? "/>/" : "/\\$/"}.test(document.querySelector(".term .xterm-rows")?.textContent ?? "")`));
     await app.type("cp beta.txt from-terminal.txt");
     await app.key("Enter");
     await app.until("written", () => has("Work/from-terminal.txt"));
@@ -298,6 +375,7 @@ const tests = {
     await app.key("F4");
   },
   async "names that aren't valid text, and very long ones"() {
+    if (WIN) return "Linux only";
     const odd = Buffer.concat([Buffer.from(`${at("Videos")}/caf`), Buffer.from([0xe9]), Buffer.from(".txt")]);
     fs.writeFileSync(odd, "latin");
     const long = `${"n".repeat(250)}.txt`;
@@ -334,8 +412,8 @@ let bad = 0;
 for (const [name, f] of Object.entries(tests)) {
   if (only && !name.includes(only)) continue;
   try {
-    await f();
-    console.log(`ok   ${name}`);
+    const not = await f();
+    console.log(not ? `-    ${name} (${not})` : `ok   ${name}`);
   } catch (e) {
     bad++;
     console.log(`FAIL ${name}\n     ${e.message}`);
