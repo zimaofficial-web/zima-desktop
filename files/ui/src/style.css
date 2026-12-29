@@ -148,7 +148,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .search:focus-within, .search.full { flex-basis: 300px; }
 .search:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
 .search svg { flex: none; }
-.search input { border: 0; background: none; outline: 0; padding: 0; flex: 1; color: var(--text); }
+/* No rounded corners here: they cut the first letter. */
+.search input { border: 0; border-radius: 0; background: none; outline: 0; padding: 0; flex: 1; color: var(--text); }
 .chip { padding: 5px 11px; margin-right: 4px; }
 .chip[aria-pressed="true"] { background: var(--pick); border-color: transparent; }
 .explain { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; }

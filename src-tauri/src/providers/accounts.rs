@@ -270,7 +270,8 @@ pub fn login_command(provider: &str, cli: Option<&Path>, npm: Option<&Path>, own
     }
     steps.push(with_args(&own_cli(provider, own)?));
     // The tools look for `node` on the PATH, where it isn't yet when Node.js was installed after Zima started.
-    let node = npm.parent().map(|dir| format!("set \"PATH={};%PATH%\" & ", dir.display())).unwrap_or_default();
+    let npm = npm.display().to_string();
+    let node = npm.rsplit_once(['\\', '/']).map(|(dir, _)| format!("set \"PATH={dir};%PATH%\" & ")).unwrap_or_default();
     Some(format!("{node}echo Getting the official sign-in tool, about a minute... & {}", steps.join(" && ")))
 }
 
