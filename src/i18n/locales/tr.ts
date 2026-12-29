@@ -1156,6 +1156,8 @@ export const tr: Dictionary = {
   "desk.player.none": "Çalan bir şey yok",
   "desk.onTop": "Pencerelerin üstünde widget'lar",
   "desk.onTopHint": "Kapalı: kartlar masaüstünde, pencerelerinizin arkasında kalır. Açık: her şeyin üstünde durur.",
+  "desk.reveal": "Masaüstünü görmek için duvar kâğıdına tıkla",
+  "desk.revealHint": "Açık pencereleriniz yanlara kayar ve her birinin soluk bir kenarı görünür kalır. Geri getirmek için bir kenara ya da yeniden duvar kâğıdına tıklayın.",
   "desk.tidy": "Düzenle",
   "desk.tidyHint": "Masaüstü simgelerini düzgün bir ızgaraya hizalar.",
   "desk.clean": "Temiz masaüstü",

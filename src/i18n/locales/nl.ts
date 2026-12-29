@@ -1169,6 +1169,8 @@ export const nl: Dictionary = {
   "desk.player.none": "Er speelt niets",
   "desk.onTop": "Widgets boven vensters",
   "desk.onTopHint": "Uit: de kaarten blijven op het bureaublad, achter je vensters. Aan: ze zweven boven alles.",
+  "desk.reveal": "Klik op de achtergrond om het bureaublad te zien",
+  "desk.revealHint": "Je open vensters schuiven naar de zijkanten en van elk blijft een vage rand zichtbaar. Klik op een rand, of nog eens op de achtergrond, om ze terug te halen.",
   "desk.tidy": "Opruimen",
   "desk.tidyHint": "Lijnt de bureaubladpictogrammen uit op een net raster.",
   "desk.clean": "Schoon bureaublad",

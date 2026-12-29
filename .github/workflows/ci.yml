@@ -136,6 +136,10 @@ jobs:
         if: always()
         shell: pwsh
         run: pwsh scripts/windows-desk.ps1 src-tauri/target/debug/zima.exe smoke-out/desk
+      - name: Click the wallpaper, and check the windows slide to the sides and come back
+        if: always()
+        shell: pwsh
+        run: pwsh scripts/windows-aside.ps1 src-tauri/target/debug/zima.exe smoke-out/aside
       - name: Download the ChatGPT, Claude and Gemini sign-in tools the way Zima does, and start them
         if: always()
         shell: pwsh

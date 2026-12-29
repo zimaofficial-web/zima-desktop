@@ -197,6 +197,8 @@ export interface Settings {
   desktopWidgets: boolean;
   /** The desktop cards float above the windows instead of lying behind them. */
   deskOnTop: boolean;
+  /** A click on the empty wallpaper slides the open windows to the sides of the screen (Windows). */
+  deskReveal: boolean;
   /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */
   musicRhythm: "off" | "pulse" | "bounce" | "bar";
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */

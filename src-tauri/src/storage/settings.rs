@@ -243,6 +243,8 @@ pub struct Settings {
     pub desktop_widgets: bool,
     /// The board floats above the windows; otherwise it lies on the desktop, behind them.
     pub desk_on_top: bool,
+    /// A click on the empty wallpaper slides the open windows to the sides (win32/aside.rs).
+    pub desk_reveal: bool,
     /// Dock and Start menu app icons: "original" (the apps' own colours) | "tinted" (in the accent colour).
     pub icon_style: String,
     /// UI typeface across the whole shell: "system" | "rounded" (bundled Nunito) | "classic" | "serif".
@@ -396,6 +398,7 @@ impl Default for Settings {
             apps_on_hover: false,
             desktop_widgets: false,
             desk_on_top: false,
+            desk_reveal: true,
             icon_style: "original".into(),
             ui_font: "system".into(),
             zima_wallpaper: String::new(),

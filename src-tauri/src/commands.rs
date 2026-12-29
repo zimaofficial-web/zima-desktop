@@ -97,6 +97,10 @@ pub fn update_settings(app: AppHandle, state: State<'_, AppState>, mut settings:
     if previous.cover_lock != settings.cover_lock {
         crate::win32::sentinel::set_lock_hotkey(settings.cover_lock);
     }
+    #[cfg(windows)]
+    if previous.desk_reveal != settings.desk_reveal {
+        crate::win32::aside::set_enabled(settings.desk_reveal);
+    }
     if previous.launch_at_login != settings.launch_at_login {
         crate::win32::set_launch_at_login(settings.launch_at_login)?;
     }

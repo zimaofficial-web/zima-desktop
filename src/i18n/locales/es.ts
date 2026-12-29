@@ -1156,6 +1156,8 @@ export const es: Dictionary = {
   "desk.player.none": "No se está reproduciendo nada",
   "desk.onTop": "Widgets sobre las ventanas",
   "desk.onTopHint": "Desactivado: las tarjetas se quedan en el escritorio, detrás de tus ventanas. Activado: flotan por encima de todo.",
+  "desk.reveal": "Clic en el fondo para ver el escritorio",
+  "desk.revealHint": "Tus ventanas abiertas se deslizan a los lados y queda a la vista un borde tenue de cada una. Haz clic en un borde, o de nuevo en el fondo, para traerlas de vuelta.",
   "desk.tidy": "Ordenar",
   "desk.tidyHint": "Alinea los iconos del escritorio en una cuadrícula ordenada.",
   "desk.clean": "Escritorio limpio",

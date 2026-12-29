@@ -556,6 +556,8 @@ pub fn run() {
 
             win32::genie::set_style(&settings.window_animation_style, &settings.window_animation_speed);
             win32::genie::set_title_bar_hook(settings.macos_window_animation);
+            #[cfg(windows)]
+            win32::aside::set_enabled(settings.desk_reveal);
             win32::os::set_eco_setting(settings.eco_mode);
             window_manager::start_hit_testing();
             page_watchdog::start(handle.clone());
@@ -672,6 +674,8 @@ pub fn run() {
 
     app.run(|_app, event| {
         if let RunEvent::ExitRequested { .. } | RunEvent::Exit = event {
+            #[cfg(windows)]
+            win32::aside::set_enabled(false); // the windows that are aside come back first
             if matches!(event, RunEvent::Exit) {
                 win32::exit_log("run loop exit");
                 // Global hooks go before the process: each is removed on the thread that set it.

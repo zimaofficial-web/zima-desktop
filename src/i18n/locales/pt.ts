@@ -1156,6 +1156,8 @@ export const pt: Dictionary = {
   "desk.player.none": "Nada a tocar",
   "desk.onTop": "Widgets acima das janelas",
   "desk.onTopHint": "Desligado: os cartões ficam na área de trabalho, atrás das janelas. Ligado: flutuam acima de tudo.",
+  "desk.reveal": "Clicar no papel de parede para ver a área de trabalho",
+  "desk.revealHint": "Suas janelas abertas deslizam para os lados e uma borda esmaecida de cada uma continua visível. Clique em uma borda, ou de novo no papel de parede, para trazê-las de volta.",
   "desk.tidy": "Organizar",
   "desk.tidyHint": "Alinha os ícones da área de trabalho a uma grade organizada.",
   "desk.clean": "Área de trabalho limpa",

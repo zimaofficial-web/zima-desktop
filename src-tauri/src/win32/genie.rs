@@ -97,6 +97,11 @@ pub fn set_style(s: &str, speed: &str) {
     SPEED_MS.store(speed_ms(speed), Ordering::Relaxed);
 }
 
+/// A length that follows Settings › « Vitesse ».
+pub(super) fn at_speed(ms: u64) -> u64 {
+    ms * SPEED_MS.load(Ordering::Relaxed) as u64 / NORMAL_MS as u64
+}
+
 pub(crate) fn style() -> Style {
     match STYLE.load(Ordering::Relaxed) {
         1 => Style::Pop,
@@ -517,13 +522,13 @@ fn spawn(hwnd: HWND, job: impl FnOnce(HWND) + Send + 'static) {
 /// Turns Windows' own minimize / restore transition off (`false`) or back on for `hwnd`. Never
 /// sleeps: it is re-enabled once the genie has finished, so the animation thread never stalls.
 /// False when Windows refuses (an elevated window, from this non-elevated process).
-fn set_transitions(hwnd: HWND, enabled: bool) -> bool {
+pub(super) fn set_transitions(hwnd: HWND, enabled: bool) -> bool {
     let v = BOOL::from(!enabled);
     unsafe { DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &v as *const BOOL as _, size_of::<BOOL>() as u32) }.is_ok()
 }
 
 /// Visible frame (no invisible resize borders) of a shown window.
-fn visible_bounds(hwnd: HWND) -> Option<Rf> {
+pub(super) fn visible_bounds(hwnd: HWND) -> Option<Rf> {
     let mut r = RECT::default();
     unsafe {
         if IsIconic(hwnd).as_bool() {
@@ -589,7 +594,7 @@ struct Overlay {
 
 /// Visible frame of a shown window inside its thumbnail source (the window rect, invisible borders
 /// included): (x, y, w, h). None while minimized, where that rect is meaningless.
-fn source_frame(source: HWND) -> Option<(f32, f32, f32, f32)> {
+pub(super) fn source_frame(source: HWND) -> Option<(f32, f32, f32, f32)> {
     let mut wr = RECT::default();
     let mut fr = RECT::default();
     unsafe {
@@ -993,12 +998,12 @@ fn on_minimize_click(hwnd: HWND, icon: RECT, kind: MinButton) {
 
 /// A still picture of a screen rectangle in a click-through, top-most layered window: bridges the
 /// frames between the last strip and the restored app's first present.
-struct Freeze {
+pub(super) struct Freeze {
     hwnd: HWND,
 }
 
 impl Freeze {
-    fn capture(area: &Rf) -> Option<Self> {
+    pub(super) fn capture(area: &Rf) -> Option<Self> {
         use windows::Win32::Foundation::{POINT, SIZE};
         use windows::Win32::Graphics::Gdi::{
             AC_SRC_OVER, BLENDFUNCTION, BitBlt, CAPTUREBLT, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
@@ -1063,7 +1068,7 @@ impl Freeze {
         }
     }
 
-    fn hold_and_fade(&self, hold: Duration, fade: Duration) {
+    pub(super) fn hold_and_fade(&self, hold: Duration, fade: Duration) {
         use windows::Win32::Graphics::Gdi::{AC_SRC_OVER, BLENDFUNCTION};
         use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
         let start = Instant::now();

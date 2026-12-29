@@ -282,7 +282,7 @@ pub fn capture(app: &AppHandle, trigger: &str) -> Value {
             "monitors": monitors(),
         },
         "state": window_manager::diagnostics(app),
-        "hooks": { "winKey": win_key::diagnostics(), "titleBarMinimizeHook": genie::title_bar_hook_on(), "genieRunning": genie::busy() },
+        "hooks": { "winKey": win_key::diagnostics(), "titleBarMinimizeHook": genie::title_bar_hook_on(), "genieRunning": genie::busy(), "windowsAside": crate::win32::aside::active() },
         "glass": crate::graphics::status(),
         "settings": picked,
         "dockWidgets": layout,

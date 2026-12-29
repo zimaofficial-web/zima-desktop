@@ -1304,6 +1304,11 @@ function AppearanceTab({ s }: { s: Settings }) {
             <Toggle label={t("desk.onTop")} checked={s.deskOnTop ?? false} onChange={(v) => update((x) => ({ ...x, deskOnTop: v }))} />
           </Row>
         )}
+        {IS_WINDOWS && (
+          <Row label={t("desk.reveal")} hint={t("desk.revealHint")}>
+            <Toggle label={t("desk.reveal")} checked={s.deskReveal ?? true} onChange={(v) => update((x) => ({ ...x, deskReveal: v }))} />
+          </Row>
+        )}
         <Row label={t("sysmenu.clear")} hint={t("settings.clearHint")}>
           <Toggle label={t("sysmenu.clear")} checked={s.clearMode} onChange={(v) => update((x) => ({ ...x, clearMode: v }))} />
         </Row>
@@ -2683,6 +2688,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   instantOpenApps: [],
   desktopWidgets: false,
   deskOnTop: false,
+  deskReveal: true,
   iconStyle: "original",
   uiFont: "system",
   glassBulge: true,
