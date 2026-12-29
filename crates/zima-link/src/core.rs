@@ -30,6 +30,8 @@ pub fn features_of(kind: &str) -> Vec<&'static str> {
 }
 /// A pairing code is shown this long (the pairing it makes never expires).
 pub const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
+/// Pairing attempts one shown code answers; then it goes, so nobody on the network can try them all.
+pub const CODE_TRIES: u32 = 10;
 const MAX_CLIPBOARD: usize = 1 << 20;
 
 /// Where Link keeps its state: Zima's database in the app, memory in tests.
@@ -118,7 +120,8 @@ pub struct Link {
     kind: String,
     devices: Mutex<Vec<TrustedDevice>>,
     nearby: Mutex<HashMap<String, (Nearby, Vec<SocketAddr>)>>,
-    pairing: Mutex<Option<(String, Instant)>>,
+    /// The code on show, when it appeared, and the attempts it has answered.
+    pairing: Mutex<Option<(String, Instant, u32)>>,
     inbox: PathBuf,
     on_event: Box<dyn Fn(Event) + Send + Sync>,
     port: Mutex<u16>,
@@ -230,7 +233,7 @@ impl Link {
     pub fn show_code(&self) -> String {
         let n = u32::from_le_bytes(wire::generate_keypair().0[..4].try_into().unwrap()) % 1_000_000;
         let code = format!("{n:06}");
-        *self.pairing.lock() = Some((code.clone(), Instant::now()));
+        *self.pairing.lock() = Some((code.clone(), Instant::now(), 0));
         code
     }
 
@@ -241,7 +244,24 @@ impl Link {
     pub fn current_code(&self) -> Option<String> {
         let mut p = self.pairing.lock();
         match &*p {
-            Some((code, at)) if at.elapsed() < CODE_LIFETIME => Some(code.clone()),
+            Some((code, at, _)) if at.elapsed() < CODE_LIFETIME => Some(code.clone()),
+            _ => {
+                *p = None;
+                None
+            }
+        }
+    }
+
+    /// The code for one incoming attempt. Every attempt counts, also one that breaks off: the other side can tell from our
+    /// answer whether its guess was right.
+    fn code_for_attempt(&self) -> Option<String> {
+        let code = self.current_code()?;
+        let mut p = self.pairing.lock();
+        match &mut *p {
+            Some((_, _, tries)) if *tries < CODE_TRIES => {
+                *tries += 1;
+                Some(code)
+            }
             _ => {
                 *p = None;
                 None
@@ -498,7 +518,7 @@ impl Link {
     }
 
     fn serve(&self, stream: TcpStream) -> io::Result<()> {
-        let mut s = wire::accept(stream, &self.identity.private, || self.current_code())?;
+        let mut s = wire::accept(stream, &self.identity.private, || self.code_for_attempt())?;
         let pairing = s.mode == Mode::Pairing;
         if !pairing && !self.devices.lock().iter().any(|d| d.public_key == hex::encode(s.remote_key)) {
             return Err(io::Error::other("refused: not a paired device"));

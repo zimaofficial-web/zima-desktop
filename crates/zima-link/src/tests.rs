@@ -136,6 +136,22 @@ fn a_wrong_code_or_no_code_does_not_pair() {
 }
 
 #[test]
+fn a_code_goes_after_too_many_wrong_guesses() {
+    let a = node("A");
+    let b = node("B");
+    let code = b.link.show_code();
+    let wrong = if code == "000000" { "111111" } else { "000000" };
+    for _ in 0..super::core::CODE_TRIES {
+        assert!(a.link.pair(&b.addr.to_string(), wrong).is_err());
+    }
+    assert!(a.link.pair(&b.addr.to_string(), &code).is_err(), "the right code no longer works");
+    assert!(b.link.current_code().is_none() && b.link.devices().is_empty());
+    // A new code works again.
+    let code = b.link.show_code();
+    assert!(a.link.pair(&b.addr.to_string(), &code).is_ok());
+}
+
+#[test]
 fn pairing_survives_a_restart_and_unpaired_devices_are_refused() {
     let a = node("A");
     let b_store = Arc::new(MemStore::default());
