@@ -1,19 +1,27 @@
 # Zima Desktop
 
 A floating dock and launcher for your desktop: pinned and open apps, search, music, calendar, system stats, volume
-and clock in one liquid-glass bar. Part of Zima, with the Zima launcher on Android and the Zima OS gateway.
+and clock in one liquid-glass bar, and cards for your desktop. Part of Zima, with the Zima launcher on Android.
 
 | Windows 10/11 (8.1 experimental) | macOS 10.15 Catalina and later | Linux |
 |---|---|---|
 | Full dock | Early preview | Early preview |
 
-**⬇ Download for Windows: the newest installer](https://github.com/zimaofficial-web/zima-downloads)** · [how to install](#download)
+**⬇ [Download Zima](https://github.com/zimaofficial-web/zima-downloads)** for Windows, Linux and Android · [how to install](#download)
 
 **✉ [Join the Zima waiting list](https://forms.gle/w9U9NefZxMAjWBdCA)**: be among the first to try Zima 1.0, or sign up to test it
-before release. The waiting list opens on 14 December.
+before release.
 
 On macOS and Linux the dock opens, draws and searches your apps, and some features are still Windows-only
 (see [What works where](#what-works-where)).
+
+**New in 1.1.15: cards on your desktop (Windows).** A large clock, a month, your photos, batteries (this PC and a linked
+phone), processor and memory, weather, and a player with lyrics. They lie on the desktop, behind your windows. Icons
+in their way move to the left edge by themselves and go back afterwards; *Clean desktop* hides them all. Settings ›
+Appearance › **Desktop widgets**, then **+** at the bottom of the desktop.
+
+**New: Zima Files.** A file manager for Windows and Linux, as an app of its own: tabs, split view, search in plain
+words, what takes the space, duplicates, archives and undo ([what it does, and what it doesn't yet](docs/files/README.md)).
 
 **New: Zima Link.** Pair your computers in Settings › Devices, then drop files on a device or send it your
 clipboard, end-to-end encrypted, on Windows, macOS and Linux. A paired device stays paired until you remove it:
@@ -65,7 +73,7 @@ speakers are, about 30 times a second; nothing is recorded or stored. Slower in 
 
 ## Download
 
-The public [zima-downloads](https://github.com/zimaofficial-web/zima-downloads) repository has the newest installer. This repository, with the code, is private.
+The public [zima-downloads](https://github.com/zimaofficial-web/zima-downloads) repository has the newest installer. This repository holds the code.
 
 ### Windows
 
@@ -151,6 +159,8 @@ shasum -a 256 Zima_*
 | Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
+| Cards on the desktop, sound bars, the icons making room | Yes | Not yet | Not yet |
+| Zima Files, the file manager (a separate app) | Yes | Not yet | Yes |
 | Zima Link: pair devices, send files and the clipboard | Yes | Yes | Yes |
 | Zima Link: ring a lost Android phone | Yes | Yes | Yes |
 | Phone tile: phone battery, screenshot to phone | Yes | Yes | Yes (needs grim or gnome-screenshot) |
