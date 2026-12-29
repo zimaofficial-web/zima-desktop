@@ -27,6 +27,14 @@ export function when(seconds: number): string {
   if (days === 1) return `Yesterday, ${time.format(d)}`;
   return d.getFullYear() === new Date().getFullYear() ? `${sameYear.format(d)}, ${time.format(d)}` : date.format(d);
 }
+/** The dates a search understood: "photos from this month" → "since Nov 29". */
+export function dates(after: number | null, before: number | null): string[] {
+  const on = (s: number): string => {
+    const d = new Date(s * 1000);
+    return (d.getFullYear() === new Date().getFullYear() ? sameYear : date).format(d);
+  };
+  return [...(after === null ? [] : [`since ${on(after)}`]), ...(before === null ? [] : [`before ${on(before)}`])];
+}
 export const whenFull = (seconds: number): string => (seconds ? full.format(new Date(seconds * 1000)) : "Unknown");
 
 export function left(seconds: number): string {

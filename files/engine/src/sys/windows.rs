@@ -223,6 +223,10 @@ pub fn lstat(path: &Path) -> Result<Meta> {
 pub fn stat(path: &Path) -> Result<Meta> {
     look(path, FILE_FLAG_BACKUP_SEMANTICS).map_err(|e| Error::from(e).at(path))
 }
+/// May this person delete it? Opening it for that asks Windows the very question, and changes nothing.
+pub fn may_delete(path: &Path) -> Result<()> {
+    open(path, DELETE | FILE_READ_ATTRIBUTES, ALL, OPEN_EXISTING, SELF).map(drop).map_err(|e| Error::from(e).at(path))
+}
 
 // ------------------------------------------------------------------------------------------------------- folders
 

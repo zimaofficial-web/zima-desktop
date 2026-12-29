@@ -301,6 +301,9 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 @media (max-width: 720px) { .sidebar { width: 172px; } .fileview:not(.places) { --cols: minmax(120px, 1fr) 80px; } .fileview:not(.places) .c-when { display: none !important; } .side { display: none; }
   .crumbs > span:not(:nth-last-child(-n+2)) { display: none; } .search { flex-basis: 110px; min-width: 70px; } .status > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .filter input { width: 110px; } }
 .two .fileview:not(.places) { --cols: minmax(120px, 1fr) 80px 150px; } .two .fileview .c-type { display: none !important; } .two .fileview.places { --cols: minmax(120px, 1fr) minmax(80px, 1fr) 76px 146px; }
+/* Two folders in a small window: each says where it is, without the first letter of the folders above it, and the
+   search is its button until it is used. */
+@media (max-width: 1100px) { .two .crumbs > span:not(:last-child), .two .crumbs > span:last-child > svg { display: none; } .two .search:not(.full):not(:focus-within) { flex: 0 0 34px; min-width: 34px; padding-right: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition: none !important; } }
 
 .broken { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }

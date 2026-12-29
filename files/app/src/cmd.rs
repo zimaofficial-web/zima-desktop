@@ -592,10 +592,10 @@ pub async fn search(app: S<'_>, text: String, hidden: bool, inside: Option<Strin
     let ix = app.index.get();
     work(move || {
         let q = parse(&text);
-        let explain = q.explain();
+        let explain = q.explain(); // the dates go as they are: the window writes them the person's way
         let covered = dir.as_ref().is_none_or(|d| d.starts_with(paths::home()));
         let found: Option<index::Found> = ix.filter(|_| covered && q.contents.is_none() && !q.is_empty()).map(|i| i.search(&q, limit.min(5000), hidden, dir.as_deref()));
-        Ok(json!({ "found": found, "explain": explain }))
+        Ok(json!({ "found": found, "explain": explain, "after": q.after, "before": q.before }))
     })
     .await
 }

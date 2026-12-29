@@ -7,7 +7,7 @@ import { api, BIN, WIN, on, readable, say, type Folder, type Look, type Row, typ
 import { confirm, note as dialog, properties, settings } from "./dialogs";
 import { dropOn } from "./dnd";
 import { FileView } from "./FileView";
-import { items, number, size, when } from "./format";
+import { dates, items, number, size, when } from "./format";
 import { menuAt, openMenu, type Item } from "./Menu";
 import { Content } from "./Preview";
 import { howMany, listSource, NONE, useFolder, type Selected, type Source } from "./source";
@@ -358,9 +358,10 @@ function SearchPane({ pane, at }: { pane: P; at: { text: string; inside: string 
       try {
         const r = await api.search(at.text, hidden, at.inside, 5000);
         if (over) return;
+        const explain = [...r.explain, ...dates(r.after, r.before)];
         if (r.found) {
           setRows(r.found.rows);
-          return setSt({ busy: false, total: r.found.total, ms: r.found.ms, explain: r.explain, bad: "" });
+          return setSt({ busy: false, total: r.found.total, ms: r.found.ms, explain, bad: "" });
         }
         // No index (switched off, or not ready yet): read the drive now.
         const got = new Map<string, Row>();
@@ -370,7 +371,7 @@ function SearchPane({ pane, at }: { pane: P; at: { text: string; inside: string 
           if (h.job !== job) return;
           h.rows.forEach((x) => got.set(x.id, x));
           setRows([...got.values()]);
-          setSt((x) => ({ ...x, total: got.size, explain: r.explain }));
+          setSt((x) => ({ ...x, total: got.size, explain }));
         };
         setRows([]);
         off = on("hits", take);
@@ -379,7 +380,7 @@ function SearchPane({ pane, at }: { pane: P; at: { text: string; inside: string 
         if (over) return void api.jobCancel(job).catch(() => {});
         const j = await track(job);
         job = 0;
-        if (!over) setSt({ busy: false, total: got.size, ms: j.elapsedMs, explain: r.explain, bad: j.state === "failed" ? (j.error?.message ?? "") : "" });
+        if (!over) setSt({ busy: false, total: got.size, ms: j.elapsedMs, explain, bad: j.state === "failed" ? (j.error?.message ?? "") : "" });
       } catch (e) {
         if (!over) setSt({ busy: false, total: 0, ms: null, explain: [], bad: say(e) });
       }

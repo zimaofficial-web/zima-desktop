@@ -397,7 +397,9 @@ fn put_here(ctl: &Ctl, list: &[PathBuf]) -> Result<Outcome> {
             suits(p)?;
             match send(ctl, std::slice::from_ref(p)).remove(&key(p)) {
                 Some(Fate::Gone(at)) => Ok(at),
-                Some(Fate::WouldVanish) => Err(no_bin(p)),
+                // Windows also leaves the bin aside for something this person may not delete: then « for good » is no way
+                // out either, and the real reason is said.
+                Some(Fate::WouldVanish) => Err(sys::may_delete(p).err().unwrap_or_else(|| no_bin(p))),
                 Some(Fate::Failed(c)) => Err(from_windows(c, p)),
                 None => {
                     ctl.check()?;
