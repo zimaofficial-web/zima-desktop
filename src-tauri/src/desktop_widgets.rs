@@ -86,9 +86,10 @@ pub async fn desktop_widgets(app: AppHandle, on: bool, top: bool) -> Result<bool
                 let _ = w.destroy();
             }
             // No cards any more: the desktop icons that made room for them go back.
-            let _ = tauri::async_runtime::spawn_blocking(|| crate::desktop_room::make_room(Vec::new(), Vec::new(), crate::desktop_icons::whole_desktop())).await;
+            let _ = tauri::async_runtime::spawn_blocking(crate::desktop_room::all_back).await;
             return Ok(false);
         }
+        crate::desktop_room::board_shown();
         if let Some(w) = app.get_webview_window(LABEL) {
             app.run_on_main_thread(move || crate::win32::window_manager::show_no_activate(&w)).map_err(|e| e.to_string())?;
             return Ok(true);

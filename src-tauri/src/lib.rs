@@ -125,6 +125,14 @@ pub struct AppState {
     pub settings: RwLock<Settings>,
 }
 
+/// The user quits Zima. Its cards go, so the desktop icons that made room for them go back first. Not when a newer
+/// version's installer or Windows closes Zima: the cards are back a moment later.
+pub fn quit_for_user(app: &AppHandle, reason: &str) {
+    #[cfg(windows)]
+    desktop_room::all_back();
+    restore_and_quit(app, reason);
+}
+
 /// Restore the native taskbar and exit the process.
 pub fn restore_and_quit(app: &AppHandle, reason: &str) {
     win32::exit_log(&format!("quit: {reason}"));
@@ -138,7 +146,7 @@ pub fn restore_and_quit(app: &AppHandle, reason: &str) {
 /// are left as they are, so the next start is the usual Zima (it used to switch the taskbar to « Keep » for good, and
 /// the bar then sat above the Windows taskbar on every start).
 fn emergency_restore(app: &AppHandle) {
-    restore_and_quit(app, "Ctrl+Alt+Shift+R (emergency)");
+    quit_for_user(app, "Ctrl+Alt+Shift+R (emergency)");
 }
 
 fn tray_menu(app: &AppHandle, lang: Lang) -> tauri::Result<Menu<tauri::Wry>> {
@@ -165,7 +173,7 @@ fn build_tray(app: &AppHandle, lang: Lang) -> tauri::Result<()> {
                 }
             }
             "restore" => emergency_restore(app),
-            "quit" => restore_and_quit(app, "tray menu « Quitter »"),
+            "quit" => quit_for_user(app, "tray menu « Quit »"),
             _ => {}
         })
         .build(app)?;

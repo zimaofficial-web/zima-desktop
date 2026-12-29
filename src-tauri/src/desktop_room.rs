@@ -147,12 +147,29 @@ pub fn pass(now: &[Icon], auto: bool, aside: &Aside, grid: Grid, cards: &[Area],
 mod win {
     use super::*;
     use crate::win32::desktop_icons::{rearrange, settled};
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::ScreenToClient;
 
     static ONE_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
     static ASKED: AtomicUsize = AtomicUsize::new(0);
+    /// No board (turned off, or Zima is quitting): a last word from its page must not move the icons again.
+    static NO_BOARD: AtomicBool = AtomicBool::new(false);
+
+    /// The board is shown.
+    pub fn board_shown() {
+        NO_BOARD.store(false, Ordering::SeqCst);
+    }
+
+    pub fn board_gone() -> bool {
+        NO_BOARD.load(Ordering::SeqCst)
+    }
+
+    /// No cards any more: every icon goes back.
+    pub fn all_back() {
+        NO_BOARD.store(true, Ordering::SeqCst);
+        make_room(Vec::new(), Vec::new(), crate::desktop_icons::whole_desktop());
+    }
 
     fn file() -> std::path::PathBuf {
         crate::storage::db::data_dir().join("desktop_aside.json")
@@ -163,7 +180,7 @@ mod win {
     }
 
     /// Moves the icons for these cards (screen px). No cards: every icon goes back.
-    pub fn make_room(cards: Vec<Area>, busy: Vec<Area>, screen: Area) {
+    pub(super) fn make_room(cards: Vec<Area>, busy: Vec<Area>, screen: Area) {
         let mine = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
         let _one = ONE_AT_A_TIME.lock();
         // The taskbar going or coming writes every icon's old place back for a few seconds: after that, and once more if
@@ -214,18 +231,21 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::make_room;
+pub use win::{all_back, board_shown};
 
 /// The board tells where its cards are, in screen pixels from its own corner, and what the dock covers for good.
 #[tauri::command]
 pub async fn desk_make_room(window: tauri::WebviewWindow, cards: Vec<[i32; 4]>, busy: Vec<[i32; 4]>) -> Result<(), String> {
     #[cfg(windows)]
     {
+        if win::board_gone() {
+            return Ok(());
+        }
         let at = window.outer_position().map_err(|e| e.to_string())?;
         let size = window.outer_size().map_err(|e| e.to_string())?;
         let on_screen = move |r: Vec<[i32; 4]>| r.into_iter().take(64).map(|[l, t, r, b]| (l + at.x, t + at.y, r + at.x, b + at.y)).collect::<Vec<_>>();
         let screen = (at.x, at.y, at.x + size.width as i32, at.y + size.height as i32);
-        tauri::async_runtime::spawn_blocking(move || make_room(on_screen(cards), on_screen(busy), screen)).await.map_err(|e| e.to_string())
+        tauri::async_runtime::spawn_blocking(move || win::make_room(on_screen(cards), on_screen(busy), screen)).await.map_err(|e| e.to_string())
     }
     #[cfg(not(windows))]
     {

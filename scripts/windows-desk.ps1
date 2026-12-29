@@ -1,6 +1,7 @@
 # Desktop cards test (CI): shows the board on a debug Zima and checks that it lies behind an ordinary window, leaves the
 # keyboard alone, and is still there after Win+D; that a desktop icon under a card moves to the left edge and comes back
-# once the cards are off; and that the board follows another resolution. Prints a small picture of each step in the log.
+# when Zima is quit and once the cards are off; and that the board follows another resolution. Prints a small picture of
+# each step in the log.
 # Usage: pwsh scripts/windows-desk.ps1 <zima.exe> <output folder>
 param([string]$Exe, [string]$Out)
 $ErrorActionPreference = "Stop"
@@ -32,6 +33,8 @@ function Area { $r = New-Object Zima.De+RECT; [void][Zima.De]::WorkArea(0x30, 0,
 function Board { $r = New-Object Zima.De+RECT; [void][Zima.De]::GetWindowRect($board, [ref]$r); "$($r.L),$($r.T),$($r.R),$($r.B)" }
 function Icons { & $Exe --probe-icons | ForEach-Object { if ($_ -match '^ICON (-?\d+) (-?\d+) (.*)$') { [pscustomobject]@{ X = [int]$Matches[1]; Y = [int]$Matches[2]; Name = $Matches[3] } } } }
 function Mine { Icons | Where-Object Name -eq $icon.Name }
+function Home0($now) { [Math]::Abs($now.X - $home0.X) -lt 40 -and [Math]::Abs($now.Y - $home0.Y) -lt 40 }
+Add-Type -Namespace Zima -Name Kb -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);'
 # One icon goes where the weather card will be.
 $icon = Icons | Where-Object Name -like "*.lnk" | Select-Object -Last 1
 if (-not $icon) { $icon = Icons | Select-Object -Last 1 }
@@ -99,6 +102,21 @@ else {
   }
 }
 if ($p.HasExited) { $fail += "Zima ended" }
+else {
+  # The user quits (Ctrl+Alt+Shift+R does the same as Quit in the menu): the cards go, so the icon goes back.
+  foreach ($k in 0x11, 0x12, 0x10, 0x52) { [Zima.Kb]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
+  foreach ($k in 0x52, 0x10, 0x12, 0x11) { [Zima.Kb]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
+  if (-not $p.WaitForExit(25000)) { $fail += "Ctrl+Alt+Shift+R didn't close Zima" }
+  Start-Sleep -Seconds 4; $now = Mine
+  Write-Host "Zima quit: the icon is at $($now.X),$($now.Y)"
+  if (-not (Home0 $now)) { $fail += "the desktop icon didn't go back when Zima was quit" }
+  Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+  # The next start makes room again.
+  $p = Start-Process -FilePath $Exe -PassThru -RedirectStandardError (Join-Path $Out "zima-errors-1.txt")
+  foreach ($i in 1..40) { Start-Sleep -Seconds 1; $now = Mine; if ($now.X -le 300) { break } }
+  Write-Host "Zima started again: the icon is at $($now.X),$($now.Y)"
+  if ($now.X -gt 300) { $fail += "the desktop icon didn't make room at the next start" }
+}
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 $form.Dispose()
 # The cards are off at the next start: the icon goes back where it was.
@@ -106,14 +124,14 @@ Remove-Item Env:ZIMA_PROBE_DESK
 $p = Start-Process -FilePath $Exe -PassThru -RedirectStandardError (Join-Path $Out "zima-errors-2.txt")
 $note = Join-Path $env:APPDATA "zima\desktop_aside.json"
 Write-Host "noted: $(Get-Content $note -Raw -ErrorAction SilentlyContinue)"
-foreach ($i in 1..30) { Start-Sleep -Seconds 1; $now = Mine; if ([Math]::Abs($now.X - $home0.X) -lt 40 -and [Math]::Abs($now.Y - $home0.Y) -lt 40) { break } }
+foreach ($i in 1..30) { Start-Sleep -Seconds 1; $now = Mine; if (Home0 $now) { break } }
 Write-Host "cards off: the icon is at $($now.X),$($now.Y)"
-if ([Math]::Abs($now.X - $home0.X) -ge 40 -or [Math]::Abs($now.Y - $home0.Y) -ge 40) { $fail += "the desktop icon didn't go back (still noted: $(Get-Content $note -Raw -ErrorAction SilentlyContinue))" }
+if (-not (Home0 $now)) { $fail += "the desktop icon didn't go back (still noted: $(Get-Content $note -Raw -ErrorAction SilentlyContinue))" }
 # It stays there: nothing writes its old place back later.
 Start-Sleep -Seconds 5; $now = Mine
 if ([Math]::Abs($now.X - $home0.X) -ge 40) { $fail += "the desktop icon left its place again" }
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-Get-Content (Join-Path $Out "zima-errors.txt"), (Join-Path $Out "zima-errors-2.txt") -ErrorAction SilentlyContinue | Select-Object -Last 20 | ForEach-Object { Write-Host "zima: $_" }
+Get-Content (Join-Path $Out "zima-errors.txt"), (Join-Path $Out "zima-errors-1.txt"), (Join-Path $Out "zima-errors-2.txt") -ErrorAction SilentlyContinue | Select-Object -Last 20 | ForEach-Object { Write-Host "zima: $_" }
 $fail | ForEach-Object { Write-Host "FAIL $_" }
 if ($fail.Count -gt 0) { exit 1 }
 Write-Host "desktop cards: ok"

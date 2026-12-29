@@ -140,7 +140,7 @@ pub fn restore_after_zima() {
             crate::win32::desktop_icons::settled();
         }
         if aside {
-            crate::desktop_room::make_room(Vec::new(), Vec::new(), win::whole_desktop());
+            crate::desktop_room::all_back();
         }
         if !moved.is_empty() {
             if let Some(now) = crate::win32::desktop_icons::named_positions() {

@@ -223,7 +223,7 @@ pub fn set_taskbar_mode(app: AppHandle, state: State<'_, AppState>, mode: String
 
 #[tauri::command]
 pub fn restore_taskbar_and_quit(app: AppHandle) {
-    crate::restore_and_quit(&app, "Restaurer la barre des tâches et quitter (dock menu / tray card)");
+    crate::quit_for_user(&app, "Restore the taskbar and quit (dock menu / tray card)");
 }
 
 /// Show the picker / settings window, creating it on demand. Async on purpose: creating a window
