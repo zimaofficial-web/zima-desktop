@@ -1106,8 +1106,10 @@ pub fn show_no_activate(window: &WebviewWindow) {
         let hwnd = HWND(raw.0 as *mut core::ffi::c_void);
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let level = if window.label() == crate::desktop_widgets::LABEL { crate::desktop_widgets::level() } else { HWND_TOPMOST };
-            let _ = SetWindowPos(hwnd, Some(level), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if window.label() == crate::desktop_widgets::LABEL {
+                return crate::desktop_widgets::place(hwnd);
+            }
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 }
@@ -1682,6 +1684,9 @@ pub fn start_fullscreen_watch(app: AppHandle) {
                     }
                 }
                 let dock_hwnd = HWND(cached_hwnd as *mut core::ffi::c_void);
+                if foreground_changed || last_housekeeping.elapsed() >= HOUSEKEEPING_EVERY {
+                    crate::desktop_widgets::keep_on_desktop(&app);
+                }
 
                 if last_housekeeping.elapsed() >= HOUSEKEEPING_EVERY {
                     last_housekeeping = Instant::now();

@@ -16,11 +16,41 @@ pub const LABEL: &str = "desk";
 #[cfg(windows)]
 static ON_TOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Where the board belongs among the windows.
+/// Puts the board where it belongs among the windows: above them all, or right above the desktop. `HWND_BOTTOM` would
+/// put it under the desktop's own window, where nobody sees it. « Show desktop » raises that window over the board and
+/// lowers it again, so the watcher calls this whenever another window comes to the front.
 #[cfg(windows)]
-pub fn level() -> windows::Win32::Foundation::HWND {
-    use windows::Win32::UI::WindowsAndMessaging::{HWND_BOTTOM, HWND_TOPMOST};
-    if ON_TOP.load(std::sync::atomic::Ordering::SeqCst) { HWND_TOPMOST } else { HWND_BOTTOM }
+pub fn place(board: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetWindowPos, WS_EX_TOPMOST,
+    };
+    let topmost = |w| unsafe { GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 };
+    let after = if ON_TOP.load(std::sync::atomic::Ordering::SeqCst) {
+        HWND_TOPMOST
+    } else if topmost(board) {
+        HWND_NOTOPMOST // it was above them all until now; the next reminder brings it down to the desktop
+    } else {
+        let Some(desktop) = crate::desktop_icons::desktop_window() else { return };
+        match unsafe { GetWindow(desktop, GW_HWNDPREV) } {
+            Ok(above) if above == board => return,
+            // Behind a window that is always on top, the board would become one too.
+            Ok(above) if !topmost(above) => above,
+            _ => HWND_TOP,
+        }
+    };
+    let _ = unsafe { SetWindowPos(board, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
+}
+
+/// The watcher's reminder: the board, when it lies on the desktop, back right above it.
+#[cfg(windows)]
+pub fn keep_on_desktop(app: &AppHandle) {
+    if ON_TOP.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if let Some(Ok(raw)) = app.get_webview_window(LABEL).filter(|w| w.is_visible().unwrap_or(false)).map(|w| w.hwnd()) {
+        place(windows::Win32::Foundation::HWND(raw.0));
+    }
 }
 
 /// Show or hide the desktop-widgets board, above the windows (`top`) or behind them. Returns whether it is now on.

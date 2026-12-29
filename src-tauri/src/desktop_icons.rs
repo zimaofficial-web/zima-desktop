@@ -90,6 +90,9 @@ fn read_moved() -> Moved {
 }
 
 #[cfg(windows)]
+pub(crate) use win::desktop_window;
+
+#[cfg(windows)]
 pub(crate) fn tidy() -> Result<(), String> {
     use crate::win32::desktop_icons::named_positions;
     let list = win::desktop_listview().ok_or("the Windows desktop could not be found")?;
@@ -158,7 +161,7 @@ mod tests {
 #[cfg(windows)]
 mod win {
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, FindWindowW, IsWindowVisible, SendMessageW, WM_COMMAND};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, FindWindowW, GA_ROOT, GetAncestor, IsWindowVisible, SendMessageW, WM_COMMAND};
     use windows::core::{BOOL, w};
 
     // Desktop ListView "Arrange" message and flag, and the shell verb that toggles icon visibility.
@@ -190,6 +193,12 @@ mod win {
             let _ = EnumWindows(Some(find), LPARAM(&mut view as *mut Option<HWND> as isize));
             view
         }
+    }
+
+    /// The top-level window that draws the desktop and its icons.
+    pub fn desktop_window() -> Option<HWND> {
+        let root = unsafe { GetAncestor(desktop_defview()?, GA_ROOT) };
+        (!root.is_invalid()).then_some(root)
     }
 
     /// The `SysListView32` inside `SHELLDLL_DefView` that actually holds the icons.
