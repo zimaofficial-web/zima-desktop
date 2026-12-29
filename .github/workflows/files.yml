@@ -1,0 +1,56 @@
+name: files
+# Zima Files, the file manager: engine tests, the packages, and the finished app driven by a robot in a real window.
+on:
+  push:
+    branches: ["**"]
+    paths: ["files/**", ".github/workflows/files.yml", "package-lock.json"]
+  workflow_dispatch:
+concurrency:
+  group: files-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  linux:
+    # The oldest system with the libraries needed: a program built there runs on newer ones too.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: files }
+      - name: Libraries and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm file webkit2gtk-driver xvfb openbox xdotool imagemagick dbus-x11 gvfs gvfs-backends libglib2.0-bin fonts-dejavu-core zstd
+      - run: npm ci --ignore-scripts && mkdir pictures
+      - run: npx tsc -p files/ui/tsconfig.json
+      - name: Engine tests, on real files
+        run: files/test.sh
+      - name: Packages (deb, rpm, AppImage)
+        working-directory: files/app
+        run: npx tauri build
+        env: { NO_STRIP: "true" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zima-files-linux
+          path: |
+            files/target/release/bundle/deb/*.deb
+            files/target/release/bundle/rpm/*.rpm
+            files/target/release/bundle/appimage/*.AppImage
+      - name: The package installs and starts
+        run: |
+          sudo apt-get install -y ./files/target/release/bundle/deb/*.deb
+          xvfb-run -a dbus-run-session -- sh -c 'zima-files /usr/share & sleep 8; xdotool search --onlyvisible --name "share – Zima Files"'
+      - name: End to end
+        run: PICTURES=$PWD/pictures xvfb-run -a -s "-screen 0 1280x860x24" dbus-run-session -- sh -c 'openbox & sleep 1; node files/e2e/run.mjs /usr/bin/zima-files'
+        env: { LC_ALL: C.UTF-8 }
+      - name: Dragging and other programs
+        run: PICTURES=$PWD/pictures xvfb-run -a -s "-screen 0 1280x860x24" dbus-run-session -- sh -c 'openbox & sleep 1; sh files/e2e/drag.sh /usr/bin/zima-files'
+        env: { LC_ALL: C.UTF-8 }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: pictures, path: pictures, if-no-files-found: ignore }
