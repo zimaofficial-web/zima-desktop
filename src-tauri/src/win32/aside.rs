@@ -4,7 +4,7 @@
 //! No window is moved: each is minimized behind a live picture of itself (DWM thumbnail), and the picture slides. If Zima
 //! ends in between, the windows are where minimized windows always are, on the taskbar.
 
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::time::{Duration, Instant};
 
@@ -389,7 +389,6 @@ enum Ask {
 }
 
 static WORKER: Lazy<Mutex<Option<Sender<Ask>>>> = Lazy::new(|| Mutex::new(None));
-static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn worker() -> Option<Sender<Ask>> {
     let mut slot = WORKER.lock();
@@ -478,13 +477,7 @@ fn run(asks: Receiver<Ask>) {
                 away = (!now.members.is_empty()).then_some(now);
             }
         }
-        ACTIVE.store(away.is_some(), Ordering::SeqCst);
     }
-}
-
-/// Bug report: whether windows are aside now.
-pub fn active() -> bool {
-    ACTIVE.load(Ordering::SeqCst)
 }
 
 /// Puts the windows back, if any is aside, and waits for it (2 s at most).

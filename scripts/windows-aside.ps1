@@ -26,7 +26,10 @@ function Click($x, $y) { [void][Zima.As]::SetCursorPos($x, $y); Start-Sleep -Mil
 function Edges { $h = [IntPtr]::Zero; while (($h = [Zima.As]::FindWindowEx([IntPtr]::Zero, $h, "ZimaAside", [NullString]::Value)) -ne [IntPtr]::Zero) { $r = New-Object Zima.As+RECT; [void][Zima.As]::GetWindowRect($h, [ref]$r); $r } }
 function App([string]$title, [int]$x, [int]$y, [int]$w, [int]$h, [string]$color) {
   $code = "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$f = New-Object System.Windows.Forms.Form; `$f.Text = '$title'; `$f.StartPosition = 'Manual'; `$f.SetBounds($x, $y, $w, $h); `$f.BackColor = '$color'; [System.Windows.Forms.Application]::Run(`$f)"
-  $p = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile", "-EncodedCommand", ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))
+  # No console, and nothing that hides its first window (« -WindowStyle Hidden » does).
+  $how = New-Object System.Diagnostics.ProcessStartInfo "pwsh", "-NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))"
+  $how.UseShellExecute = $false; $how.CreateNoWindow = $true
+  $p = [System.Diagnostics.Process]::Start($how)
   foreach ($i in 1..60) { $found = [Zima.As]::FindWindow([NullString]::Value, $title); if ($found -ne [IntPtr]::Zero -and [Zima.As]::IsWindowVisible($found)) { break }; Start-Sleep -Milliseconds 250 }
   $script:apps += $p; return $found
 }
@@ -40,12 +43,14 @@ $env:ZIMA_PROBE_DESK = "1"
 $p = Start-Process -FilePath $Exe -PassThru -RedirectStandardError (Join-Path $Out "zima-errors.txt")
 foreach ($i in 1..60) { $board = [Zima.As]::FindWindow([NullString]::Value, "Zima Widgets"); if ($board -ne [IntPtr]::Zero -and [Zima.As]::IsWindowVisible($board)) { break }; Start-Sleep -Milliseconds 500 }
 Start-Sleep -Seconds 5
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Seconds 2 # the console of this test build
 $red = App "red app" 130 60 330 330 "Firebrick"
 $green = App "green app" 520 90 420 300 "SeaGreen"
 $redHome = Rect $red; $greenHome = Rect $green
 $x = 440; $y = 500
 Write-Host "windows at $redHome and $greenHome; under the click: $(Under $x $y)"
 Start-Sleep -Milliseconds 600; Shot "1-before"
+if ((Under $x $y) -ne "SysListView32") { $fail += "the test did not find the wallpaper under its click" }
 Click $x $y
 if (-not (Wait { Gone })) { $fail += "a click on the wallpaper didn't put both windows aside (edges: $(@(Edges).Count))" }
 Start-Sleep -Milliseconds 700; [void][Zima.As]::SetCursorPos(500, 560); Shot "2-aside"
