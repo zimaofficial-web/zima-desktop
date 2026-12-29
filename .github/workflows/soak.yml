@@ -1,11 +1,12 @@
 name: long run
 
-# Zima on a real Windows desktop for 3 hours (scripts/windows-soak.ps1): every night, and by hand from the Actions tab.
+# Zima on a real Windows desktop for 3 hours (scripts/windows-soak.ps1): early every Monday, and by hand from the Actions tab.
 # Catches what only shows after a while: a crash, a dock that dies or empties, a worker that keeps failing, memory
 # that keeps growing.
 on:
   schedule:
-    - cron: "17 2 * * *"
+    # Weekly, not nightly: 3 Windows hours a night used up the account's Actions minutes.
+    - cron: "17 2 * * 1"
   workflow_dispatch:
     inputs:
       minutes:
