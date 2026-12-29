@@ -2,6 +2,7 @@ mod app_icon;
 mod commands;
 mod cover;
 mod desktop_icons;
+mod desktop_room;
 mod desktop_widgets;
 mod diagnostics;
 mod gallery;
@@ -62,6 +63,7 @@ pub fn leave() {
     wallpaper::restore_after_zima();
     lockscreen::restore_after_zima();
     desktop_icons::restore_after_zima();
+    providers::accounts::remove_own_clis();
     let _ = win32::set_launch_at_login(false);
     if let Ok(db) = Db::open() {
         let mut settings = Settings::load(&db);
@@ -83,6 +85,29 @@ pub fn probe_changes(picture: &str) {
         println!("hide {:?}", desktop_icons::set_icons(false));
     }
     println!("tips {:?}", tauri::async_runtime::block_on(lockscreen::set_lock_screen_clean(true)));
+}
+
+/// Development builds, `zima --probe-icons [<name> <x> <y>]`: puts that desktop icon there, then prints every icon's
+/// place (CI).
+#[cfg(debug_assertions)]
+pub fn probe_icons(args: &[String]) {
+    #[cfg(windows)]
+    win32::desktop_icons::probe(args);
+    #[cfg(not(windows))]
+    let _ = args;
+}
+
+/// Development builds, `zima --probe-sign-in`: can the sign-in tools be downloaded and started (CI)?
+#[cfg(debug_assertions)]
+pub fn probe_sign_in() -> bool {
+    #[cfg(windows)]
+    {
+        providers::accounts::probe_sign_in()
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
 }
 
 /// Entry point of the out-of-process taskbar guardian (see win32/guardian.rs).
@@ -255,6 +280,7 @@ pub fn run() {
             desktop_icons::tidy_desktop,
             desktop_icons::desktop_icons_visible,
             desktop_icons::set_desktop_icons,
+            desktop_room::desk_make_room,
             rhythm::music_rhythm,
             link::app::link_overview,
             link::app::link_show_code,

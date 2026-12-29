@@ -26,5 +26,14 @@ fn main() {
         zima_lib::probe_changes(&args[pos + 1]);
         return;
     }
+    #[cfg(debug_assertions)]
+    if let Some(pos) = args.iter().position(|a| a == "--probe-icons") {
+        zima_lib::probe_icons(&args[pos + 1..]);
+        return;
+    }
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == "--probe-sign-in") {
+        std::process::exit(if zima_lib::probe_sign_in() { 0 } else { 1 });
+    }
     zima_lib::run()
 }

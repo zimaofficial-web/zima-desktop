@@ -238,7 +238,7 @@ pub fn simulate(cfg: &PrayerConfig) -> Value {
     let times = vec![at(-500), at(-410), at(-160), at(18), at(150), at(240)];
     let day = |d: NaiveDate| json!({ "date": d.format("%Y-%m-%d").to_string(), "times": times, "iqama": ["+20", "+10", "+10", "+5", "+10"] });
     let today = now.date_naive();
-    let name = if cfg.mosque_name.is_empty() { "Mosquée (simulation)".to_string() } else { cfg.mosque_name.clone() };
+    let name = if cfg.mosque_name.is_empty() { "Mosque (simulation)".to_string() } else { cfg.mosque_name.clone() };
     json!({ "source": "mawaqit", "name": name, "city": cfg.city, "method": cfg.method, "days": [day(today), day(today + ChronoDuration::days(1))], "offline": false })
 }
 

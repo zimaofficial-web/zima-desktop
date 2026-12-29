@@ -31,13 +31,43 @@ export interface DeskCard {
 
 export type DeskLayout = Record<DeskWidgetId, DeskCard>;
 
-/** Keep a dropped card fully on the board, never under the very edge (`margin`). */
-export function clampCard(x: number, y: number, cardW: number, cardH: number, boardW: number, boardH: number, margin = 12): { x: number; y: number } {
-  const maxX = Math.max(margin, boardW - cardW - margin);
-  const maxY = Math.max(margin, boardH - cardH - margin);
+/** What a bar covers of the board on each side, CSS px. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** The strip of the board under Zima's own bar. `always`: only when the bar never slides away (cards stay clear of it);
+ * otherwise also when it comes and goes (the « + » button must not sit where it appears). Nothing when Windows already
+ * keeps that space free: the board ends there. The closed island is small, cards may lie beside it. */
+export function dockInsets(
+  s: { position: string; autoHideDock: boolean; windowOverlap: string; islandTaskbar?: boolean; fullWidth: boolean; dockOffset: number } | null | undefined,
+  barHeight: number,
+  always: boolean,
+): Insets {
+  if (!s) return NO_INSETS;
+  const side = s.position === "left" || s.position === "right";
+  const island = !!s.islandTaskbar && !side;
+  if (s.windowOverlap === "reserve" && !s.autoHideDock) return NO_INSETS;
+  if (always && (island || s.autoHideDock)) return NO_INSETS;
+  // A side bar is thicker (SIDE_SCALE in DockContainer), a full-width one sits flush with its edge.
+  const depth = (side ? barHeight * 1.25 : barHeight) + (s.fullWidth && !side && !island ? 0 : s.dockOffset);
+  const edge = s.position === "top" || side ? (s.position as "top" | "left" | "right") : "bottom";
+  return { ...NO_INSETS, [edge]: Math.round(depth) };
+}
+
+/** Keep a dropped card fully on the board, never under the very edge (`margin`) nor under a bar (`bar`). */
+export function clampCard(x: number, y: number, cardW: number, cardH: number, boardW: number, boardH: number, margin = 12, bar: Insets = NO_INSETS): { x: number; y: number } {
+  const minX = margin + bar.left;
+  const minY = margin + bar.top;
+  const maxX = Math.max(minX, boardW - bar.right - cardW - margin);
+  const maxY = Math.max(minY, boardH - bar.bottom - cardH - margin);
   return {
-    x: Math.min(Math.max(x, margin), maxX),
-    y: Math.min(Math.max(y, margin), maxY),
+    x: Math.min(Math.max(x, minX), maxX),
+    y: Math.min(Math.max(y, minY), maxY),
   };
 }
 

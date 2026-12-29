@@ -42,15 +42,33 @@ pub fn place(board: windows::Win32::Foundation::HWND) {
     let _ = unsafe { SetWindowPos(board, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
 }
 
-/// The watcher's reminder: the board, when it lies on the desktop, back right above it.
+/// The watcher's reminder: the board over the whole free part of the main screen, and, when it lies on the desktop, back
+/// right above it.
 #[cfg(windows)]
 pub fn keep_on_desktop(app: &AppHandle) {
-    if ON_TOP.load(std::sync::atomic::Ordering::SeqCst) {
+    let Some(Ok(raw)) = app.get_webview_window(LABEL).filter(|w| w.is_visible().unwrap_or(false)).map(|w| w.hwnd()) else { return };
+    let board = windows::Win32::Foundation::HWND(raw.0);
+    fit(app, board);
+    if !ON_TOP.load(std::sync::atomic::Ordering::SeqCst) {
+        place(board);
+    }
+}
+
+/// Another resolution, scale or main screen, or a bar that now keeps space for itself: the board takes the new size, and
+/// its page brings every card back inside. It kept its first size before, with cards off the screen or under a bar.
+#[cfg(windows)]
+fn fit(app: &AppHandle, board: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
+    let Some(monitor) = app.primary_monitor().ok().flatten() else { return };
+    let work = monitor.work_area();
+    let want = (work.position.x, work.position.y, work.size.width as i32, work.size.height as i32);
+    let mut now = RECT::default();
+    let read = unsafe { GetWindowRect(board, &mut now) }.is_ok();
+    if !read || want.2 <= 0 || want.3 <= 0 || (now.left, now.top, now.right - now.left, now.bottom - now.top) == want {
         return;
     }
-    if let Some(Ok(raw)) = app.get_webview_window(LABEL).filter(|w| w.is_visible().unwrap_or(false)).map(|w| w.hwnd()) {
-        place(windows::Win32::Foundation::HWND(raw.0));
-    }
+    let _ = unsafe { SetWindowPos(board, None, want.0, want.1, want.2, want.3, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
 }
 
 /// Show or hide the desktop-widgets board, above the windows (`top`) or behind them. Returns whether it is now on.
@@ -67,6 +85,8 @@ pub async fn desktop_widgets(app: AppHandle, on: bool, top: bool) -> Result<bool
             if let Some(w) = app.get_webview_window(LABEL) {
                 let _ = w.destroy();
             }
+            // No cards any more: the desktop icons that made room for them go back.
+            let _ = tauri::async_runtime::spawn_blocking(|| crate::desktop_room::make_room(Vec::new(), Vec::new(), crate::desktop_icons::whole_desktop())).await;
             return Ok(false);
         }
         if let Some(w) = app.get_webview_window(LABEL) {

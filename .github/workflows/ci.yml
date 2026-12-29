@@ -134,6 +134,10 @@ jobs:
         if: always()
         shell: pwsh
         run: pwsh scripts/windows-desk.ps1 src-tauri/target/debug/zima.exe smoke-out/desk
+      - name: Download the ChatGPT, Claude and Gemini sign-in tools the way Zima does, and start them
+        if: always()
+        shell: pwsh
+        run: src-tauri/target/debug/zima.exe --probe-sign-in
       - name: Install, change Windows, upgrade and uninstall, and check everything is put back
         if: always()
         shell: pwsh

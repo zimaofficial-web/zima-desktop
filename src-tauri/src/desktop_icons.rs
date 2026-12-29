@@ -90,7 +90,7 @@ fn read_moved() -> Moved {
 }
 
 #[cfg(windows)]
-pub(crate) use win::desktop_window;
+pub(crate) use win::{desktop_listview, desktop_window, whole_desktop};
 
 #[cfg(windows)]
 pub(crate) fn tidy() -> Result<(), String> {
@@ -127,9 +127,15 @@ pub fn restore_after_zima() {
             let _ = set_icons(true);
         }
         let moved = read_moved();
-        if !moved.is_empty() {
+        let aside = crate::storage::db::data_dir().join("desktop_aside.json").exists();
+        if aside || !moved.is_empty() {
             // The taskbar is just back: Explorer re-flows the icons for a moment.
             std::thread::sleep(std::time::Duration::from_millis(1200));
+        }
+        if aside {
+            crate::desktop_room::make_room(Vec::new(), Vec::new(), win::whole_desktop());
+        }
+        if !moved.is_empty() {
             if let Some(now) = crate::win32::desktop_icons::named_positions() {
                 crate::win32::desktop_icons::place(undo(&moved, &now));
             }
@@ -205,6 +211,13 @@ mod win {
     pub fn desktop_listview() -> Option<HWND> {
         let view = desktop_defview()?;
         unsafe { FindWindowExW(Some(view), None, w!("SysListView32"), None).ok() }
+    }
+
+    /// Every screen together, in screen px.
+    pub fn whole_desktop() -> (i32, i32, i32, i32) {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+        let (x, y, w, h) = unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)) };
+        (x, y, x + w, y + h)
     }
 
     pub fn is_visible(hwnd: HWND) -> bool {

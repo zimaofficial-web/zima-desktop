@@ -1,7 +1,7 @@
 // Desktop-widgets board layout: cards stay on the board, saved layouts merge over the defaults,
 // and unknown / malformed entries are ignored.
 import assert from "node:assert/strict";
-import { DESK_WIDGETS, clampCard, defaultLayout, hasHidden, nextSize, withDefaults } from "../src/lib/deskLayout.ts";
+import { DESK_WIDGETS, clampCard, defaultLayout, dockInsets, hasHidden, nextSize, withDefaults } from "../src/lib/deskLayout.ts";
 
 // Default layout: every known card; clock, music and weather are shown, the rest wait in the menu.
 const def = defaultLayout();
@@ -23,6 +23,20 @@ assert.deepEqual(inside, { x: 500, y: 400 }, "a card already inside is left wher
 // A card bigger than a tiny board still gets a valid (margin) position, never NaN.
 const tiny = clampCard(10, 10, 300, 140, 120, 90);
 assert.ok(Number.isFinite(tiny.x) && Number.isFinite(tiny.y) && tiny.x >= 0 && tiny.y >= 0, "oversized card clamps to a finite spot");
+
+// A bar that stays on screen keeps its strip: cards stop beside it, whichever edge it is on.
+const dock = { position: "bottom", autoHideDock: false, windowOverlap: "float", islandTaskbar: false, fullWidth: false, dockOffset: 8 };
+const none = { top: 0, right: 0, bottom: 0, left: 0 };
+assert.deepEqual(dockInsets(dock, 48, true), { ...none, bottom: 56 });
+assert.deepEqual(dockInsets({ ...dock, position: "left" }, 48, true), { ...none, left: 68 }, "a side bar is thicker");
+assert.deepEqual(dockInsets({ ...dock, position: "top", fullWidth: true }, 48, true), { ...none, top: 48 }, "a full-width bar touches its edge");
+assert.deepEqual(dockInsets({ ...dock, autoHideDock: true }, 48, true), none, "a bar that slides away leaves the board alone");
+assert.deepEqual(dockInsets({ ...dock, autoHideDock: true }, 48, false), { ...none, bottom: 56 }, "but the « + » button stays above it");
+assert.deepEqual(dockInsets({ ...dock, windowOverlap: "reserve" }, 48, false), none, "Windows already ends the board above it");
+assert.deepEqual(dockInsets({ ...dock, position: "top", islandTaskbar: true }, 48, true), none, "the closed island leaves room on both sides");
+assert.deepEqual(dockInsets(null, 48, false), none, "settings not read yet");
+assert.deepEqual(clampCard(99999, 99999, 300, 140, 1920, 1080, 12, { ...none, bottom: 56 }), { x: 1608, y: 1080 - 56 - 140 - 12 });
+assert.deepEqual(clampCard(0, 0, 300, 140, 1920, 1080, 12, { ...none, left: 68, top: 48 }), { x: 80, y: 60 });
 
 // withDefaults merges a saved layout and ignores unknown ids / bad values.
 const merged = withDefaults({ clock: { x: 700, y: 50, shown: false }, bogus: { x: 1, y: 1, shown: true }, weather: { x: "NaN" } });

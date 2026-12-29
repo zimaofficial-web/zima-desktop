@@ -121,6 +121,9 @@ export const ipc = {
   /** Shows / hides the desktop-widgets board (Windows); resolves to whether it is on. */
   desktopWidgets: (on: boolean, top: boolean) => invoke<boolean>("desktop_widgets", { on, top }),
   coverScreen: (on: boolean) => invoke<boolean>("cover_screen", { on }),
+  /** Desktop icons under a card move to the left edge and go back once it is gone (Windows). Rectangles in screen px from
+   * the board's corner: left, top, right, bottom; `busy` is only kept free. */
+  deskMakeRoom: (cards: number[][], busy: number[][]) => invoke<void>("desk_make_room", { cards, busy }),
   /** Snaps the Windows desktop icons to a tidy grid. */
   tidyDesktop: () => invoke<void>("tidy_desktop"),
   /** Whether the Windows desktop icons are currently shown. */

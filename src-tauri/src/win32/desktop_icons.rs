@@ -9,7 +9,7 @@ use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::Common::{ITEMIDLIST, STRRET};
 use windows::Win32::UI::Shell::{
-    IEnumIDList, IFolderView, IShellBrowser, IShellFolder, IShellWindows, ILGetSize, SHGDN_FORPARSING, SID_STopLevelBrowser, StrRetToStrW, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
+    FWF_AUTOARRANGE, IEnumIDList, IFolderView, IFolderView2, IShellBrowser, IShellFolder, IShellWindows, ILGetSize, SHGDN_FORPARSING, SID_STopLevelBrowser, StrRetToStrW, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
     SWFO_NEEDDISPATCH, ShellWindows,
 };
 use windows::core::{Interface, PWSTR};
@@ -104,6 +104,54 @@ pub fn place(positions: Vec<(String, i32, i32)>) {
             }
         });
         Some(())
+    });
+}
+
+/// One pass over the desktop icons: `plan` gets their names and places, the size of one place, and whether Windows
+/// arranges them itself. It answers with the moves, whether Windows should from now on, and what to hand back.
+pub fn rearrange<T: Send + 'static>(plan: impl FnOnce(&[(String, i32, i32)], (i32, i32), bool) -> Option<(Vec<(String, i32, i32)>, bool, T)> + Send + 'static) -> Option<T> {
+    on_desktop(move |view| unsafe {
+        let auto = auto_arranged(view);
+        let mut cell = POINT::default();
+        view.GetSpacing(&mut cell).ok()?;
+        let mut now = Vec::new();
+        each_named(view, |name, pidl| {
+            if let Ok(p) = view.GetItemPosition(pidl) {
+                now.push((name, p.x, p.y));
+            }
+        });
+        let (moves, auto_after, out) = plan(&now, (cell.x, cell.y), auto)?;
+        let set_auto = |on: bool| view.cast::<IFolderView2>().ok()?.SetCurrentFolderFlags(FWF_AUTOARRANGE.0 as u32, if on { FWF_AUTOARRANGE.0 as u32 } else { 0 }).ok();
+        if auto && !auto_after {
+            set_auto(false)?;
+        }
+        // Twice: a place another icon of the list still held the first time is free by then.
+        for _ in 0..if moves.is_empty() { 0 } else { 2 } {
+            each_named(view, |name, pidl| {
+                if let Some((_, x, y)) = moves.iter().find(|(n, _, _)| *n == name) {
+                    let _ = view.SelectAndPositionItems(1, &pidl, Some(&POINT { x: *x, y: *y }), SVSI_POSITIONITEM.0 as u32);
+                }
+            });
+        }
+        if auto_after && !auto {
+            set_auto(true);
+        }
+        Some(out)
+    })
+}
+
+/// `zima --probe-icons`: see `probe_icons` in lib.rs.
+#[cfg(debug_assertions)]
+pub fn probe(args: &[String]) {
+    if let [name, x, y, ..] = args {
+        let put = (name.clone(), x.parse().expect("x"), y.parse().expect("y"));
+        rearrange(move |_, _, _| Some((vec![put], false, ())));
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    rearrange(|now, cell, auto| {
+        println!("one place is {}x{}, auto-arrange {auto}", cell.0, cell.1);
+        now.iter().for_each(|(name, x, y)| println!("ICON {x} {y} {name}"));
+        Some((Vec::new(), auto, ()))
     });
 }
 

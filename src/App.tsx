@@ -166,13 +166,19 @@ function DockWindow() {
     if (isMiniPlayerDetached()) void ipc.openWindow("mini-player").catch(() => undefined);
   }, []);
   // Desktop widgets board: one owner (the main dock) shows / hides it as the setting changes.
-  const deskOn = !isExtraDock && (settings?.desktopWidgets ?? false);
+  const deskOn = settings?.desktopWidgets ?? false;
   const deskOnTop = settings?.deskOnTop ?? false;
+  const settingsRead = settings !== null;
   useEffect(() => {
+    // An extra dock says nothing: its « off » closed the board the main dock had just opened. Nor before the settings
+    // are read: that « off » would send the desktop icons back under the cards for a moment.
+    if (isExtraDock || !settingsRead) return;
     void ipc.desktopWidgets(deskOn, deskOnTop).catch(() => undefined);
-  }, [deskOn, deskOnTop]);
+  }, [settingsRead, deskOn, deskOnTop]);
   useEffect(() => {
     const stopHub = startHub({ calendarTicks: true });
+    // One engine for all the docks: with one per screen, a test and an AI warning came up once per screen.
+    if (isExtraDock) return stopHub;
     const stopEngine = AutomationEngine.start();
     const offTest = subscribe("automation:test", ({ rule }) => {
       const result = AutomationEngine.test(rule);

@@ -22,6 +22,13 @@ function readTimes(): number[] {
   }
 }
 
+/** Every Zima window loads this module and they all share one localStorage: only the main dock's loads count. Settings,
+ *  the picker and the toasts opened just after a start (an update, say) used to add up to « a reload loop ». */
+export function isMainDock(search: string): boolean {
+  const query = new URLSearchParams(search);
+  return (query.get("window") ?? "dock") === "dock" && !query.has("extra");
+}
+
 /** Record this page load and report whether the recent loads add up to a reload loop. Evaluated once at
  *  import time (below) so it counts real page loads, not React re-mounts — and catches a crash that
  *  happens before any component has mounted. */
@@ -37,7 +44,7 @@ function recordBoot(): boolean {
   return recent.length >= MAX_BOOTS;
 }
 
-const LOOP_DETECTED = recordBoot();
+const LOOP_DETECTED = (typeof window === "undefined" || isMainDock(window.location.search)) && recordBoot();
 
 /** True when this load should come up in safe mode (a reload loop was just detected). */
 export function safeModeEngaged(): boolean {

@@ -957,8 +957,9 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   animation: lb-glass-drift 9s ease-in-out infinite alternate;
 }
 /* Keep the actual widget above the sheen. */
-/* Not the music card: its cover lies behind everything else, filling the card. */
-.lb-desk-card .lb-card:not(.lb-media-cover) > * {
+/* Not the music card: its cover lies behind everything else, filling the card. Nor a widget's own backdrop, such as the
+ * weather's sky: taken out of its place it had no height, and left white text on pale glass. */
+.lb-desk-card .lb-card:not(.lb-media-cover) > *:not(.absolute) {
   position: relative;
   z-index: 1;
 }

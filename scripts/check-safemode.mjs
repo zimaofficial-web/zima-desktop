@@ -13,12 +13,18 @@ globalThis.localStorage = {
   removeItem: (k) => void store.delete(k),
 };
 
-const { safeModeEngaged, clearBootCounter, SAFE_APPEARANCE, withSafeAppearance, STABLE_AFTER_MS } = await import(
+const { safeModeEngaged, clearBootCounter, isMainDock, SAFE_APPEARANCE, withSafeAppearance, STABLE_AFTER_MS } = await import(
   "../src/lib/safeMode.ts"
 );
 
 // Four loads inside the window → safe mode engages.
 assert.equal(safeModeEngaged(), true, "four quick boots trip safe mode");
+
+// Only the main dock counts: the other windows share its localStorage, and opening Settings is no crash.
+assert.equal(isMainDock("?window=dock"), true);
+assert.equal(isMainDock(""), true, "no name means the dock, as in App.tsx");
+assert.equal(isMainDock("?window=dock&extra=1"), false, "a dock on another screen");
+for (const other of ["toast", "settings", "picker", "desk", "cover", "volume"]) assert.equal(isMainDock(`?window=${other}`), false, other);
 
 // The safe appearance forces exactly the desktop-blocking fields off.
 assert.equal(SAFE_APPEARANCE.position, "bottom", "safe dock is at the bottom");

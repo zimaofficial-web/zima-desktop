@@ -128,6 +128,10 @@ const ALL_SETTINGS: Array<{ tab: Tab; label: TranslationKey; hint?: TranslationK
   { tab: "appearance", label: "settings.radius" },
   { tab: "appearance", label: "settings.intensity" },
   { tab: "appearance", label: "sysmenu.ambiance", hint: "settings.ambianceHintUi" },
+  { tab: "appearance", label: "rhythm.title", hint: "rhythm.hint" },
+  { tab: "appearance", label: "lyrics.title", hint: "lyrics.hint" },
+  { tab: "appearance", label: "island.title", hint: "island.hint" },
+  { tab: "appearance", label: "desk.title", hint: "desk.hint" },
   { tab: "appearance", label: "sysmenu.clear", hint: "settings.clearHint" },
   { tab: "appearance", label: "settings.dockHeight" },
   { tab: "appearance", label: "settings.glassTint", hint: "settings.glassTintHint" },
@@ -172,7 +176,7 @@ const ALL_SETTINGS: Array<{ tab: Tab; label: TranslationKey; hint?: TranslationK
   { tab: "general", label: "report.title", hint: "report.rowHint" },
 ];
 /** Rows shown on Windows only: the search must not offer them elsewhere. */
-const WINDOWS_ROWS = ["settings.visibility", "settings.windowOverlap", "settings.allMonitors", "settings.hideFullscreen", "settings.macosWindowAnimation", "settings.animSpeed", "settings.ecoMode", "settings.winKeyMenu", "settings.winKeySearch", "settings.searchHotkey", "settings.appVolumeStep", "settings.restoreNow"];
+const WINDOWS_ROWS = ["sysmenu.ambiance", "rhythm.title", "lyrics.title", "desk.title", "settings.visibility", "settings.windowOverlap", "settings.allMonitors", "settings.hideFullscreen", "settings.macosWindowAnimation", "settings.animSpeed", "settings.ecoMode", "settings.winKeyMenu", "settings.winKeySearch", "settings.searchHotkey", "settings.appVolumeStep", "settings.restoreNow"];
 const SETTING_INDEX = ALL_SETTINGS.filter((x) => IS_WINDOWS || !WINDOWS_ROWS.includes(x.label));
 /** Current language + English, so either finds a setting. */
 const both = (t: (k: TranslationKey) => string, key: TranslationKey) => [t(key), TRANSLATIONS.en[key]];
@@ -1268,6 +1272,8 @@ function AppearanceTab({ s }: { s: Settings }) {
         </div>
       </Section>
       <Section title={t("settings.surface")} description={t("settings.surfaceDesc")}>
+        {/* Music and the cards on the desktop are Windows only, so are their switches. */}
+        {IS_WINDOWS && (<>
         <Row label={t("sysmenu.ambiance")} hint={t("settings.ambianceHintUi")}>
           <Toggle label={t("sysmenu.ambiance")} checked={s.musicAmbiance} onChange={(v) => update((x) => ({ ...x, musicAmbiance: v }))} />
         </Row>
@@ -1281,16 +1287,19 @@ function AppearanceTab({ s }: { s: Settings }) {
         <Row label={t("lyrics.title")} hint={t("lyrics.hint")}>
           <Toggle label={t("lyrics.title")} checked={s.showLyrics} onChange={(v) => update((x) => ({ ...x, showLyrics: v }))} />
         </Row>
+        </>)}
         <Row label={t("island.title")} hint={t("island.hint")}>
           <Toggle label={t("island.title")} checked={s.dynamicIsland} onChange={(v) => update((x) => ({ ...x, dynamicIsland: v }))} />
         </Row>
         <Row label={td("island.taskbar", "Island as taskbar")} hint={td("island.taskbarHint", "The taskbar becomes a small island with the time and your music. Point at it and it grows into a card with your music, apps and controls. It stays on screen, even with auto-hide on. Top or bottom only.")}>
           <Toggle label={td("island.taskbar", "Island as taskbar")} checked={s.islandTaskbar ?? false} onChange={(v) => update((x) => ({ ...x, islandTaskbar: v }))} />
         </Row>
+        {IS_WINDOWS && (
         <Row label={t("desk.title")} hint={t("desk.hint")}>
           <Toggle label={t("desk.title")} checked={s.desktopWidgets} onChange={(v) => update((x) => ({ ...x, desktopWidgets: v }))} />
         </Row>
-        {s.desktopWidgets && (
+        )}
+        {IS_WINDOWS && s.desktopWidgets && (
           <Row label={t("desk.onTop")} hint={t("desk.onTopHint")}>
             <Toggle label={t("desk.onTop")} checked={s.deskOnTop ?? false} onChange={(v) => update((x) => ({ ...x, deskOnTop: v }))} />
           </Row>
@@ -1900,7 +1909,16 @@ function SignIn({ provider, names }: { provider: AccountStatus["provider"]; name
         {waiting ? t("account.waiting") : t("account.signInHint")}
         {status && !status.cliInstalled && !connected ? ` ${t("account.viaNpx")}` : ""}
       </div>
-      {error && <div className="text-[11px]" style={{ color: "var(--lb-red)" }}>{error}</div>}
+      {error === "needs-node" ? (
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span>{t("account.needsNode")}</span>
+          <button className="lgs-btn lb-focus rounded-lg border-none px-2.5 py-1 text-[11.5px] font-semibold" onClick={() => void ipc.openTarget("https://nodejs.org/en/download")}>
+            {t("account.getNode")}
+          </button>
+        </div>
+      ) : (
+        error && <div className="text-[11px]" style={{ color: "var(--lb-red)" }}>{error}</div>
+      )}
       <div className="mt-1 text-[11px] lb-muted">{t("account.manualFields")}</div>
     </div>
   );

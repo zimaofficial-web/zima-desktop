@@ -1,8 +1,9 @@
 //! One-click AI account sign-in and local CLI credential auto-detection.
 //!
-//! zima never runs its own OAuth client. "Se connecter avec …" opens the provider's official
+//! zima never runs its own OAuth client. "Sign in with …" opens the provider's official
 //! CLI login (`claude auth login`, `codex login`, `gemini`) in a console; the browser flow writes
-//! the CLI's credential file, which zima watches and then reads:
+//! the CLI's credential file, which zima watches and then reads. A PC without that CLI gets the
+//! provider's own npm package in Zima's data folder first (`own_cli_dir`), which uninstalling deletes:
 //!
 //! * Claude Code: `%USERPROFILE%\.claude\.credentials.json` (`claudeAiOauth.accessToken`). When the
 //!   access token is expired it is refreshed with the stored `refreshToken` exactly as Claude Code
@@ -12,7 +13,7 @@
 //!
 //! Tokens stay in their files (owned by the CLIs) and in this process; only metrics leave it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use chrono::Utc;
@@ -109,7 +110,7 @@ async fn refresh_claude(path: &PathBuf, client: &reqwest::Client, force: bool) -
             return Ok(token);
         }
     }
-    let refresh = str_at(&creds, "/claudeAiOauth/refreshToken").ok_or("Claude Code session expired. Use « Se connecter avec Claude »")?;
+    let refresh = str_at(&creds, "/claudeAiOauth/refreshToken").ok_or("Your Claude sign-in has expired. Sign in again in Settings, Accounts")?;
     let scopes = creds
         .pointer("/claudeAiOauth/scopes")
         .and_then(|s| s.as_array())
@@ -124,7 +125,7 @@ async fn refresh_claude(path: &PathBuf, client: &reqwest::Client, force: bool) -
     let status = resp.status();
     let body: Value = resp.json().await.map_err(|e| format!("invalid token response: {e}"))?;
     if !status.is_success() {
-        return Err(format!("Claude token refresh failed (HTTP {}). Use « Se connecter avec Claude »", status.as_u16()));
+        return Err(format!("Your Claude sign-in couldn't be renewed (HTTP {}). Sign in again in Settings, Accounts", status.as_u16()));
     }
     let token = apply_claude_refresh(&mut creds, &body, Utc::now().timestamp_millis())?;
     write_atomic(path, &creds)?;
@@ -194,7 +195,7 @@ pub fn status(app: &AppHandle, provider: &str) -> AccountStatus {
         provider: provider.to_string(),
         connected: cli || manual,
         source: if manual { "manual" } else if cli { "cli" } else { "none" },
-        cli_installed: find_cli(provider).is_some(),
+        cli_installed: find_cli(provider).is_some() || own_cli(provider, &own_cli_dir(provider)).is_some_and(|p| p.is_file()),
         detail: if cli { detail } else { None },
     }
 }
@@ -203,7 +204,8 @@ pub fn status(app: &AppHandle, provider: &str) -> AccountStatus {
 // Login
 // ---------------------------------------------------------------------------------------------
 
-/// Look for an executable on PATH (plus a couple of per-user install dirs).
+/// Look for an executable on PATH, plus where installers put these tools: a program installed since Zima started is not
+/// on the PATH Zima was given.
 fn which(names: &[&str]) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     if let Some(h) = home() {
@@ -211,6 +213,9 @@ fn which(names: &[&str]) -> Option<PathBuf> {
     }
     if let Some(ad) = std::env::var_os("APPDATA") {
         dirs.push(PathBuf::from(ad).join("npm"));
+    }
+    if let Some(pf) = std::env::var_os("ProgramFiles") {
+        dirs.push(PathBuf::from(pf).join("nodejs"));
     }
     dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
 }
@@ -224,21 +229,80 @@ fn find_cli(provider: &str) -> Option<PathBuf> {
     }
 }
 
-/// Command line run in the login console: the installed CLI, or its official npm package via npx.
-pub fn login_command(provider: &str, cli: Option<&PathBuf>, has_npx: bool) -> Option<String> {
-    let (args, package) = match provider {
-        "claude" => ("auth login", "@anthropic-ai/claude-code"),
-        "chatgpt" => ("login", "@openai/codex"),
+/// Each provider's official CLI on npm: the package, its command, and what signs in.
+fn official(provider: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    match provider {
+        "claude" => Some(("@anthropic-ai/claude-code", "claude", "auth login")),
+        "chatgpt" => Some(("@openai/codex", "codex", "login")),
         // The Gemini CLI signs in on first launch ("Login with Google").
-        "gemini" => ("", "@google/gemini-cli"),
-        _ => return None,
+        "gemini" => Some(("@google/gemini-cli", "gemini", "")),
+        _ => None,
+    }
+}
+
+/// Where Zima puts a provider's CLI when the PC has none.
+fn own_cli_dir(provider: &str) -> PathBuf {
+    crate::storage::db::data_dir().join("cli").join(provider)
+}
+
+fn own_cli(provider: &str, dir: &Path) -> Option<PathBuf> {
+    official(provider).map(|(_, command, _)| dir.join("node_modules").join(".bin").join(format!("{command}.cmd")))
+}
+
+/// Uninstalling Zima: the CLIs it downloaded go too. The sign-ins themselves belong to the providers' tools and stay.
+pub fn remove_own_clis() {
+    let _ = std::fs::remove_dir_all(crate::storage::db::data_dir().join("cli"));
+}
+
+/// The line run in the login console: the CLI on this PC, or the official npm package, put in `own` first. Not `npx`: the
+/// lock it takes on its cache fails on some PCs ("Lock compromised"), and nothing was ever started. `None`: neither.
+pub fn login_command(provider: &str, cli: Option<&Path>, npm: Option<&Path>, own: &Path) -> Option<String> {
+    let (package, _, args) = official(provider)?;
+    let with_args = |exe: &Path| format!("\"{}\" {args}", exe.display()).trim_end().to_string();
+    if let Some(path) = cli {
+        return Some(with_args(path));
+    }
+    let npm = npm?;
+    let mut steps = vec![format!("\"{}\" install --prefix \"{}\" --no-fund --no-audit --loglevel=error {package}@latest", npm.display(), own.display())];
+    if provider == "claude" {
+        // What the package runs after an install, and what newer npm versions skip: without it there is no program.
+        steps.push(format!("node \"{}\"", own.join("node_modules\\@anthropic-ai\\claude-code\\install.cjs").display()));
+    }
+    steps.push(with_args(&own_cli(provider, own)?));
+    // The tools look for `node` on the PATH, where it isn't yet when Node.js was installed after Zima started.
+    let node = npm.parent().map(|dir| format!("set \"PATH={};%PATH%\" & ", dir.display())).unwrap_or_default();
+    Some(format!("{node}echo Getting the official sign-in tool, about a minute... & {}", steps.join(" && ")))
+}
+
+/// What `start_login` answers when the CLI has to be downloaded and Node.js is missing; the page explains it.
+const NEEDS_NODE: &str = "needs-node";
+
+/// `zima --probe-sign-in`: runs the very lines the console gets, except that each tool only tells its version. Downloads
+/// them into a folder with a space in its name, like many user names have.
+#[cfg(all(debug_assertions, windows))]
+pub fn probe_sign_in() -> bool {
+    use std::os::windows::process::CommandExt;
+    let Some(npm) = which(&["npm.cmd"]) else {
+        println!("no npm here");
+        return false;
     };
-    let base = match cli {
-        Some(path) => format!("\"{}\"", path.display()),
-        None if has_npx => format!("npx -y {package}"),
-        None => return None,
-    };
-    Some(if args.is_empty() { base } else { format!("{base} {args}") })
+    let root = std::env::temp_dir().join(format!("zima sign in {}", std::process::id()));
+    let mut good = true;
+    for provider in LOGIN_PROVIDERS {
+        let own = root.join(provider);
+        let _ = std::fs::create_dir_all(&own);
+        let (Some(line), Some((_, _, args))) = (login_command(provider, None, Some(&npm), &own), official(provider)) else { return false };
+        let line = format!("{} --version", line.strip_suffix(args).unwrap_or(&line).trim_end());
+        let out = std::process::Command::new("cmd.exe").raw_arg(format!("/d /c title Zima & {line}")).output();
+        let started = out.as_ref().is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).lines().last().is_some_and(|l| l.chars().any(|c| c.is_ascii_digit())));
+        println!("{} {provider}: {line}", if started { "ok  " } else { "FAIL" });
+        if let Ok(o) = out {
+            println!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        }
+        good &= started;
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    good
 }
 
 fn modified(path: &PathBuf) -> Option<SystemTime> {
@@ -252,9 +316,9 @@ pub fn start_login(app: &AppHandle, provider: &str) -> Result<(), String> {
         return Err(format!("no sign-in flow for '{provider}'"));
     }
     let path = credentials_path(provider).ok_or("USERPROFILE is not set")?;
-    let has_npx = which(&["npx.cmd", "npx.exe"]).is_some();
-    let command = login_command(provider, find_cli(provider).as_ref(), has_npx)
-        .ok_or("CLI introuvable : installez Node.js (npx) ou la CLI officielle du fournisseur")?;
+    let own = own_cli_dir(provider);
+    let command = login_command(provider, find_cli(provider).as_deref(), which(&["npm.cmd"]).as_deref(), &own).ok_or(NEEDS_NODE)?;
+    let _ = std::fs::create_dir_all(&own);
     let title = match provider {
         "claude" => "Zima - Claude",
         "chatgpt" => "Zima - ChatGPT",
@@ -364,11 +428,19 @@ mod tests {
 
     #[test]
     fn login_commands_use_the_official_clis() {
-        let exe = PathBuf::from(r"C:\Users\me\.local\bin\claude.exe");
-        assert_eq!(login_command("claude", Some(&exe), false).unwrap(), r#""C:\Users\me\.local\bin\claude.exe" auth login"#);
-        assert_eq!(login_command("chatgpt", None, true).unwrap(), "npx -y @openai/codex login");
-        assert_eq!(login_command("gemini", None, true).unwrap(), "npx -y @google/gemini-cli");
-        assert!(login_command("chatgpt", None, false).is_none());
-        assert!(login_command("stripe", None, true).is_none());
+        let exe = Path::new(r"C:\Users\me\.local\bin\claude.exe");
+        let npm = Path::new(r"C:\Program Files\nodejs\npm.cmd");
+        let own = Path::new(r"C:\Users\Ann Lee\AppData\Roaming\zima\cli\x");
+        assert_eq!(login_command("claude", Some(exe), None, own).unwrap(), r#""C:\Users\me\.local\bin\claude.exe" auth login"#);
+        let line = login_command("chatgpt", None, Some(npm), own).unwrap();
+        assert!(line.starts_with(r#"set "PATH=C:\Program Files\nodejs;%PATH%" & echo "#), "{line}");
+        assert!(line.contains(r#""C:\Program Files\nodejs\npm.cmd" install --prefix "C:\Users\Ann Lee\AppData\Roaming\zima\cli\x" "#), "{line}");
+        assert!(line.contains(" @openai/codex@latest && ") && line.trim_end().ends_with(r#"codex.cmd" login"#), "{line}");
+        let line = login_command("claude", None, Some(npm), own).unwrap();
+        assert!(line.contains("install.cjs\" && ") && line.ends_with(r#"claude.cmd" auth login"#), "{line}");
+        assert!(login_command("gemini", None, Some(npm), own).unwrap().ends_with(r#"gemini.cmd""#));
+        assert!(!line.contains("npx"));
+        assert!(login_command("chatgpt", None, None, own).is_none(), "neither the CLI nor Node.js");
+        assert!(login_command("stripe", None, Some(npm), own).is_none());
     }
 }
