@@ -46,6 +46,8 @@ impl Event {
 
 struct One {
     dir: PathBuf,
+    /// The same folder without short names or links on the way, in lower case: how `let_go` recognises it.
+    real: PathBuf,
     windows: AtomicUsize,
     /// Wakes the thread, to end or to let go.
     wake: Event,
@@ -78,7 +80,7 @@ impl Watcher {
             return;
         }
         let Ok(wake) = Event::new() else { return };
-        let one = Arc::new(One { dir: dir.to_path_buf(), windows: AtomicUsize::new(1), wake, ended: AtomicBool::new(false), let_go: AtomicBool::new(false), holds: Mutex::new(false), freed: Condvar::new() });
+        let one = Arc::new(One { dir: dir.to_path_buf(), real: lower(&crate::paths::real(dir).unwrap_or_else(|_| dir.to_path_buf())), windows: AtomicUsize::new(1), wake, ended: AtomicBool::new(false), let_go: AtomicBool::new(false), holds: Mutex::new(false), freed: Condvar::new() });
         // Opened before returning: a change made right after must be noticed.
         let first = hold(&one);
         let (o, changed) = (one.clone(), self.changed.clone());
@@ -102,8 +104,8 @@ impl Watcher {
 
 /// Releases every watched folder at or below `path`, so it can be renamed or removed. False: there was none.
 pub fn let_go(path: &Path) -> bool {
-    let path = lower(path);
-    let list: Vec<Arc<One>> = ALL.lock().iter().filter(|o| lower(&o.dir).starts_with(&path)).cloned().collect();
+    let path = lower(&sys::resolve_parent(path));
+    let list: Vec<Arc<One>> = ALL.lock().iter().filter(|o| o.real.starts_with(&path)).cloned().collect();
     for o in &list {
         o.let_go.store(true, SeqCst);
         o.wake.set();

@@ -105,7 +105,8 @@ fn launch(a: &gio::AppInfo, files: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
-pub fn open(app: &AppHandle, files: Vec<PathBuf>) -> Result<()> {
+/// The answer is a folder to show here instead: only Windows' shortcuts lead to one.
+pub fn open(app: &AppHandle, files: Vec<PathBuf>, _: bool) -> Result<Option<PathBuf>> {
     let typed: Vec<(PathBuf, String)> = files.into_iter().map(|f| (f.clone(), content_type(&f))).collect();
     if let Some((f, _)) = typed.iter().find(|(_, t)| runs(t)) {
         return Err(Error::new(Kind::Unsupported, "This is a program. For your safety Zima Files doesn't start programs from a folder; use “Open with” or the terminal if you trust it").at(f));
@@ -124,6 +125,7 @@ pub fn open(app: &AppHandle, files: Vec<PathBuf>) -> Result<()> {
         }
         let _ = tx.send(groups.iter().try_for_each(|(a, f)| launch(a, f)));
     })?
+    .map(|_| None)
 }
 
 pub fn open_with(app: &AppHandle, files: Vec<PathBuf>, id: String, always: bool) -> Result<()> {

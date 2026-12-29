@@ -76,6 +76,18 @@ fn decode(path: &Path) -> Result<DynamicImage> {
     Ok(i)
 }
 
+/// A picture as a PNG file: width, height, and red, green, blue, solidity for each point.
+pub fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
+    let bad = |e: png::EncodingError| Error::new(Kind::Other, e.to_string());
+    let mut out = Vec::new();
+    let mut e = png::Encoder::new(&mut out, w, h);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.set_compression(png::Compression::Fast);
+    e.write_header().map_err(bad)?.write_image_data(rgba).map_err(bad)?;
+    Ok(out)
+}
+
 /// The path of a PNG at most `size` pixels wide or high. Also uses thumbnails other programs made (videos, PDFs).
 pub fn thumbnail(path: &Path, size: u32) -> Result<PathBuf> {
     let m = sys::stat(path)?;

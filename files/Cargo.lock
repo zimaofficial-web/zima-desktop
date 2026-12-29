@@ -5101,13 +5101,14 @@ dependencies = [
  "gio",
  "glib",
  "gtk",
- "libc",
  "parking_lot",
  "portable-pty",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+ "webview2-com",
+ "windows",
  "zima-files-engine",
 ]
 

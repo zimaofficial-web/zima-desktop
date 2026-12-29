@@ -5,27 +5,37 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 $bins = cargo test -p zima-files-engine --lib --tests --no-run --message-format=json | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } | Where-Object { $_.executable } | ForEach-Object executable
 if (-not $bins) { throw "the tests did not build" }
-$work = Join-Path $env:TEMP ("zima-tests-" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory $work | Out-Null
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($admin -and -not $env:CI) { throw "Run this from an ordinary window, not as administrator" }
 $bad = 0
 try {
-  foreach ($b in $bins) {
-    if ($admin) {
-      # An ordinary user's rights for this one program.
-      $out = Join-Path $work "out.txt"; $end = Join-Path $work "end.txt"
-      Remove-Item $out, $end -ErrorAction SilentlyContinue
-      $bat = Join-Path $work "run.cmd"
-      Set-Content $bat -Encoding ascii "@set RUST_BACKTRACE=1`r`n@`"$b`" $More > `"$out`" 2>&1`r`n@echo %ERRORLEVEL%> `"$end`""
-      runas /trustlevel:0x20000 "cmd /c `"$bat`"" | Out-Null
-      for ($i = 0; $i -lt 600 -and -not (Test-Path $end); $i++) { Start-Sleep -Milliseconds 500 }
-      Start-Sleep -Milliseconds 300
-      Get-Content $out -ErrorAction SilentlyContinue
-      if (-not (Test-Path $end) -or (Get-Content $end).Trim() -ne "0") { $bad = 1 }
-    } else {
+  if ($admin) {
+    # A test machine only offers an administrator: make an ordinary person there, and let them run the tests.
+    $name = "zimatest"
+    $word = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "aA1!") -AsPlainText -Force
+    if (Get-LocalUser $name -ErrorAction SilentlyContinue) { Remove-LocalUser $name }
+    New-LocalUser $name -Password $word | Out-Null
+    Add-LocalGroupMember -Group Users -Member $name -ErrorAction SilentlyContinue
+    $who = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\$name", $word)
+    $work = "C:\zima-tests"
+    New-Item -ItemType Directory $work -Force | Out-Null
+    icacls $work /grant "${name}:(OI)(CI)M" | Out-Null
+    if ($env:ZIMA_TEST_OTHER_DRIVE) { icacls $env:ZIMA_TEST_OTHER_DRIVE /grant "${name}:(OI)(CI)M" | Out-Null }
+    $i = 0
+    foreach ($b in $bins) {
+      $i++
+      Copy-Item $b "$work\t$i.exe"
+      Set-Content "$work\t$i.cmd" -Encoding ascii "@set RUST_BACKTRACE=0`r`n@set ZIMA_TEST_OTHER_DRIVE=$env:ZIMA_TEST_OTHER_DRIVE`r`n@$work\t$i.exe $More > $work\t$i.txt 2>&1`r`n@exit /b %ERRORLEVEL%"
+      $p = Start-Process cmd.exe -ArgumentList "/c $work\t$i.cmd" -Credential $who -LoadUserProfile -WorkingDirectory $work -PassThru -WindowStyle Hidden
+      if (-not $p.WaitForExit(600000)) { $p.Kill(); $bad = 1 }
+      Get-Content "$work\t$i.txt" -ErrorAction SilentlyContinue
+      if ($p.ExitCode -ne 0) { $bad = 1 }
+    }
+  } else {
+    foreach ($b in $bins) {
       & $b @More
       if ($LASTEXITCODE -ne 0) { $bad = 1 }
     }
   }
-} finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+} finally { if ($admin) { Remove-LocalUser zimatest -ErrorAction SilentlyContinue } }
 exit $bad

@@ -49,7 +49,14 @@ pub async fn term_open(app: S<'_>, window: tauri::WebviewWindow, dir: String, co
     let dir = paths::decode(&dir)?;
     let app = app.inner().clone();
     let pair = native_pty_system().openpty(size(cols, rows)).map_err(bad)?;
+    #[cfg(target_os = "linux")]
     let mut c = CommandBuilder::new_default_prog();
+    #[cfg(windows)]
+    let mut c = {
+        let mut c = CommandBuilder::new("powershell.exe");
+        c.arg("-NoLogo");
+        c
+    };
     c.cwd(&dir);
     c.env("TERM", "xterm-256color");
     c.env("COLORTERM", "truecolor");
@@ -59,6 +66,15 @@ pub async fn term_open(app: S<'_>, window: tauri::WebviewWindow, dir: String, co
     let input = pair.master.take_writer().map_err(bad)?;
     let id = app.terms.next.fetch_add(1, Relaxed) + 1;
     app.terms.list.lock().insert(id, Term { window: window.label().into(), master: pair.master, input, kill: child.clone_killer() });
+    // Windows ends the output only when the terminal itself is closed, so the end of the shell is watched for apart.
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let _ = child.wait();
+            app.terms.list.lock().remove(&id);
+        });
+    }
     std::thread::spawn(move || {
         let mut b = vec![0u8; 64 << 10];
         while let Ok(n) = read.read(&mut b) {
@@ -66,6 +82,7 @@ pub async fn term_open(app: S<'_>, window: tauri::WebviewWindow, dir: String, co
                 break;
             }
         }
+        #[cfg(target_os = "linux")]
         let _ = child.wait();
         app.terms.list.lock().remove(&id);
         let _ = app.handle.emit("term-end", id);

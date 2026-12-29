@@ -566,6 +566,9 @@ mod tests {
         crate::sys::make_link("zdir".as_ref(), &here, "link".as_ref()).unwrap();
         crate::sys::make_link("nowhere".as_ref(), &here, "bad".as_ref()).unwrap();
         drop(here);
+        // On Windows a mark hides a file, not a dot.
+        #[cfg(windows)]
+        crate::sys::set_attributes(&d.join(".hid"), 2).unwrap();
         let l = Listing::open(1, d.to_path_buf(), View::default(), |_| {});
         let r = settle(&l);
         // A link to a folder sorts and opens like the folder; unfinished copies never show.

@@ -1,11 +1,17 @@
 // Zima Files: the window around the engine. Everything that touches files lives in `zima-files-engine`.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
 mod bus;
 mod cmd;
+#[cfg(target_os = "linux")]
 mod desktop;
 mod settings;
 mod term;
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+use win::{bus, desktop};
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -84,8 +90,14 @@ fn thumbnail(uri: &tauri::http::Uri) -> Result<Vec<u8>, u16> {
     let size = uri.query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("s="))).and_then(|s| s.parse().ok()).unwrap_or(256);
     let id = paths::percent_decode(uri.path().trim_start_matches('/'));
     let path = id.to_str().and_then(|s| paths::decode(s).ok()).ok_or(400u16)?;
-    let file = preview::thumbnail(&path, size).map_err(|_| 404u16)?;
-    std::fs::read(file).map_err(|_| 404)
+    match preview::thumbnail(&path, size) {
+        Ok(file) => std::fs::read(file).map_err(|_| 404),
+        // Videos, PDFs and documents: what Windows shows for them.
+        #[cfg(windows)]
+        Err(_) => desktop::thumbnail(&path, size).ok_or(404),
+        #[cfg(target_os = "linux")]
+        Err(_) => Err(404),
+    }
 }
 
 fn main() {
@@ -169,6 +181,9 @@ fn main() {
             cmd::index_clear,
             cmd::open,
             cmd::apps_for,
+            cmd::drag_out,
+            cmd::system_properties,
+            cmd::system_menu,
             cmd::open_with,
             cmd::recent,
             cmd::clip_set,

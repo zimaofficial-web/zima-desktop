@@ -41,6 +41,9 @@ impl Start {
         })
     }
     pub fn from_arg(a: &str) -> Option<Start> {
+        // `"D:\"` on a Windows command line arrives as `D:"`.
+        #[cfg(windows)]
+        let a = &a.strip_suffix('"').map_or_else(|| a.to_string(), |a| format!("{a}\\"));
         Start::from_uri(a, false).or_else(|| Start::at(a.into(), false))
     }
     pub fn from_uri(u: &str, select: bool) -> Option<Start> {
@@ -92,7 +95,7 @@ fn count(v: &[PathBuf]) -> String {
 #[tauri::command]
 pub async fn start(app: S<'_>, window: tauri::WebviewWindow) -> Result<Value> {
     let s = app.start.lock().remove(window.label()).unwrap_or_default();
-    Ok(json!({ "start": s, "home": paths::encode(&paths::home()), "settings": settings::load(), "version": env!("CARGO_PKG_VERSION"), "admin": sys::elevated(), "undo": app.jobs.undo.next(), "jobs": app.jobs.active() }))
+    Ok(json!({ "start": s, "home": paths::encode(&paths::home()), "settings": settings::load(), "version": env!("CARGO_PKG_VERSION"), "admin": sys::elevated(), "windows": cfg!(windows), "undo": app.jobs.undo.next(), "jobs": app.jobs.active() }))
 }
 
 #[tauri::command]
@@ -117,6 +120,10 @@ pub async fn locate(text: String, base: Option<String>) -> Result<Value> {
         {
             return Ok(json!({ "uri": t }));
         }
+        // `C:` alone means the top of the drive to a person.
+        #[cfg(windows)]
+        let t = &if t.len() == 2 && t.ends_with(':') { format!("{t}/") } else { t.replace('\\', "/") };
+        let t: &str = t;
         let p = if let Some(p) = paths::from_uri(t) {
             p
         } else if t == "~" {
@@ -127,7 +134,9 @@ pub async fn locate(text: String, base: Option<String>) -> Result<Value> {
             base.map(|b| paths::decode(&b)).transpose()?.unwrap_or_else(paths::home).join(t)
         };
         // `..` is fine when typed by a person: resolved here, once, before anything uses it.
-        let p = if p.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::CurDir)) { p.canonicalize().map_err(|e| Error::from(e).at(&p))? } else { p };
+        let p = if p.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::CurDir)) { paths::real(&p).map_err(|e| Error::from(e).at(&p))? } else { p };
+        #[cfg(windows)]
+        let p = paths::decode(&paths::encode(&p))?;
         let m = sys::stat(&p)?;
         Ok(if m.is_dir() { json!({ "folder": paths::encode(&p) }) } else { json!({ "folder": p.parent().map(paths::encode), "select": p.file_name().map(paths::encode_os) }) })
     })
@@ -138,11 +147,13 @@ pub async fn locate(text: String, base: Option<String>) -> Result<Value> {
 #[tauri::command]
 pub async fn suggest(text: String) -> Result<Vec<String>> {
     work(move || {
-        let full = if let Some(r) = text.strip_prefix('~') { format!("{}{r}", paths::home().display()) } else { text };
+        #[cfg(windows)]
+        let text = text.replace('\\', "/");
+        let full = if let Some(r) = text.strip_prefix('~') { format!("{}{r}", paths::encode(&paths::home())) } else { text };
         let Some((dir, start)) = full.rsplit_once('/') else { return Ok(vec![]) };
-        let dir = PathBuf::from(if dir.is_empty() { "/" } else { dir });
+        let dir = paths::decode(&format!("{dir}/"))?;
         let want = query::fold(start);
-        let fd = sys::open_dir(&dir)?;
+        let fd = sys::view_dir(&dir)?;
         let mut v: Vec<PathBuf> = sys::names(&fd)?.into_iter().filter(|(n, k)| matches!(k, sys::FileKind::Folder | sys::FileKind::Link) && (start.starts_with('.') || !paths::bytes(n).starts_with(b".")) && query::fold(&n.to_string_lossy()).starts_with(&want)).map(|(n, _)| dir.join(n)).take(5000).collect();
         v.sort();
         Ok(v.into_iter().filter(|p| p.is_dir()).take(8).map(|p| p.display().to_string()).collect())
@@ -158,6 +169,19 @@ struct Place {
     icon: &'static str,
 }
 
+/// What to call the top of a drive, which has no name of its own.
+fn top_name(p: &Path) -> String {
+    let t = p.to_string_lossy();
+    if cfg!(windows) { t.trim_end_matches('\\').to_string() } else { t.into_owned() }
+}
+
+#[cfg(windows)]
+fn user_dirs() -> Vec<Place> {
+    let mut v = vec![Place { name: "Home".into(), path: paths::encode(&paths::home()), icon: "home" }];
+    v.extend(desktop::user_dirs().into_iter().filter(|(_, p, _)| p.is_dir()).map(|(n, p, icon)| Place { name: n.into(), path: paths::encode(&p), icon }));
+    v
+}
+#[cfg(target_os = "linux")]
 fn user_dirs() -> Vec<Place> {
     let home = paths::home();
     let text = std::fs::read_to_string(paths::config_home().join("user-dirs.dirs")).unwrap_or_default();
@@ -176,7 +200,7 @@ fn user_dirs() -> Vec<Place> {
 pub async fn places(app: S<'_>) -> Result<Value> {
     let h = app.handle.clone();
     work(move || {
-        let marks: Vec<Place> = desktop::bookmarks().into_iter().map(|(p, n)| Place { name: n.unwrap_or_else(|| p.file_name().map(paths::display_os).unwrap_or_else(|| "/".into())), path: paths::encode(&p), icon: "bookmark" }).collect();
+        let marks: Vec<Place> = desktop::bookmarks().into_iter().map(|(p, n)| Place { name: n.unwrap_or_else(|| p.file_name().map(paths::display_os).unwrap_or_else(|| top_name(&p))), path: paths::encode(&p), icon: "bookmark" }).collect();
         Ok(json!({ "home": user_dirs(), "bookmarks": marks, "drives": mounts::drives(), "volumes": desktop::volumes(&h).unwrap_or_default() }))
     })
     .await
@@ -205,14 +229,8 @@ fn parse(text: &str) -> query::Query {
 
 /// This moment, and today's midnight here.
 fn now() -> (i64, i64) {
-    unsafe {
-        let t = libc::time(std::ptr::null_mut());
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
-        (tm.tm_hour, tm.tm_min, tm.tm_sec) = (0, 0, 0);
-        tm.tm_isdst = -1;
-        (t as i64, libc::mktime(&mut tm) as i64)
-    }
+    let t = sys::now();
+    (t, sys::from_local(sys::Local { hour: 0, minute: 0, second: 0, ..sys::local(t) }))
 }
 
 #[tauri::command]
@@ -227,7 +245,7 @@ pub async fn open_folder(app: S<'_>, path: String, look: Look) -> Result<Value> 
         let _ = h.emit("listing", id);
     });
     app.listings.lock().insert(id, l);
-    let mut crumbs: Vec<Value> = dir.ancestors().map(|a| json!({ "name": a.file_name().map(paths::display_os).unwrap_or_else(|| "/".into()), "path": paths::encode(a) })).collect();
+    let mut crumbs: Vec<Value> = dir.ancestors().map(|a| json!({ "name": a.file_name().map(paths::display_os).unwrap_or_else(|| top_name(a)), "path": paths::encode(a) })).collect();
     crumbs.reverse();
     Ok(json!({ "id": id, "path": paths::encode(&dir), "display": paths::display(&dir), "parent": dir.parent().map(paths::encode), "crumbs": crumbs, "network": mounts::holding(&dir).is_some_and(|m| m.network) }))
 }
@@ -336,7 +354,7 @@ pub async fn transfer(app: S<'_>, sel: Sel, dest: String, cut: Option<bool>, con
         Some(c) => c,
         None => sys::stat(&d)?.dev == sys::lstat(&v[0])?.dev,
     };
-    let to = d.file_name().map(paths::display_os).unwrap_or_else(|| "/".into());
+    let to = d.file_name().map(paths::display_os).unwrap_or_else(|| top_name(&d));
     if cut {
         job(&app, "move", format!("Moving {} to {to}", count(&v)), move |c| ops::mv(c, &v, &d, confirmed))
     } else {
@@ -505,8 +523,46 @@ pub async fn paths_of(app: S<'_>, sel: Sel) -> Result<Value> {
 
 /// What was just dropped on this window from another program. A page may not read file addresses from a drag itself.
 #[tauri::command]
-pub fn dropped(window: tauri::WebviewWindow) -> Vec<String> {
-    desktop::take_drag(window.label())
+pub async fn dropped(window: tauri::WebviewWindow) -> Result<Vec<String>> {
+    work(move || Ok(desktop::take_drag(window.label()))).await
+}
+
+/// Windows only: drags the selection with Windows' own dragging, so every program can take it.
+#[tauri::command]
+pub async fn drag_out(app: S<'_>, window: tauri::WebviewWindow, sel: Sel) -> Result<()> {
+    let v = sel.get(&app)?;
+    #[cfg(windows)]
+    return work(move || desktop::drag_out(&window, v)).await;
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (v, window);
+        Err(Error::new(Kind::Unsupported, "Dragging is done by the window here"))
+    }
+}
+
+/// The desktop's own Properties window, for what Zima Files doesn't change itself (Windows: security, sharing).
+#[tauri::command]
+pub async fn system_properties(path: String) -> Result<()> {
+    let p = paths::decode(&path)?;
+    #[cfg(windows)]
+    return desktop::windows_properties(p);
+    #[cfg(target_os = "linux")]
+    {
+        let _ = p;
+        Err(Error::new(Kind::Unsupported, "There is no such window here"))
+    }
+}
+/// Windows' own menu, with what other programs add to it.
+#[tauri::command]
+pub async fn system_menu(app: S<'_>, sel: Sel) -> Result<()> {
+    let v = sel.get(&app)?;
+    #[cfg(windows)]
+    return desktop::windows_menu(v);
+    #[cfg(target_os = "linux")]
+    {
+        let _ = v;
+        Err(Error::new(Kind::Unsupported, "There is no such menu here"))
+    }
 }
 
 /// Everything under the home folder, from the index: instant. None when a live search is needed instead.
@@ -568,12 +624,12 @@ pub async fn index_clear(app: S<'_>) -> Result<()> {
 // ------------------------------------------------------------------------------------------------------ desktop
 
 #[tauri::command]
-pub async fn open(app: S<'_>, sel: Sel) -> Result<()> {
+pub async fn open(app: S<'_>, sel: Sel, confirmed: bool) -> Result<Option<String>> {
     let (v, h) = (sel.get(&app)?, app.handle.clone());
     if v.len() > 30 {
         return Err(Error::invalid("That's a lot of files to open at once. Choose up to 30"));
     }
-    work(move || desktop::open(&h, v)).await
+    work(move || Ok(desktop::open(&h, v, confirmed)?.map(|p| paths::encode(&p)))).await
 }
 #[tauri::command]
 pub async fn apps_for(app: S<'_>, path: String) -> Result<Vec<desktop::OpenApp>> {
