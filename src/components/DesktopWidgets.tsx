@@ -1,28 +1,44 @@
 // Desktop-widgets board (`?window=desk`, Windows): a transparent, click-through overlay over the
-// whole work area holding draggable cards — Clock, Now Playing, Weather. Each card remembers where it
-// was dropped and whether it is shown (localStorage, so it survives restarts). The empty space between
+// whole work area holding draggable cards. Each card remembers where it was dropped, its size and whether it
+// is shown (localStorage, so it survives restarts). The empty space between
 // cards stays click-through: only each card's rectangle is reported as interactive (registerHitElement),
 // and the whole window captures the mouse only while a card is being dragged (pushDragCapture).
 
-import { GripVertical, Plus, X } from "lucide-react";
+import { Check, GripVertical, Plus, Scaling, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { useLocalState } from "../lib/hooks";
 import { ipc } from "../lib/ipc";
 import { clamp } from "../lib/format";
-import { DESK_WIDGETS, clampCard, hasHidden, withDefaults, type DeskLayout, type DeskWidgetId } from "../lib/deskLayout";
+import { DESK_WIDGETS, DESK_ZOOM, clampCard, nextSize, withDefaults, type DeskLayout, type DeskWidgetId } from "../lib/deskLayout";
 import { registerHitElement, pushDragCapture } from "../lib/hitRegions";
-import type { LayoutItem, Span } from "../types/zima";
+import type { LayoutItem, Span, WidgetProps } from "../types/zima";
+import { BatteryTile, BigClockTile, MonthTile, PhotoTile, PlayerTile, SystemTile } from "../widgets/DeskTiles";
 import { ClockWidget } from "../widgets/UtilityWidgets";
 import { MediaController } from "../widgets/MediaController";
 import { WeatherWidget } from "../widgets/WeatherWidget";
+import { SoundBars } from "./SoundBars";
 
-const SPAN: Record<DeskWidgetId, Span> = { clock: "2x1", media: "3x1", weather: "3x1" };
-const COMPONENT = { clock: ClockWidget, media: MediaController, weather: WeatherWidget } as const;
+const SPAN: Partial<Record<DeskWidgetId, Span>> = { clock: "2x1", media: "3x1", weather: "3x1" };
+const COMPONENT: Record<DeskWidgetId, React.ComponentType<WidgetProps>> = {
+  clock: ClockWidget,
+  media: MediaController,
+  weather: WeatherWidget,
+  bigclock: BigClockTile,
+  month: MonthTile,
+  photo: PhotoTile,
+  photo2: PhotoTile,
+  photo3: PhotoTile,
+  battery: BatteryTile,
+  system: SystemTile,
+  player: PlayerTile,
+};
 const LAYOUT_KEY = "zima.desk.layout";
+const BARS_KEY = "zima.desk.bars";
+const spanOf = (id: DeskWidgetId): Span => SPAN[id] ?? "3x1";
 
 function instance(id: DeskWidgetId): LayoutItem {
-  return { instanceId: `desk-${id}`, widgetId: id, span: SPAN[id] };
+  return { instanceId: `desk-${id}`, widgetId: id, span: spanOf(id) };
 }
 
 /** One draggable card: the widget in its own glass tile, with a grip + close that appear on hover. */
@@ -91,7 +107,9 @@ function DeskCard({ id, layout, setLayout }: { id: DeskWidgetId; layout: DeskLay
 
   return (
     <div ref={ref} className="lb-desk-card pointer-events-auto absolute" data-desk={id} style={{ left: pos.x, top: pos.y }}>
-      <Widget instance={instance(id)} span={SPAN[id]} desk />
+      <div style={{ zoom: DESK_ZOOM[pos.size] }}>
+        <Widget instance={instance(id)} span={spanOf(id)} desk />
+      </div>
       <div className="lb-desk-tools">
         <button
           className="lb-desk-tool"
@@ -101,6 +119,14 @@ function DeskCard({ id, layout, setLayout }: { id: DeskWidgetId; layout: DeskLay
           style={{ cursor: "grab", touchAction: "none" }}
         >
           <GripVertical size={13} strokeWidth={2.4} />
+        </button>
+        <button
+          className="lb-desk-tool"
+          onClick={() => setLayout((p) => ({ ...p, [id]: { ...p[id], size: nextSize(p[id].size) } }))}
+          aria-label={t("desk.size")}
+          title={t("desk.size")}
+        >
+          <Scaling size={13} strokeWidth={2.4} />
         </button>
         <button
           className="lb-desk-tool"
@@ -115,8 +141,8 @@ function DeskCard({ id, layout, setLayout }: { id: DeskWidgetId; layout: DeskLay
   );
 }
 
-/** Bottom-centre "+" that lists the hidden cards so they can be put back on the board. */
-function AddButton({ layout, setLayout }: { layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void }) {
+/** Bottom-centre "+": every card with a tick when it is on the board, and the sound bars. */
+function AddButton({ layout, setLayout, bars, setBars }: { layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bars: boolean; setBars: (on: boolean) => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -125,26 +151,23 @@ function AddButton({ layout, setLayout }: { layout: DeskLayout; setLayout: (fn: 
     if (!el) return;
     return registerHitElement(el, open);
   }, [open]);
-  const hidden = DESK_WIDGETS.filter((id) => !layout[id].shown);
-  if (hidden.length === 0) return null;
+  const item = (key: string, label: string, on: boolean, change: () => void) => (
+    <button key={key} role="menuitemcheckbox" aria-checked={on} className="lb-desk-add-item" onClick={change}>
+      <span className="inline-flex w-5 shrink-0">{on && <Check size={14} strokeWidth={2.6} />}</span>
+      {label}
+    </button>
+  );
   return (
     <div ref={ref} className="lb-desk-add pointer-events-auto absolute left-1/2 -translate-x-1/2" style={{ bottom: 24 }}>
       {open && (
         <div className="lb-desk-add-menu" role="menu">
-          {hidden.map((id) => (
-            <button
-              key={id}
-              role="menuitem"
-              className="lb-desk-add-item"
-              onClick={() => {
-                // Drop it back where its default sits, but nudged onto the visible board.
-                setLayout((p) => ({ ...p, [id]: { ...p[id], shown: true, x: clamp(p[id].x, 12, window.innerWidth - 120), y: clamp(p[id].y, 12, window.innerHeight - 120) } }));
-                setOpen(false);
-              }}
-            >
-              {t(`desk.widget.${id}`)}
-            </button>
-          ))}
+          {DESK_WIDGETS.map((id) =>
+            item(id, t(`desk.widget.${id}`), layout[id].shown, () =>
+              // A card comes back where it was, nudged onto the visible board.
+              setLayout((p) => ({ ...p, [id]: { ...p[id], shown: !p[id].shown, x: clamp(p[id].x, 12, window.innerWidth - 120), y: clamp(p[id].y, 12, window.innerHeight - 120) } })),
+            ),
+          )}
+          {item("bars", t("desk.bars"), bars, () => setBars(!bars))}
         </div>
       )}
       <button className="lb-desk-add-btn" onClick={() => setOpen((o) => !o)} aria-label={t("desk.add")} title={t("desk.add")} aria-expanded={open}>
@@ -156,6 +179,7 @@ function AddButton({ layout, setLayout }: { layout: DeskLayout; setLayout: (fn: 
 
 export function DesktopWidgets() {
   const [raw, setRaw] = useLocalState<Partial<Record<string, { x: number; y: number; shown: boolean }>> | null>(LAYOUT_KEY, null);
+  const [bars, setBars] = useLocalState(BARS_KEY, false);
   const layout = withDefaults(raw);
   const setLayout = (fn: (p: DeskLayout) => DeskLayout) => setRaw((p) => fn(withDefaults(p)));
 
@@ -166,10 +190,11 @@ export function DesktopWidgets() {
 
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden">
+      {bars && <SoundBars />}
       {DESK_WIDGETS.filter((id) => layout[id].shown).map((id) => (
         <DeskCard key={id} id={id} layout={layout} setLayout={setLayout} />
       ))}
-      {hasHidden(layout) && <AddButton layout={layout} setLayout={setLayout} />}
+      <AddButton layout={layout} setLayout={setLayout} bars={bars} setBars={setBars} />
     </div>
   );
 }

@@ -1,13 +1,24 @@
 // Pure layout maths for the desktop-widgets board — no DOM, no React — so it can be unit-tested.
-// The board shows draggable cards (clock / now playing / weather); each card remembers where it was
-// dropped and whether it is shown. Positions are CSS px from the board's top-left corner.
+// The board shows draggable cards; each card remembers where it was dropped, how big it is and whether it is shown.
+// Positions are CSS px from the board's top-left corner.
 
 import { moduleAvailable } from "./platform";
 
-export type DeskWidgetId = "clock" | "media" | "weather";
+export type DeskWidgetId =
+  | "clock" | "media" | "weather"
+  | "bigclock" | "month" | "photo" | "photo2" | "photo3" | "battery" | "system" | "player";
+
+/** The dock's own widgets, which some systems don't have; the other cards are made for the board and work anywhere. */
+const FROM_DOCK: DeskWidgetId[] = ["clock", "media", "weather"];
+const MADE_FOR_DESK: DeskWidgetId[] = ["bigclock", "month", "photo", "photo2", "photo3", "battery", "system", "player"];
 
 /** The cards the board offers, in menu order. */
-export const DESK_WIDGETS: DeskWidgetId[] = (["clock", "media", "weather"] as const).filter((id) => moduleAvailable(id));
+export const DESK_WIDGETS: DeskWidgetId[] = [...FROM_DOCK.filter((id) => moduleAvailable(id)), ...MADE_FOR_DESK];
+
+export type DeskSize = "s" | "m" | "l";
+export const DESK_SIZES: DeskSize[] = ["s", "m", "l"];
+export const DESK_ZOOM: Record<DeskSize, number> = { s: 0.75, m: 1, l: 1.35 };
+export const nextSize = (size: DeskSize): DeskSize => DESK_SIZES[(DESK_SIZES.indexOf(size) + 1) % DESK_SIZES.length];
 
 export interface DeskCard {
   /** CSS px from the board's left edge. */
@@ -15,6 +26,7 @@ export interface DeskCard {
   /** CSS px from the board's top edge. */
   y: number;
   shown: boolean;
+  size: DeskSize;
 }
 
 export type DeskLayout = Record<DeskWidgetId, DeskCard>;
@@ -29,13 +41,23 @@ export function clampCard(x: number, y: number, cardW: number, cardH: number, bo
   };
 }
 
-/** The first-run arrangement: a tidy column down the top-RIGHT (desktop icons sit on the left), all shown.
+/** The first-run arrangement: a tidy column down the top-RIGHT (desktop icons sit on the left) with the clock, music and
+ * weather; the other cards wait in the « + » menu, each with its own place beside that column.
  * These assume a ~1080p screen; the board clamps them onto smaller displays when it mounts. */
 export function defaultLayout(): DeskLayout {
+  const at = (x: number, y: number, shown = false): DeskCard => ({ x, y, shown, size: "m" });
   return {
-    clock: { x: 1520, y: 72, shown: true },
-    media: { x: 1430, y: 196, shown: true },
-    weather: { x: 1440, y: 340, shown: true },
+    clock: at(1520, 72, true),
+    media: at(1430, 196, true),
+    weather: at(1440, 340, true),
+    bigclock: at(980, 72),
+    month: at(1130, 280),
+    photo: at(700, 72),
+    photo2: at(700, 340),
+    photo3: at(900, 340),
+    battery: at(1130, 560),
+    system: at(1430, 480),
+    player: at(700, 620),
   };
 }
 
@@ -50,6 +72,7 @@ export function withDefaults(saved: Partial<Record<string, Partial<DeskCard>>> |
       x: typeof s.x === "number" && Number.isFinite(s.x) ? s.x : base[id].x,
       y: typeof s.y === "number" && Number.isFinite(s.y) ? s.y : base[id].y,
       shown: typeof s.shown === "boolean" ? s.shown : base[id].shown,
+      size: s.size && DESK_SIZES.includes(s.size) ? s.size : base[id].size,
     };
   }
   return base;

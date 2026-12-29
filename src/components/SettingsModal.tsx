@@ -1290,6 +1290,11 @@ function AppearanceTab({ s }: { s: Settings }) {
         <Row label={t("desk.title")} hint={t("desk.hint")}>
           <Toggle label={t("desk.title")} checked={s.desktopWidgets} onChange={(v) => update((x) => ({ ...x, desktopWidgets: v }))} />
         </Row>
+        {s.desktopWidgets && (
+          <Row label={t("desk.onTop")} hint={t("desk.onTopHint")}>
+            <Toggle label={t("desk.onTop")} checked={s.deskOnTop ?? false} onChange={(v) => update((x) => ({ ...x, deskOnTop: v }))} />
+          </Row>
+        )}
         <Row label={t("sysmenu.clear")} hint={t("settings.clearHint")}>
           <Toggle label={t("sysmenu.clear")} checked={s.clearMode} onChange={(v) => update((x) => ({ ...x, clearMode: v }))} />
         </Row>
@@ -2659,6 +2664,7 @@ const APPEARANCE_DEFAULTS: Partial<Settings> = {
   instantOpenScope: "exact",
   instantOpenApps: [],
   desktopWidgets: false,
+  deskOnTop: false,
   iconStyle: "original",
   uiFont: "system",
   glassBulge: true,

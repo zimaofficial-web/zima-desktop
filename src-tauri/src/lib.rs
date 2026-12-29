@@ -203,6 +203,10 @@ pub fn run() {
     let mut settings = Settings::load(&db);
     // Development builds: `ZIMA_PROBE_TASKBAR=native` (CI's smoke test) runs with that taskbar mode, not saved.
     #[cfg(debug_assertions)]
+    if std::env::var_os("ZIMA_PROBE_DESK").is_some() {
+        settings.desktop_widgets = true; // the desktop cards test, not saved
+    }
+    #[cfg(debug_assertions)]
     if let Ok(mode) = std::env::var("ZIMA_PROBE_TASKBAR") {
         settings.taskbar_mode = mode;
     }

@@ -167,9 +167,10 @@ function DockWindow() {
   }, []);
   // Desktop widgets board: one owner (the main dock) shows / hides it as the setting changes.
   const deskOn = !isExtraDock && (settings?.desktopWidgets ?? false);
+  const deskOnTop = settings?.deskOnTop ?? false;
   useEffect(() => {
-    void ipc.desktopWidgets(deskOn).catch(() => undefined);
-  }, [deskOn]);
+    void ipc.desktopWidgets(deskOn, deskOnTop).catch(() => undefined);
+  }, [deskOn, deskOnTop]);
   useEffect(() => {
     const stopHub = startHub({ calendarTicks: true });
     const stopEngine = AutomationEngine.start();

@@ -130,6 +130,10 @@ jobs:
         if: always()
         shell: pwsh
         run: pwsh scripts/windows-volume.ps1 src-tauri/target/debug/zima.exe smoke-out/volume
+      - name: Put the cards on the desktop, and check they stay behind other windows
+        if: always()
+        shell: pwsh
+        run: pwsh scripts/windows-desk.ps1 src-tauri/target/debug/zima.exe smoke-out/desk
       - name: Install, change Windows, upgrade and uninstall, and check everything is put back
         if: always()
         shell: pwsh

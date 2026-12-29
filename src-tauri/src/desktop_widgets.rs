@@ -1,8 +1,8 @@
-//! Desktop widgets (Windows): a summon-over-the-screen board of draggable cards (clock, now playing,
-//! weather) drawn by the interface (`?window=desk`). It reuses the dock's proven overlay machinery —
+//! Desktop widgets (Windows): a board of draggable cards (clock, calendar, photos, music, weather…)
+//! drawn by the interface (`?window=desk`). It reuses the dock's proven overlay machinery —
 //! a transparent, click-through window that the page makes interactive only over each card
-//! (`set_hit_regions`) — so clicks on the empty desktop always fall through. Topmost while shown, like
-//! the dock and the mini player; turned on and off from Settings and the Zima menu. Off by default.
+//! (`set_hit_regions`) — so clicks on the empty desktop always fall through. It lies on the desktop,
+//! behind the windows, or above them all when `desk_on_top` is set; turned on and off from Settings and the Zima menu. Off by default.
 //!
 //! Not offered on macOS and Linux (the overlay click-through layer is Windows-only).
 
@@ -12,20 +12,35 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "desk";
 
-/// Show or hide the desktop-widgets board. Returns whether it is now on.
+/// `desk_on_top`, read when the board is shown.
+#[cfg(windows)]
+static ON_TOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Where the board belongs among the windows.
+#[cfg(windows)]
+pub fn level() -> windows::Win32::Foundation::HWND {
+    use windows::Win32::UI::WindowsAndMessaging::{HWND_BOTTOM, HWND_TOPMOST};
+    if ON_TOP.load(std::sync::atomic::Ordering::SeqCst) { HWND_TOPMOST } else { HWND_BOTTOM }
+}
+
+/// Show or hide the desktop-widgets board, above the windows (`top`) or behind them. Returns whether it is now on.
 ///
 /// Async on purpose: creating a window from a synchronous IPC command deadlocks WebView2 on Windows.
 #[tauri::command]
-pub async fn desktop_widgets(app: AppHandle, on: bool) -> Result<bool, String> {
+pub async fn desktop_widgets(app: AppHandle, on: bool, top: bool) -> Result<bool, String> {
     #[cfg(windows)]
     {
+        ON_TOP.store(top, std::sync::atomic::Ordering::SeqCst);
         if !on {
+            // The page is destroyed, not closed: it can't say itself that its sound bars are gone.
+            crate::rhythm::music_rhythm(app.clone(), false, None, Some(LABEL.into()));
             if let Some(w) = app.get_webview_window(LABEL) {
                 let _ = w.destroy();
             }
             return Ok(false);
         }
-        if app.get_webview_window(LABEL).is_some() {
+        if let Some(w) = app.get_webview_window(LABEL) {
+            app.run_on_main_thread(move || crate::win32::window_manager::show_no_activate(&w)).map_err(|e| e.to_string())?;
             return Ok(true);
         }
         let h = app.clone();
@@ -34,7 +49,7 @@ pub async fn desktop_widgets(app: AppHandle, on: bool) -> Result<bool, String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, on);
+        let _ = (app, on, top);
         Ok(false)
     }
 }

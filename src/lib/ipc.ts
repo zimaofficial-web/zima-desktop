@@ -119,7 +119,7 @@ export const ipc = {
   musicRhythm: (on: boolean, fps?: number, source?: string) => invoke<boolean>("music_rhythm", { on, fps, source: source ?? null }),
   liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
   /** Shows / hides the desktop-widgets board (Windows); resolves to whether it is on. */
-  desktopWidgets: (on: boolean) => invoke<boolean>("desktop_widgets", { on }),
+  desktopWidgets: (on: boolean, top: boolean) => invoke<boolean>("desktop_widgets", { on, top }),
   coverScreen: (on: boolean) => invoke<boolean>("cover_screen", { on }),
   /** Snaps the Windows desktop icons to a tidy grid. */
   tidyDesktop: () => invoke<void>("tidy_desktop"),

@@ -936,7 +936,8 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   height: 58px !important;
   position: relative;
   overflow: hidden;
-  background: color-mix(in oklch, var(--lb-menu) 78%, transparent);
+  /* Never color-mix() on it: some themes' menu is a gradient, and the card would lose its glass. */
+  background: var(--lb-menu);
   box-shadow:
     inset 0 0 0 1px color-mix(in oklch, var(--lb-text) 12%, transparent),
     inset 0 1px 0 color-mix(in oklch, white 36%, transparent),
@@ -956,12 +957,13 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   animation: lb-glass-drift 9s ease-in-out infinite alternate;
 }
 /* Keep the actual widget above the sheen. */
-.lb-desk-card .lb-card > * {
+/* Not the music card: its cover lies behind everything else, filling the card. */
+.lb-desk-card .lb-card:not(.lb-media-cover) > * {
   position: relative;
   z-index: 1;
 }
 .lb-desk-card .lb-card:hover {
-  background: color-mix(in oklch, var(--lb-menu) 86%, transparent);
+  background: var(--lb-menu);
 }
 @keyframes lb-glass-drift {
   from { transform: translate3d(-7%, -5%, 0) rotate(-2deg); }
@@ -985,6 +987,30 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   .lb-desk-card .lb-card::before { animation: none; }
   .lb-clock-digit { animation: none; }
 }
+/* Cards made for the board (src/widgets/DeskTiles.tsx): the same glass, at their own size. */
+.lb-tile {
+  position: relative;
+  border-radius: 24px;
+  color: var(--lb-text);
+  background: var(--lb-menu);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--lb-text) 11%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 30%, transparent);
+}
+.lb-tile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+}
+.lb-tile-btn:hover:not(:disabled) { background: color-mix(in oklch, var(--lb-text) 14%, transparent); }
+.lb-tile-btn:disabled { opacity: 0.35; }
 .lb-desk-card .lb-desk-tools {
   position: absolute;
   top: -10px;
@@ -1052,7 +1078,9 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   animation: lb-pop-in 160ms ease both;
 }
 .lb-desk-add-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
   width: 100%;
   padding: 8px 12px;
   border: none;

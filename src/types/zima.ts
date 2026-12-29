@@ -195,6 +195,8 @@ export interface Settings {
   appsOnHover: boolean;
   /** Desktop widgets: a summon-over-the-screen board of draggable cards (clock, now playing, weather). Off by default. */
   desktopWidgets: boolean;
+  /** The desktop cards float above the windows instead of lying behind them. */
+  deskOnTop: boolean;
   /** The dock moves with the music playing (Windows): pulse (default), bounce, a light bar, or off. */
   musicRhythm: "off" | "pulse" | "bounce" | "bar";
   /** « Effet de bulle »: the capsule swells under the cursor (every theme). */

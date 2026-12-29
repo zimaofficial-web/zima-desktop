@@ -238,9 +238,11 @@ pub struct Settings {
     pub bar_sets: std::collections::BTreeMap<String, Vec<String>>,
     /// The app icons show only while the pointer is on the bar. The Notch look sets it.
     pub apps_on_hover: bool,
-    /// Desktop widgets: a summon-over-the-screen board of draggable cards (clock, now playing, weather).
+    /// Desktop widgets: a board of draggable cards on the desktop (clock, calendar, photos, music…).
     /// Off by default; Windows only. (Positions and which cards show are kept by the board's own page.)
     pub desktop_widgets: bool,
+    /// The board floats above the windows; otherwise it lies on the desktop, behind them.
+    pub desk_on_top: bool,
     /// Dock and Start menu app icons: "original" (the apps' own colours) | "tinted" (in the accent colour).
     pub icon_style: String,
     /// UI typeface across the whole shell: "system" | "rounded" (bundled Nunito) | "classic" | "serif".
@@ -393,6 +395,7 @@ impl Default for Settings {
             bar_sets: Default::default(),
             apps_on_hover: false,
             desktop_widgets: false,
+            desk_on_top: false,
             icon_style: "original".into(),
             ui_font: "system".into(),
             zima_wallpaper: String::new(),

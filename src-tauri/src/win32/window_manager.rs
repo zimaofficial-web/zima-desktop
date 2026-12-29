@@ -1095,7 +1095,8 @@ pub fn mark_overlay_ready(app: &AppHandle, label: &str) {
     }
 }
 
-/// Show a window above everything else without activating it (never steal focus from the user's app).
+/// Show a window above everything else without activating it (never steal focus from the user's app). The desktop
+/// widgets go where the user keeps them: behind the windows, or above.
 /// No-op for an overlay whose webview has not painted yet.
 pub fn show_no_activate(window: &WebviewWindow) {
     if !OVERLAY_READY.lock().iter().any(|l| l == window.label()) {
@@ -1105,7 +1106,8 @@ pub fn show_no_activate(window: &WebviewWindow) {
         let hwnd = HWND(raw.0 as *mut core::ffi::c_void);
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            let level = if window.label() == crate::desktop_widgets::LABEL { crate::desktop_widgets::level() } else { HWND_TOPMOST };
+            let _ = SetWindowPos(hwnd, Some(level), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 }
