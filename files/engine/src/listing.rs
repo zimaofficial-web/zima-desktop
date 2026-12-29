@@ -576,7 +576,9 @@ mod tests {
         assert_eq!((r.all, r.hidden, r.total), (7, 1, 6));
         assert!(r.rows[0].link && r.rows[0].folder && r.rows[5].broken && r.rows[2].size == 500 && r.writable);
         l.set_view(View { sort: SortBy::Size, descending: true, hidden: true, ..Default::default() });
-        assert_eq!(names(&settle(&l)), ["zdir", "link", "a.jpg", "b9.txt", "bad", "b10.txt", ".hid"]);
+        // A link has the size of its text on Linux, and none on Windows.
+        let last: [&str; 3] = if cfg!(windows) { ["b10.txt", ".hid", "bad"] } else { ["bad", "b10.txt", ".hid"] };
+        assert_eq!(names(&settle(&l)), [&["zdir", "link", "a.jpg", "b9.txt"][..], &last].concat());
         l.set_view(View { filter: crate::query::parse("txt", 0, 0), ..Default::default() });
         assert_eq!(names(&settle(&l)), ["b9.txt", "b10.txt"]);
         assert_eq!(l.resolve(true, &["b9.txt".into()]).unwrap(), [d.join("b10.txt")]);

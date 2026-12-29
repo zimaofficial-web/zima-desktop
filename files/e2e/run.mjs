@@ -109,8 +109,9 @@ const tests = {
   async "copy and paste; a clash asks; keep both"() {
     await goTo("Work");
     await app.click(await app.row("beta.txt"));
+    await app.until("one chosen", async () => (await status()).startsWith("1 of"));
     await app.click(await app.row("file 10.txt"), undefined, { with: ["Shift"] });
-    same(await status(), "3 of 7 items selected, 44 B", "three chosen");
+    await app.until("three chosen", async () => (await status()) === "3 of 7 items selected, 44 B");
     await app.key("Ctrl+c");
     await toast("Copied 3 items");
     await goTo("Documents");
@@ -304,7 +305,7 @@ const tests = {
   async "drives are listed and open"() {
     if (!WIN) return "Windows only";
     await app.click(".place button", "~C:");
-    await app.row("Windows");
+    await app.row("Program Files");
     ok(!(await app.js(`return document.querySelector('[aria-label="Up"]').disabled === false`)), "nothing above a drive");
   },
   async "permissions"() {

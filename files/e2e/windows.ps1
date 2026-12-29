@@ -27,13 +27,13 @@ function Window([string] $start) {
   for ($i = 0; $i -lt 100; $i++) { $w = [W]::All() | Where-Object { $_.Value.StartsWith("$start ") } | Select-Object -First 1; if ($w) { return $w.Key }; Start-Sleep -Milliseconds 200 }
   throw "no window for $start; there are: $([W]::All().Value -join ', ')"
 }
-function Drag([int] $x, [int] $y, [int] $x2, [int] $y2, [switch] $Ctrl) {
+function Drag([int] $x, [int] $y, [int] $x2, [int] $y2, [switch] $Ctrl, [string] $Show) {
   [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 200; [W]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100
   for ($i = 1; $i -le 20; $i++) {
     [void][W]::SetCursorPos($x + ($x2 - $x) * $i / 20, $y + ($y2 - $y) * $i / 20); [W]::mouse_event(1, 1, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40
     if ($i -eq 8 -and $Ctrl) { [W]::keybd_event(17, 0, 0, [IntPtr]::Zero) }
   }
-  Start-Sleep -Milliseconds 500; [W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
+  Start-Sleep -Milliseconds 500; if ($Show) { Picture $Show }; [W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
   if ($Ctrl) { [W]::keybd_event(17, 0, 2, [IntPtr]::Zero) }
   Start-Sleep -Milliseconds 2000
 }
@@ -42,6 +42,9 @@ function Picture([string] $name) {
   Add-Type -AssemblyName System.Drawing, System.Windows.Forms
   $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $s.Width, $s.Height
   [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$env:PICTURES\$name.png")
+  # Also in the log, small: some networks can't fetch the picture files.
+  $s = New-Object Drawing.Bitmap $b, 800, ([int](800 * $b.Height / $b.Width)); $m = New-Object IO.MemoryStream; $s.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+  Write-Host "PICTURE $name $([Convert]::ToBase64String($m.ToArray()))"
 }
 $t = Join-Path $env:USERPROFILE "zima-drag"
 New-Item -ItemType Directory "$t\A", "$t\B" -Force | Out-Null
@@ -51,7 +54,8 @@ try {
   $w = Window "zima-drag"; [void][W]::MoveWindow($w, 0, 0, 1000, 700, $true); [void][W]::SetForegroundWindow($w); Start-Sleep 3
   Picture "windows-app"
   $row = { param($i) 134 + 34 * $i }                                     # A B one three two
-  Drag 330 (& $row 2) 330 (& $row 0)
+  Drag 330 (& $row 2) 330 (& $row 0) -Show "windows-dragging"
+  Picture "windows-after"
   Check "dragging onto a folder moves" { (Test-Path "$t\A\one.txt") -and -not (Test-Path "$t\one.txt") }
   Drag 330 (& $row 3) 330 (& $row 1) -Ctrl                               # A B three two
   Check "with Ctrl it copies" { (Test-Path "$t\B\two.txt") -and (Test-Path "$t\two.txt") }
