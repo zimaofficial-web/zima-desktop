@@ -15,7 +15,7 @@ Version 0.1.0 for Linux, reviewed 29 December 2026 by its author (an AI assistan
 | A downloaded program started by a double click | Programs, scripts' launchers (`.desktop`), AppImages and `.jar` files are never started from a folder | code |
 | A file name that is really code | Shown as text; the page may load no script but its own | content policy |
 | A harmful picture | Pictures are read by memory-safe code, with size limits | code |
-| Other people on the computer reading the search list | Readable only by its owner | test |
+| Other people on the computer reading the search list | Readable only by its owner | code |
 | Passwords for servers | Handed to the desktop's gvfs, never logged or stored by Zima Files; "remember" uses the desktop's own keyring | code |
 | Getting administrator powers | It never asks for them and has no way to | design |
 
