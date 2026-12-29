@@ -114,3 +114,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with: { name: pictures-windows, path: pictures, if-no-files-found: ignore }
+  # Started by hand: the packages that passed go into a draft release, where they can be fetched from anywhere.
+  draft:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [linux, windows, windows-app]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "zima-files-*", merge-multiple: true, path: out }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=files-v$(node -p "require('./files/app/tauri.conf.json').version")
+          mkdir packages
+          find out -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.zip' \) -exec mv {} packages/ \;
+          cd packages; sha256sum * | tee SHA256SUMS.txt
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "Zima Files ${tag#files-v}" --notes "Draft: packages that passed the tests, to copy to zima-downloads."
+          gh release upload "$tag" * --clobber

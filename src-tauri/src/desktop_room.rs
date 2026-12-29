@@ -30,6 +30,17 @@ pub struct Aside {
     pub leave: bool,
 }
 
+impl Aside {
+    /// Windows puts an icon on its own grid, whose rows can be further apart than it says: each one's real place counts.
+    fn landed(&mut self, now: &[Icon]) {
+        for (name, x, y) in now {
+            if let Some((_, put)) = self.moved.get_mut(name) {
+                *put = (*x, *y);
+            }
+        }
+    }
+}
+
 fn overlap(a: Area, b: Area) -> bool {
     a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
 }
@@ -135,10 +146,13 @@ pub fn pass(now: &[Icon], auto: bool, aside: &Aside, grid: Grid, cards: &[Area],
 #[cfg(windows)]
 mod win {
     use super::*;
+    use crate::win32::desktop_icons::{rearrange, settled};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::ScreenToClient;
 
     static ONE_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
 
     fn file() -> std::path::PathBuf {
         crate::storage::db::data_dir().join("desktop_aside.json")
@@ -150,7 +164,23 @@ mod win {
 
     /// Moves the icons for these cards (screen px). No cards: every icon goes back.
     pub fn make_room(cards: Vec<Area>, busy: Vec<Area>, screen: Area) {
+        let mine = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
         let _one = ONE_AT_A_TIME.lock();
+        // The taskbar going or coming writes every icon's old place back for a few seconds: after that, and once more if
+        // it happened during the moves.
+        for _ in 0..3 {
+            let read = settled();
+            if ASKED.load(Ordering::SeqCst) != mine {
+                return; // the cards have moved on, and the next in line knows where
+            }
+            one_pass(cards.clone(), busy.clone(), screen);
+            if settled() == read {
+                return;
+            }
+        }
+    }
+
+    fn one_pass(cards: Vec<Area>, busy: Vec<Area>, screen: Area) {
         let before = noted();
         if cards.is_empty() && before == Aside::default() {
             return;
@@ -162,11 +192,13 @@ mod win {
         let local = |a: Area| (a.0 + zero.x, a.1 + zero.y, a.2 + zero.x, a.3 + zero.y);
         let (cards, busy, screen) = (cards.into_iter().map(local).collect::<Vec<_>>(), busy.into_iter().map(local).collect::<Vec<_>>(), local(screen));
         let seen = before.clone();
-        let after = crate::win32::desktop_icons::rearrange(move |now, cell, auto| {
-            let grid = Grid::of(now, cell, screen)?;
-            let (moves, auto, after) = pass(now, auto, &seen, grid, &cards, &busy, screen);
-            Some((moves, auto, after))
-        });
+        let after = rearrange(
+            move |now, cell, auto| {
+                let grid = Grid::of(now, cell, screen)?;
+                Some(pass(now, auto, &seen, grid, &cards, &busy, screen))
+            },
+            Aside::landed,
+        );
         match after {
             Some(after) if after == Aside::default() => {
                 let _ = std::fs::remove_file(file());
@@ -237,6 +269,22 @@ mod tests {
         let (moves, left) = plan(&moved, &noted, grid(&moved), &[], &[], SCREEN);
         assert_eq!(done(&moved, &moves), home);
         assert!(left.is_empty());
+    }
+
+    #[test]
+    fn rows_further_apart_than_windows_says_still_lead_back() {
+        // 160 px between two rows, where Windows says 100: the last place asked for lands on the row above.
+        let home = [at("a", 20, 2), at("b", 20, 162), at("c", 20, 322), at("d", 520, 322)];
+        let card = [(500, 300, 700, 400)];
+        let (moves, noted) = plan(&home, &BTreeMap::new(), grid(&home), &card, &[], SCREEN);
+        assert_eq!(moves.len(), 1);
+        let mut aside = Aside { moved: noted, ..Aside::default() };
+        let mut moved = home.to_vec();
+        moved[3] = at("d", 20, 482);
+        aside.landed(&moved);
+        assert_eq!(aside.moved["d"], ((520, 322), (20, 482)));
+        let (moves, left) = plan(&moved, &aside.moved, grid(&moved), &[], &[], SCREEN);
+        assert_eq!((moves, left), (vec![at("d", 520, 322)], BTreeMap::new()));
     }
 
     #[test]

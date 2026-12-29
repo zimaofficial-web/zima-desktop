@@ -4,6 +4,8 @@
 //! Through the shell's own desktop view (`IShellWindows` -> `IFolderView`), never Explorer's memory. With « Auto
 //! arrange icons » on, Explorer places them itself and nothing is written.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use windows::Win32::Foundation::POINT;
 use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider};
 use windows::Win32::System::Variant::VARIANT;
@@ -17,6 +19,38 @@ use windows::core::{Interface, PWSTR};
 /// Each desktop item (its ID list, copied) and where it sat.
 pub struct Layout {
     items: Vec<(Vec<u8>, POINT)>,
+    _pending: Pending,
+}
+
+/// Layouts read and still to be written back, and how many were read since the start.
+static PENDING: AtomicUsize = AtomicUsize::new(0);
+static READ: AtomicUsize = AtomicUsize::new(0);
+
+struct Pending;
+
+impl Pending {
+    fn new() -> Self {
+        PENDING.fetch_add(1, Ordering::SeqCst);
+        READ.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        PENDING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Waits until no layout is about to be written back: that takes three seconds after the taskbar goes or comes, and any
+/// icon moved meanwhile was pulled back to its old place. Tells how many layouts were read so far: another number later
+/// means that one was read in between.
+pub fn settled() -> usize {
+    let start = std::time::Instant::now();
+    while PENDING.load(Ordering::SeqCst) > 0 && start.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    READ.load(Ordering::SeqCst)
 }
 
 /// Runs `f` on a fresh STA thread with the desktop's folder view (COM objects never cross threads).
@@ -52,7 +86,8 @@ unsafe fn auto_arranged(view: &IFolderView) -> bool {
 
 /// Reads every desktop icon's position; `None` when auto-arrange is on or the desktop view is unreachable.
 pub fn snapshot() -> Option<Layout> {
-    on_desktop(|view| unsafe {
+    let pending = Pending::new();
+    let items = on_desktop(|view| unsafe {
         if auto_arranged(view) {
             return None; // Explorer owns the positions
         }
@@ -71,8 +106,9 @@ pub fn snapshot() -> Option<Layout> {
             }
             CoTaskMemFree(Some(pidl as _));
         }
-        (!items.is_empty()).then_some(Layout { items })
-    })
+        (!items.is_empty()).then_some(items)
+    })?;
+    Some(Layout { items, _pending: pending })
 }
 
 /// Every desktop icon's name (its full path, or the shell's id for This PC and the like) and position. By name, not ID
@@ -108,19 +144,26 @@ pub fn place(positions: Vec<(String, i32, i32)>) {
 }
 
 /// One pass over the desktop icons: `plan` gets their names and places, the size of one place, and whether Windows
-/// arranges them itself. It answers with the moves, whether Windows should from now on, and what to hand back.
-pub fn rearrange<T: Send + 'static>(plan: impl FnOnce(&[(String, i32, i32)], (i32, i32), bool) -> Option<(Vec<(String, i32, i32)>, bool, T)> + Send + 'static) -> Option<T> {
+/// arranges them itself. It answers with the moves, whether Windows should from now on, and what to hand back, which
+/// `landed` completes with the places the icons really got: Windows puts them on its own grid.
+pub fn rearrange<T: Send + 'static>(
+    plan: impl FnOnce(&[(String, i32, i32)], (i32, i32), bool) -> Option<(Vec<(String, i32, i32)>, bool, T)> + Send + 'static,
+    landed: impl FnOnce(&mut T, &[(String, i32, i32)]) + Send + 'static,
+) -> Option<T> {
     on_desktop(move |view| unsafe {
         let auto = auto_arranged(view);
         let mut cell = POINT::default();
         view.GetSpacing(&mut cell).ok()?;
-        let mut now = Vec::new();
-        each_named(view, |name, pidl| {
-            if let Ok(p) = view.GetItemPosition(pidl) {
-                now.push((name, p.x, p.y));
-            }
-        });
-        let (moves, auto_after, out) = plan(&now, (cell.x, cell.y), auto)?;
+        let places = || {
+            let mut now = Vec::new();
+            each_named(view, |name, pidl| {
+                if let Ok(p) = view.GetItemPosition(pidl) {
+                    now.push((name, p.x, p.y));
+                }
+            });
+            now
+        };
+        let (moves, auto_after, mut out) = plan(&places(), (cell.x, cell.y), auto)?;
         let set_auto = |on: bool| view.cast::<IFolderView2>().ok()?.SetCurrentFolderFlags(FWF_AUTOARRANGE.0 as u32, if on { FWF_AUTOARRANGE.0 as u32 } else { 0 }).ok();
         if auto && !auto_after {
             set_auto(false)?;
@@ -132,6 +175,9 @@ pub fn rearrange<T: Send + 'static>(plan: impl FnOnce(&[(String, i32, i32)], (i3
                     let _ = view.SelectAndPositionItems(1, &pidl, Some(&POINT { x: *x, y: *y }), SVSI_POSITIONITEM.0 as u32);
                 }
             });
+        }
+        if !moves.is_empty() {
+            landed(&mut out, &places());
         }
         if auto_after && !auto {
             set_auto(true);
@@ -145,14 +191,14 @@ pub fn rearrange<T: Send + 'static>(plan: impl FnOnce(&[(String, i32, i32)], (i3
 pub fn probe(args: &[String]) {
     if let [name, x, y, ..] = args {
         let put = (name.clone(), x.parse().expect("x"), y.parse().expect("y"));
-        rearrange(move |_, _, _| Some((vec![put], false, ())));
+        rearrange(move |_, _, _| Some((vec![put], false, ())), |_, _| ());
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
     rearrange(|now, cell, auto| {
         println!("one place is {}x{}, auto-arrange {auto}", cell.0, cell.1);
         now.iter().for_each(|(name, x, y)| println!("ICON {x} {y} {name}"));
         Some((Vec::new(), auto, ()))
-    });
+    }, |_, _| ());
 }
 
 unsafe fn each_named(view: &IFolderView, mut f: impl FnMut(String, *const ITEMIDLIST)) {

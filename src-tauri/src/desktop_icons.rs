@@ -63,12 +63,17 @@ fn hidden_file() -> PathBuf {
     crate::storage::db::data_dir().join("desktop_hidden")
 }
 
+/// The same place, give or take: Windows spreads the rows again when the taskbar comes back.
+fn near(a: Spot, b: Spot) -> bool {
+    (a.0 - b.0).abs() <= 36 && (a.1 - b.1).abs() <= 48
+}
+
 /// Adds one tidy-up to what is already noted. An icon still where an earlier tidy-up left it keeps its first spot.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn note(mut moved: Moved, before: &[(String, i32, i32)], after: &[(String, i32, i32)]) -> Moved {
     for (name, x, y) in after {
         let Some(old) = before.iter().find(|b| b.0 == *name).map(|b| (b.1, b.2)) else { continue };
-        let first = moved.get(name).filter(|(_, put)| *put == old).map_or(old, |(first, _)| *first);
+        let first = moved.get(name).filter(|(_, put)| near(*put, old)).map_or(old, |(first, _)| *first);
         if first == (*x, *y) {
             moved.remove(name);
         } else {
@@ -81,7 +86,7 @@ fn note(mut moved: Moved, before: &[(String, i32, i32)], after: &[(String, i32, 
 /// The icons to move back: only those still where Zima put them. One the user has moved since stays.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn undo(moved: &Moved, now: &[(String, i32, i32)]) -> Vec<(String, i32, i32)> {
-    now.iter().filter_map(|(name, x, y)| moved.get(name).filter(|(_, put)| *put == (*x, *y)).map(|(first, _)| (name.clone(), first.0, first.1))).collect()
+    now.iter().filter_map(|(name, x, y)| moved.get(name).filter(|(_, put)| near(*put, (*x, *y))).map(|(first, _)| (name.clone(), first.0, first.1))).collect()
 }
 
 #[cfg(windows)]
@@ -96,6 +101,7 @@ pub(crate) use win::{desktop_listview, desktop_window, whole_desktop};
 pub(crate) fn tidy() -> Result<(), String> {
     use crate::win32::desktop_icons::named_positions;
     let list = win::desktop_listview().ok_or("the Windows desktop could not be found")?;
+    crate::win32::desktop_icons::settled();
     let before = named_positions();
     win::arrange_to_grid(list);
     std::thread::sleep(std::time::Duration::from_millis(400));
@@ -131,6 +137,7 @@ pub fn restore_after_zima() {
         if aside || !moved.is_empty() {
             // The taskbar is just back: Explorer re-flows the icons for a moment.
             std::thread::sleep(std::time::Duration::from_millis(1200));
+            crate::win32::desktop_icons::settled();
         }
         if aside {
             crate::desktop_room::make_room(Vec::new(), Vec::new(), win::whole_desktop());
@@ -161,6 +168,7 @@ mod tests {
         let second = note(first, &[at("a", 0, 0), at("b", 300, 310)], &[at("a", 0, 100), at("b", 300, 300)]);
         assert_eq!(undo(&second, &[at("a", 0, 100), at("b", 300, 300)]), [at("a", 13, 7), at("b", 300, 310)]);
         assert_eq!(undo(&second, &[at("a", 500, 500), at("new", 0, 100)]), []);
+        assert_eq!(undo(&second, &[at("a", 0, 128)]), [at("a", 13, 7)], "the rows were spread again: still the same place");
     }
 }
 
