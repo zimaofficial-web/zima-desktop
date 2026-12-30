@@ -9,9 +9,9 @@ import { useEffect, useRef, useState } from "react";
 import { SIZES } from "../engine/ThemeEngine";
 import { useI18n } from "../i18n";
 import { useLocalState, useSettings } from "../lib/hooks";
-import { ipc } from "../lib/ipc";
+import { ipc, subscribe } from "../lib/ipc";
 import { clamp } from "../lib/format";
-import { DESK_WIDGETS, DESK_ZOOM, clampCard, dockInsets, nextSize, withDefaults, type DeskLayout, type DeskWidgetId, type Insets } from "../lib/deskLayout";
+import { DESK_WIDGETS, DESK_ZOOM, clampCard, clearOf, dockInsets, nextSize, withDefaults, type DeskLayout, type DeskWidgetId, type Insets } from "../lib/deskLayout";
 import { registerHitElement, pushDragCapture } from "../lib/hitRegions";
 import type { LayoutItem, Span, WidgetProps } from "../types/zima";
 import { BatteryTile, BigClockTile, MonthTile, PhotoTile, PlayerTile, SystemTile } from "../widgets/DeskTiles";
@@ -42,8 +42,15 @@ function instance(id: DeskWidgetId): LayoutItem {
   return { instanceId: `desk-${id}`, widgetId: id, span: spanOf(id) };
 }
 
+/** Windows and desktop icons turned to the sides after a click on the wallpaper: how much of each side they take. */
+interface Aside {
+  left: number;
+  right: number;
+  away: boolean;
+}
+
 /** One draggable card: the widget in its own glass tile, with a grip + close that appear on hover. */
-function DeskCard({ id, layout, setLayout, bar }: { id: DeskWidgetId; layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bar: Insets }) {
+function DeskCard({ id, layout, setLayout, bar, aside }: { aside: Aside; id: DeskWidgetId; layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bar: Insets }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement | null>(null);
   const barRef = useRef(bar);
@@ -109,7 +116,7 @@ function DeskCard({ id, layout, setLayout, bar }: { id: DeskWidgetId; layout: De
   };
 
   return (
-    <div ref={ref} className="lb-desk-card pointer-events-auto absolute" data-desk={id} style={{ left: pos.x, top: pos.y }}>
+    <div ref={ref} className="lb-desk-card pointer-events-auto absolute" data-desk={id} style={{ left: pos.x, top: pos.y, translate: `${clearOf(pos.x, ref.current?.offsetWidth ?? 0, window.innerWidth, aside)}px 0` }}>
       <div style={{ zoom: DESK_ZOOM[pos.size] }}>
         <Widget instance={instance(id)} span={spanOf(id)} desk />
       </div>
@@ -193,12 +200,13 @@ function AddButton({ layout, setLayout, bars, setBars, above }: { layout: DeskLa
 const ROOM_EVERY_MS = 20_000;
 
 /** The desktop icons make room: those under a card move to the left edge, and go back once no card is in their way. */
-function useRoomForCards(board: React.RefObject<HTMLDivElement | null>, layout: DeskLayout, bar: Insets) {
+function useRoomForCards(board: React.RefObject<HTMLDivElement | null>, layout: DeskLayout, bar: Insets, away: boolean) {
   const cards = DESK_WIDGETS.filter((id) => layout[id].shown);
   const key = JSON.stringify([cards.map((id) => [id, layout[id]]), bar]);
   useEffect(() => {
     const root = board.current;
-    if (!root) return;
+    // Turned to the side, the icons are in nobody's way, and the cards aren't where they belong.
+    if (!root || away) return;
     const tell = () => {
       const px = (v: number) => Math.round(v * window.devicePixelRatio);
       const [w, h] = [window.innerWidth, window.innerHeight];
@@ -235,7 +243,7 @@ function useRoomForCards(board: React.RefObject<HTMLDivElement | null>, layout: 
       ro.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, away]);
 }
 
 export function DesktopWidgets() {
@@ -248,7 +256,12 @@ export function DesktopWidgets() {
 
   const barHeight = SIZES[settings?.size ?? "medium"].height;
   const bar = dockInsets(settings, barHeight, true);
-  useRoomForCards(board, layout, bar);
+  const [aside, setAside] = useState<Aside>({ left: 0, right: 0, away: false });
+  useEffect(
+    () => subscribe("desk:aside", (a) => setAside({ left: a.left / window.devicePixelRatio, right: a.right / window.devicePixelRatio, away: a.away })),
+    [],
+  );
+  useRoomForCards(board, layout, bar, aside.away);
 
   // The board is created hidden; tell the backend its page has painted so it is shown (no cold-boot flash).
   useEffect(() => {
@@ -259,7 +272,7 @@ export function DesktopWidgets() {
     <div ref={board} className="pointer-events-none fixed inset-0 overflow-hidden">
       {bars && <SoundBars />}
       {DESK_WIDGETS.filter((id) => layout[id].shown).map((id) => (
-        <DeskCard key={id} id={id} layout={layout} setLayout={setLayout} bar={bar} />
+        <DeskCard key={id} id={id} layout={layout} setLayout={setLayout} bar={bar} aside={aside} />
       ))}
       <AddButton layout={layout} setLayout={setLayout} bars={bars} setBars={setBars} above={dockInsets(settings, barHeight, false).bottom} />
     </div>

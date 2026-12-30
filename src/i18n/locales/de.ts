@@ -1164,7 +1164,7 @@ export const de: Dictionary = {
   "desk.onTop": "Widgets über Fenstern",
   "desk.onTopHint": "Aus: Die Karten bleiben auf dem Desktop, hinter deinen Fenstern. An: Sie schweben über allem.",
   "desk.reveal": "Klick auf den Hintergrund zeigt den Schreibtisch",
-  "desk.revealHint": "Deine offenen Fenster gleiten zur Seite, ein blasser Rand von jedem bleibt sichtbar. Klicke auf einen Rand oder noch einmal auf den Hintergrund, um sie zurückzuholen.",
+  "desk.revealHint": "Deine offenen Fenster drehen sich zur Seite, wie halb geöffnete Türen. Mit den Schreibtischkarten drehen sich auch deine Symbole. Klicke auf ein Fenster oder noch einmal auf den Hintergrund, um alles zurückzuholen.",
   "desk.tidy": "Aufräumen",
   "desk.tidyHint": "Richtet die Desktop-Symbole an einem sauberen Raster aus.",
   "desk.clean": "Sauberer Desktop",

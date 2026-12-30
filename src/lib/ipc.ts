@@ -366,6 +366,8 @@ export type LinkEvent =
 
 /** Events crossing window boundaries. */
 export interface AppEvents {
+  /** What stands at the sides of the desktop after a click on the wallpaper, in screen px. */
+  "desk:aside": { left: number; right: number; away: boolean };
   /** A newer Zima version the automatic check found. */
   "update:available": string;
   "settings:changed": Settings;

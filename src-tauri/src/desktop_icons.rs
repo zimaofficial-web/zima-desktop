@@ -15,7 +15,11 @@ use tauri::AppHandle;
 pub async fn tidy_desktop(_app: AppHandle) -> Result<(), String> {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(tidy).await.map_err(|e| e.to_string())?
+        tauri::async_runtime::spawn_blocking(|| {
+            crate::win32::aside::finish(); // turned to the side, they can't be arranged
+            tidy()
+        })
+        .await.map_err(|e| e.to_string())?
     }
     #[cfg(not(windows))]
     {
@@ -41,6 +45,7 @@ pub fn desktop_icons_visible(_app: AppHandle) -> bool {
 pub fn set_desktop_icons(_app: AppHandle, show: bool) -> Result<bool, String> {
     #[cfg(windows)]
     {
+        crate::win32::aside::finish();
         set_icons(show)
     }
     #[cfg(not(windows))]
@@ -129,6 +134,7 @@ pub(crate) fn set_icons(show: bool) -> Result<bool, String> {
 pub fn restore_after_zima() {
     #[cfg(windows)]
     {
+        crate::win32::aside::repair_icons();
         if hidden_file().exists() {
             let _ = set_icons(true);
         }

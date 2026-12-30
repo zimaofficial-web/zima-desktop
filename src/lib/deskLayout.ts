@@ -71,6 +71,13 @@ export function clampCard(x: number, y: number, cardW: number, cardH: number, bo
   };
 }
 
+/** How far a card moves along to keep clear of what stands at the sides of the screen (0: it is clear already). */
+export function clearOf(x: number, cardW: number, boardW: number, aside: { left: number; right: number }, margin = 16): number {
+  const minX = aside.left > 0 ? aside.left + margin : -Infinity;
+  const maxX = aside.right > 0 ? boardW - aside.right - margin - cardW : Infinity;
+  return Math.round(Math.max(Math.min(x, maxX), minX)) - Math.round(x);
+}
+
 /** The first-run arrangement: a tidy column down the top-RIGHT (desktop icons sit on the left) with the clock, music and
  * weather; the other cards wait in the « + » menu, each with its own place beside that column.
  * These assume a ~1080p screen; the board clamps them onto smaller displays when it mounts. */

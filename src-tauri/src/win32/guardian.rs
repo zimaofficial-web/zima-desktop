@@ -37,6 +37,7 @@ pub fn run(pid: u32) {
             // The watched process is already gone.
             taskbar::repair_from_persisted();
             super::appbar::repair_from_persisted();
+            super::aside::repair_icons();
             return;
         };
         let waited = WaitForSingleObject(handle, INFINITE);
@@ -49,6 +50,7 @@ pub fn run(pid: u32) {
             taskbar::repair_from_persisted();
             // A killed Zima never removed its appbars: Explorer would keep their bands off the work area.
             super::appbar::repair_from_persisted();
+            super::aside::repair_icons();
             // The moving wallpaper died with Zima (quit, crash or kill): Explorer left its layer black or frozen.
             crate::wallpaper::repaint_desktop();
         }

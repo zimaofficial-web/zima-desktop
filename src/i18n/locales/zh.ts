@@ -1164,7 +1164,7 @@ export const zh: Dictionary = {
   "desk.onTop": "小组件置于窗口之上",
   "desk.onTopHint": "关闭：卡片留在桌面上，位于窗口后面。开启：浮在所有内容之上。",
   "desk.reveal": "点击壁纸显示桌面",
-  "desk.revealHint": "打开的窗口会滑向屏幕两侧，每个窗口留下一条淡淡的边缘。点击边缘或再次点击壁纸即可恢复。",
+  "desk.revealHint": "打开的窗口会像半开的门一样转到屏幕一侧。启用桌面卡片时，图标也会一起转过去。点击某个窗口或再次点击壁纸即可全部恢复。",
   "desk.tidy": "整理",
   "desk.tidyHint": "将桌面图标对齐到整齐的网格。",
   "desk.clean": "清爽桌面",

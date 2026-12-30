@@ -4,6 +4,7 @@ mod cover;
 mod desktop_icons;
 mod desktop_room;
 mod desktop_widgets;
+mod tilt;
 mod diagnostics;
 mod gallery;
 #[cfg_attr(not(windows), path = "unix/graphics.rs")]
@@ -558,6 +559,8 @@ pub fn run() {
 
             win32::genie::set_style(&settings.window_animation_style, &settings.window_animation_speed);
             win32::genie::set_title_bar_hook(settings.macos_window_animation);
+            #[cfg(windows)]
+            win32::aside::attach(handle.clone());
             #[cfg(windows)]
             win32::aside::set_enabled(settings.desk_reveal);
             win32::os::set_eco_setting(settings.eco_mode);

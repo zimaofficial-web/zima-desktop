@@ -1164,7 +1164,7 @@ export const it: Dictionary = {
   "desk.onTop": "Widget sopra le finestre",
   "desk.onTopHint": "Disattivato: le schede restano sul desktop, dietro le finestre. Attivato: fluttuano sopra tutto.",
   "desk.reveal": "Clic sullo sfondo per vedere la scrivania",
-  "desk.revealHint": "Le finestre aperte scivolano ai lati e di ognuna resta visibile un bordo sfumato. Fai clic su un bordo, o di nuovo sullo sfondo, per riportarle indietro.",
+  "desk.revealHint": "Le finestre aperte ruotano verso il lato dello schermo, come porte socchiuse. Con le schede della scrivania ruotano anche le icone. Fai clic su una finestra o di nuovo sullo sfondo per riportare tutto indietro.",
   "desk.tidy": "Riordina",
   "desk.tidyHint": "Allinea le icone del desktop a una griglia ordinata.",
   "desk.clean": "Desktop pulito",

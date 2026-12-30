@@ -1,193 +1,206 @@
-//! A click on the empty wallpaper slides the open windows to the sides of that screen, as macOS does: a thin, faded edge
-//! of each stays in view. A click on an edge, or on the wallpaper again, slides them back.
+//! A click on the empty wallpaper turns the open windows to the side of that screen, like doors half open, and with
+//! Zima's cards on the desktop its icons too: the cards have the desktop for themselves. A click on a window that stands
+//! there, or on the wallpaper again, turns everything back; a click on the icons turns only them back.
 //!
-//! No window is moved: each is minimized behind a live picture of itself (DWM thumbnail), and the picture slides. If Zima
-//! ends in between, the windows are where minimized windows always are, on the taskbar.
+//! No window is moved: each is minimized behind a picture of itself, and the picture turns (`tilt.rs`). If Zima ends in
+//! between, the windows are where minimized windows always are, on the taskbar, and the guardian shows the icons again.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::time::{Duration, Instant};
 
-use once_cell::sync::Lazy;
+use once_cell::sync::{Lazy, OnceCell};
 use parking_lot::Mutex;
+use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{
-    DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_RECTSOURCE, DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE, DwmFlush,
-    DwmRegisterThumbnail, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties,
-};
+use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, PCWSTR, w};
+use windows::core::{PCWSTR, w};
 
 use super::genie::{self, Rf, Style};
+use super::genie_funnel::{Dib, pixels, present, printed, screen};
+use crate::tilt::{Area, Canvas, Picture, Pose, lift, stand};
 
-/// How much of a window stays in view, at 100 %, and how faded it is there.
-const PEEK: f32 = 22.0;
-const FADED: f32 = 140.0;
-const POINTED_AT: f32 = 225.0;
-const SLIDE_MS: u64 = 420;
+/// How faded they are at the side, and under the pointer.
+const FADED: f32 = 0.7;
+const POINTED_AT: f32 = 0.95;
+const TURN_MS: u64 = 460;
 
-/// Which windows go left: those whose middle is on the left half; the ones in the middle (maximized) take turns.
-fn goes_left(windows: &[Rf], area: Rf) -> Vec<bool> {
-    let (middle, slack) = ((area.l + area.r) / 2.0, (area.r - area.l) * 0.02);
-    let mut next = true;
-    windows
-        .iter()
-        .map(|w| {
-            let off = (w.l + w.r) / 2.0 - middle;
-            if off.abs() > slack {
-                return off < 0.0;
-            }
-            next = !next;
-            !next
-        })
-        .collect()
+/// To tell the cards (`desk:aside`) how much of the screen's sides is taken.
+static APP: OnceCell<AppHandle> = OnceCell::new();
+
+pub fn attach(app: AppHandle) {
+    let _ = APP.set(app);
 }
 
-/// Where a window ends up: past the side of the free area, all but `peek` px of it.
-fn put_aside(w: Rf, area: Rf, left: bool, peek: f32) -> Rf {
-    let width = w.r - w.l;
-    let l = if left { area.l + peek - width } else { area.r - peek };
-    Rf { l, r: l + width, ..w }
+#[derive(Clone, Copy, PartialEq)]
+enum What {
+    Window(HWND),
+    /// The desktop's icon view.
+    Icons(HWND),
 }
 
-fn meet(a: Rf, b: Rf) -> Option<Rf> {
-    let r = Rf { l: a.l.max(b.l), t: a.t.max(b.t), r: a.r.min(b.r), b: a.b.min(b.b) };
-    (r.r - r.l >= 1.0 && r.b - r.t >= 1.0).then_some(r)
-}
-
-fn between(a: Rf, b: Rf, p: f32) -> Rf {
-    let mix = |x: f32, y: f32| x + (y - x) * p;
-    Rf { l: mix(a.l, b.l), t: mix(a.t, b.t), r: mix(a.r, b.r), b: mix(a.b, b.b) }
-}
-
-/// One window that went aside.
+/// Something that went to the side.
 struct Member {
+    what: What,
+    home: Pose,
+    aside: Pose,
+    picture: Picture,
+    /// The icons stand on a pane of glass.
+    glass: Option<Picture>,
+}
+
+impl Member {
+    fn draw(&self, canvas: &mut Canvas, p: f32, opacity: f32) {
+        let pose = self.home.between(self.aside, p);
+        if let Some(glass) = &self.glass {
+            canvas.draw(glass, pose, p * opacity);
+        }
+        canvas.draw(&self.picture, pose, opacity);
+    }
+
+    fn window(&self) -> Option<HWND> {
+        match self.what {
+            What::Window(h) => Some(h),
+            What::Icons(_) => None,
+        }
+    }
+}
+
+fn area(r: Rf) -> Area {
+    Area { l: r.l, t: r.t, r: r.r, b: r.b }
+}
+
+/// One of our windows, drawn px by px.
+struct Layer {
     hwnd: HWND,
-    home: Rf,
-    aside: Rf,
-    /// Its visible frame inside its thumbnail (the window's rect has invisible borders).
-    inset: (f32, f32),
+    dib: Dib,
+    at: POINT,
+    size: (i32, i32),
 }
 
-/// A live picture of a window, in one of ours.
-struct Picture(isize);
-
-impl Picture {
-    fn new(on: HWND, of: HWND) -> Option<Self> {
-        unsafe { DwmRegisterThumbnail(on, of) }.ok().map(Picture)
-    }
-
-    /// Draws the `part` of the window (screen px) that a window whose corner is at `origin` shows, the window being at `at`.
-    fn draw(&self, inset: (f32, f32), at: Rf, part: Rf, origin: (f32, f32), opacity: f32) {
-        let (w, h) = ((part.r - part.l).round() as i32, (part.b - part.t).round() as i32);
-        let (x, y) = ((part.l - origin.0).round() as i32, (part.t - origin.1).round() as i32);
-        let (sx, sy) = ((inset.0 + part.l - at.l).round() as i32, (inset.1 + part.t - at.t).round() as i32);
-        let props = DWM_THUMBNAIL_PROPERTIES {
-            dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | DWM_TNP_VISIBLE | DWM_TNP_SOURCECLIENTAREAONLY,
-            rcDestination: RECT { left: x, top: y, right: x + w, bottom: y + h },
-            rcSource: RECT { left: sx, top: sy, right: sx + w, bottom: sy + h },
-            opacity: opacity.round() as u8,
-            fVisible: BOOL::from(true),
-            fSourceClientAreaOnly: BOOL::from(false),
-        };
-        let _ = unsafe { DwmUpdateThumbnailProperties(self.0, &props) };
-    }
-
-    fn hide(&self) {
-        let props = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_VISIBLE, fVisible: BOOL::from(false), ..Default::default() };
-        let _ = unsafe { DwmUpdateThumbnailProperties(self.0, &props) };
-    }
-}
-
-impl Drop for Picture {
-    fn drop(&mut self) {
-        let _ = unsafe { DwmUnregisterThumbnail(self.0) };
-    }
-}
-
-struct Host(HWND);
-
-impl Host {
-    fn new(class: PCWSTR, on_top: bool, r: Rf) -> Option<Self> {
-        let mut ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP;
+impl Layer {
+    fn new(class: PCWSTR, on_top: bool, r: Area) -> Option<Self> {
+        let mut ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
         if on_top {
             ex |= WS_EX_TOPMOST | WS_EX_TRANSPARENT;
         }
-        unsafe {
-            let instance = GetModuleHandleW(None).ok()?;
-            let (x, y) = (r.l.round() as i32, r.t.round() as i32);
-            let (w, h) = (r.r.round() as i32 - x, r.b.round() as i32 - y);
-            CreateWindowExW(ex, class, w!(""), WS_POPUP, x, y, w, h, None, None, Some(instance.into()), None).ok().map(Host)
+        let at = POINT { x: r.l.floor() as i32, y: r.t.floor() as i32 };
+        let size = (r.r.ceil() as i32 - at.x, r.b.ceil() as i32 - at.y);
+        if size.0 <= 0 || size.1 <= 0 {
+            return None;
         }
+        let dib = Dib::new(size.0, size.1)?;
+        let hwnd = unsafe {
+            let instance = GetModuleHandleW(None).ok()?;
+            CreateWindowExW(ex, class, w!(""), WS_POPUP, at.x, at.y, size.0, size.1, None, None, Some(instance.into()), None).ok()?
+        };
+        Some(Layer { hwnd, dib, at, size })
+    }
+
+    fn canvas(&self) -> Canvas<'_> {
+        // SAFETY: the bitmap lives as long as `self`, and only the worker thread draws into it.
+        let px = unsafe { std::slice::from_raw_parts_mut(self.dib.bits(), (self.size.0 * self.size.1) as usize) };
+        Canvas { px, w: self.size.0 as usize, at: (self.at.x as f32, self.at.y as f32) }
+    }
+
+    fn present(&self, opacity: f32, dirty: Option<RECT>) {
+        present(self.hwnd, &self.dib, self.at, self.size, (opacity * 255.0).round() as u8, dirty);
     }
 
     fn show(&self) {
         unsafe {
-            let _ = ShowWindow(self.0, SW_SHOWNOACTIVATE);
-            let _ = SetWindowPos(self.0, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            let _ = SetWindowPos(self.hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 }
 
-impl Drop for Host {
+impl Drop for Layer {
     fn drop(&mut self) {
-        let _ = unsafe { DestroyWindow(self.0) };
+        let _ = unsafe { DestroyWindow(self.hwnd) };
     }
 }
 
-/// Every window's picture over the whole free area, while they slide.
+/// Every picture over the whole free area, while they turn.
 struct Stage {
-    pictures: Vec<Option<Picture>>, // before the host: they go first
-    host: Host,
-    area: Rf,
+    layer: Layer,
+    /// What the last frame drew.
+    drawn: Cell<(usize, usize, usize, usize)>,
 }
 
 impl Stage {
-    fn new(members: &[Member], area: Rf) -> Option<Self> {
+    fn new(free: Rf) -> Option<Self> {
         if !genie::register_class() {
             return None;
         }
-        let host = Host::new(w!("ZimaGenie"), true, area)?;
-        // The last one registered is drawn on top; `members` starts with the window in front.
-        let mut pictures: Vec<_> = members.iter().rev().map(|m| Picture::new(host.0, m.hwnd)).collect();
-        pictures.reverse();
-        Some(Stage { pictures, host, area })
+        let layer = Layer::new(w!("ZimaGenie"), true, area(free))?;
+        let drawn = Cell::new((0, 0, layer.size.0 as usize, layer.size.1 as usize));
+        Some(Stage { layer, drawn })
+    }
+
+    /// The screen as it is: nobody sees what is changed under it.
+    fn as_it_is(&self) {
+        screen(&self.layer.dib, self.layer.at, self.layer.size);
+        self.layer.canvas().px.iter_mut().for_each(|p| *p |= 0xFF00_0000);
+        self.layer.present(1.0, None);
     }
 
     fn frame(&self, members: &[Member], p: f32) {
-        for (m, picture) in members.iter().zip(&self.pictures) {
-            let Some(picture) = picture else { continue };
-            let at = between(m.home, m.aside, p);
-            match meet(at, self.area) {
-                Some(part) => picture.draw(m.inset, at, part, (self.area.l, self.area.t), 255.0 + (FADED - 255.0) * p),
-                None => picture.hide(),
-            }
+        let mut canvas = self.layer.canvas();
+        let old = self.drawn.get();
+        canvas.clear(old);
+        let mut new = (usize::MAX, usize::MAX, 0, 0);
+        for m in members.iter().rev() {
+            m.draw(&mut canvas, p, 1.0 + (FADED - 1.0) * p);
+            let part = canvas.part(m.home.between(m.aside, p).bounds());
+            new = (new.0.min(part.0), new.1.min(part.1), new.2.max(part.2), new.3.max(part.3));
+        }
+        self.drawn.set(new);
+        let dirty = RECT { left: old.0.min(new.0) as i32, top: old.1.min(new.1) as i32, right: old.2.max(new.2) as i32, bottom: old.3.max(new.3) as i32 };
+        if dirty.left < dirty.right && dirty.top < dirty.bottom {
+            self.layer.present(1.0, Some(dirty));
         }
     }
 
     fn show(&self) {
-        self.host.show();
-        // Composed before anything changes under it.
-        unsafe {
-            let _ = DwmFlush();
-            let _ = DwmFlush();
+        self.layer.show();
+        composed();
+    }
+
+    /// The landed pictures stay until each app has drawn itself again, then fade.
+    fn hold_and_fade(&self, hold: Duration, fade: Duration) {
+        let (start, one) = (Instant::now(), Some(RECT { left: 0, top: 0, right: 1, bottom: 1 }));
+        while start.elapsed() < hold + fade {
+            let k = (start.elapsed().saturating_sub(hold).as_secs_f32() / fade.as_secs_f32()).min(1.0);
+            self.layer.present(1.0 - k * k * (3.0 - 2.0 * k), one);
+            if unsafe { DwmFlush() }.is_err() {
+                std::thread::sleep(Duration::from_millis(16));
+            }
         }
     }
 }
 
-/// The edge of one window, left in view and waiting for a click.
+/// Waits until what was just shown is on the screen.
+fn composed() {
+    unsafe {
+        let _ = DwmFlush();
+        let _ = DwmFlush();
+    }
+}
+
+/// What stands at the side, waiting for a click.
 struct Edge {
-    picture: Picture,
-    host: Host,
-    of: isize,
-    part: Rf,
+    layer: Layer,
+    of: What,
     lit: bool,
 }
 
-/// The edge clicked last (its host).
+/// The one clicked last.
 static CLICKED: AtomicIsize = AtomicIsize::new(0);
 
 unsafe extern "system" fn edge_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -216,7 +229,74 @@ fn edge_class() -> PCWSTR {
     w!("ZimaAside")
 }
 
-/// The windows that are aside now.
+// The desktop icons. Their view is only hidden, never Windows' own « Show desktop icons »: that one is remembered.
+
+/// Present while they are turned: whoever finds it after a crash shows them again.
+fn icons_note() -> std::path::PathBuf {
+    crate::storage::db::data_dir().join("desktop_turned")
+}
+
+/// The icons are shown again if Zima ended while they were turned.
+pub fn repair_icons() {
+    if icons_note().exists() {
+        if let Some(list) = crate::desktop_icons::desktop_listview() {
+            show_icons(list);
+        }
+        let _ = std::fs::remove_file(icons_note());
+    }
+}
+
+fn hide_icons(list: HWND) {
+    let _ = std::fs::write(icons_note(), "");
+    let _ = unsafe { ShowWindow(list, SW_HIDE) };
+}
+
+fn show_icons(list: HWND) {
+    let _ = unsafe { ShowWindow(list, SW_SHOWNA) };
+    let _ = std::fs::remove_file(icons_note());
+}
+
+/// Zima's cards are on this screen: only then do the icons leave it to them.
+fn cards_on(monitor: HMONITOR) -> bool {
+    let Ok(board) = (unsafe { FindWindowW(None, w!("Zima Widgets")) }) else { return false };
+    super::apps_enum::window_pid(board) == std::process::id() && unsafe { IsWindowVisible(board).as_bool() && MonitorFromWindow(board, MONITOR_DEFAULTTONEAREST) == monitor }
+}
+
+/// The desktop with its icons on this part of the screen, pictured before they go.
+struct Before {
+    list: HWND,
+    view: HWND,
+    px: Vec<u32>,
+    free: Rf,
+}
+
+impl Before {
+    fn new(monitor: HMONITOR, free: Rf) -> Option<Self> {
+        let list = crate::desktop_icons::desktop_listview().filter(|l| unsafe { IsWindowVisible(*l).as_bool() })?;
+        if !cards_on(monitor) || unsafe { IsHungAppWindow(list) }.as_bool() {
+            return None;
+        }
+        let view = unsafe { GetParent(list) }.ok()?;
+        Some(Before { px: printed(view, free)?, list, view, free })
+    }
+
+    /// Hides the icons, and gives them alone: their picture, and where it was.
+    fn take(self) -> Option<(HWND, Picture, Picture, Area)> {
+        hide_icons(self.list);
+        let (w, h) = (self.free.r as i32 - self.free.l as i32, self.free.b as i32 - self.free.t as i32);
+        let scale = super::os::dpi_for_window(self.list).max(96) as f32 / 96.0;
+        let found = printed(self.view, self.free).and_then(|bare| lift(&self.px, &bare, w as usize, h as usize, (12.0 * scale) as usize)).and_then(|(px, (l, t, w, h))| {
+            let at = Area { l: self.free.l + l as f32, t: self.free.t + t as f32, r: self.free.l + (l + w) as f32, b: self.free.t + (t + h) as f32 };
+            Some((self.list, Picture::new(w, h, px)?, Picture::glass(w, h, 20.0 * scale, 1.5 * scale)?, at))
+        });
+        if found.is_none() {
+            show_icons(self.list);
+        }
+        found
+    }
+}
+
+/// What is at the sides now: the windows front to back, then the icons.
 struct Away {
     members: Vec<Member>,
     edges: Vec<Edge>,
@@ -230,102 +310,154 @@ fn free_area(monitor: HMONITOR) -> Option<Rf> {
     unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then(|| Rf::from_rect(info.rcWork))
 }
 
-fn slide_ms() -> u64 {
-    // « None (Instant) » also counts here: nothing slides, the edges are there at once.
-    if genie::style() == Style::Instant { 1 } else { genie::at_speed(SLIDE_MS) }
+fn turn_ms() -> u64 {
+    // « None (Instant) » also counts here: nothing turns, everything is at the side at once.
+    if genie::style() == Style::Instant { 1 } else { genie::at_speed(TURN_MS) }
+}
+
+/// Every window's picture, taken at the same time: one takes 20 to 50 ms. An app that gives none gets a plain card.
+fn pictures(of: &[(HWND, Rf)], radius: f32) -> Vec<Option<Picture>> {
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = of
+            .iter()
+            .map(|&(h, at)| {
+                let h = h.0 as isize;
+                s.spawn(move || {
+                    let (w, tall, px) = pixels(HWND(h as *mut core::ffi::c_void), at).unwrap_or_else(|| {
+                        let (w, tall) = ((at.r - at.l) as usize, (at.b - at.t) as usize);
+                        (w, tall, vec![0xFF2A_2A31; w * tall])
+                    });
+                    Picture::of_window(w, tall, px, radius)
+                })
+            })
+            .collect();
+        jobs.into_iter().map(|j| j.join().ok().flatten()).collect()
+    })
 }
 
 impl Away {
-    /// The windows of the screen under `at` go aside. None when there is none.
+    /// The windows of the screen under `at` turn aside, and its icons. None when there is nothing to turn.
     fn go(at: POINT) -> Option<Self> {
         let monitor = unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST) };
-        let area = free_area(monitor)?;
-        let found: Vec<(HWND, Rf, (f32, f32))> = super::apps_enum::enumerate_windows()
+        let free = free_area(monitor)?;
+        let found: Vec<(HWND, Rf)> = super::apps_enum::enumerate_windows()
             .into_iter()
             .map(|w| w.hwnd)
             .filter(|&h| unsafe {
                 // A window with no minimize button (a dialog) stays; one that hangs would keep everyone waiting.
                 GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_MINIMIZEBOX.0 != 0 && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == monitor && !IsHungAppWindow(h).as_bool()
             })
-            .filter_map(|h| Some((h, genie::visible_bounds(h)?, genie::source_frame(h).map(|f| (f.0, f.1))?)))
+            .filter_map(|h| Some((h, genie::visible_bounds(h)?)))
             .collect();
-        if found.is_empty() {
+        let before = Before::new(monitor, free);
+        if found.is_empty() && before.is_none() {
             return None;
         }
-        let peek = PEEK * super::os::dpi_for_window(found[0].0).max(96) as f32 / 96.0;
-        let left = goes_left(&found.iter().map(|f| f.1).collect::<Vec<_>>(), area);
-        let members: Vec<Member> =
-            found.into_iter().zip(left).map(|((hwnd, home, inset), left)| Member { hwnd, home, inset, aside: put_aside(home, area, left, peek) }).collect();
-        for m in &members {
-            genie::set_transitions(m.hwnd, false);
+        let scale = super::os::dpi_for_window(found.first().map(|f| f.0).or(before.as_ref().map(|b| b.list))?).max(96) as f32 / 96.0;
+        let shots = pictures(&found, 8.0 * scale);
+        for (h, _) in &found {
+            genie::set_transitions(*h, false);
         }
-        let stage = Stage::new(&members, area);
+        let stage = Stage::new(free);
         if let Some(stage) = &stage {
-            stage.frame(&members, 0.0);
+            stage.as_it_is();
             stage.show();
         }
-        for m in &members {
+        for (h, _) in &found {
             unsafe {
                 // Not `SW_MINIMIZE`: that one brings the next window to the front each time.
-                let _ = ShowWindow(m.hwnd, SW_SHOWMINNOACTIVE);
-                if !IsIconic(m.hwnd).as_bool() {
-                    genie::minimize_window(m.hwnd);
+                let _ = ShowWindow(*h, SW_SHOWMINNOACTIVE);
+                if !IsIconic(*h).as_bool() {
+                    genie::minimize_window(*h);
                 }
             }
         }
-        if let Some(stage) = &stage {
-            genie::run_frames(slide_ms(), false, Some(genie::RESTORE_EASE), |p| stage.frame(&members, p));
+        let icons = before.and_then(Before::take);
+        let homes: Vec<Area> = found.iter().map(|f| area(f.1)).collect();
+        let (windows, turned) = stand(&homes, icons.as_ref().map(|i| i.3), area(free), scale);
+        let mut members: Vec<Member> = found
+            .iter()
+            .zip(shots)
+            .zip(windows)
+            .filter_map(|((f, picture), (home, aside))| Some(Member { what: What::Window(f.0), home, aside, picture: picture?, glass: None }))
+            .collect();
+        if let (Some((list, picture, glass, _)), Some((home, aside))) = (icons, turned) {
+            members.push(Member { what: What::Icons(list), home, aside, picture, glass: Some(glass) });
         }
-        let mut away = Away { edges: Vec::new(), monitor, area, foreground: 0, members };
+        let mut away = Away { edges: Vec::new(), monitor, area: free, foreground: 0, members };
+        away.tell_cards();
+        if let Some(stage) = &stage {
+            genie::run_frames(turn_ms(), false, Some(genie::RESTORE_EASE), |p| stage.frame(&away.members, p));
+        }
         away.edges = away.edges();
         let _ = unsafe { DwmFlush() };
         drop(stage);
-        for m in &away.members {
-            genie::set_transitions(m.hwnd, true);
+        for (h, _) in &found {
+            genie::set_transitions(*h, true);
         }
         CLICKED.store(0, Ordering::SeqCst);
         away.foreground = unsafe { GetForegroundWindow() }.0 as isize;
-        Some(away)
+        (!away.members.is_empty()).then_some(away)
     }
 
     fn edges(&self) -> Vec<Edge> {
         let class = edge_class();
-        // Back to front, so the window that was in front has its edge in front.
+        // Back to front, so the window that was in front has its picture in front.
         self.members
             .iter()
             .rev()
             .filter_map(|m| {
-                let part = meet(m.aside, self.area)?;
-                let host = Host::new(class, false, part)?;
-                let picture = Picture::new(host.0, m.hwnd)?;
-                picture.draw(m.inset, m.aside, part, (part.l, part.t), FADED);
-                host.show();
-                Some(Edge { picture, host, of: m.hwnd.0 as isize, part, lit: false })
+                let layer = Layer::new(class, false, m.aside.bounds())?;
+                m.draw(&mut layer.canvas(), 1.0, 1.0);
+                layer.present(FADED, None);
+                layer.show();
+                Some(Edge { layer, of: m.what, lit: false })
             })
             .collect()
     }
 
-    /// The edge under the pointer is brighter.
+    /// The cards keep clear of what stands at the sides of their screen (screen px, 0 when nothing does).
+    fn tell_cards(&self) {
+        let Some(app) = APP.get().filter(|_| cards_on(self.monitor)) else { return };
+        let (mut left, mut right) = (0.0f32, 0.0f32);
+        for m in &self.members {
+            let b = m.aside.bounds();
+            if m.aside.left { left = left.max(b.r - self.area.l) } else { right = right.max(self.area.r - b.l) }
+        }
+        let _ = app.emit_to(crate::desktop_widgets::LABEL, "desk:aside", serde_json::json!({ "left": left, "right": right, "away": !self.members.is_empty() }));
+    }
+
+    /// The one under the pointer is brighter.
     fn light(&mut self) {
         let mut at = POINT::default();
         let _ = unsafe { GetCursorPos(&mut at) };
         let over = unsafe { WindowFromPoint(at) };
         for e in &mut self.edges {
-            let lit = e.host.0 == over;
+            let lit = e.layer.hwnd == over;
             if lit != e.lit {
                 e.lit = lit;
-                if let Some(m) = self.members.iter().find(|m| m.hwnd.0 as isize == e.of) {
-                    e.picture.draw(m.inset, m.aside, e.part, (e.part.l, e.part.t), if lit { POINTED_AT } else { FADED });
-                }
+                e.layer.present(if lit { POINTED_AT } else { FADED }, Some(RECT { left: 0, top: 0, right: 1, bottom: 1 }));
             }
         }
     }
 
-    /// Windows closed, or brought back another way (dock, Alt+Tab), leave the group.
+    /// Windows closed, or brought back another way (dock, Alt+Tab), leave the group; so do icons shown again.
     fn drop_returned(&mut self) {
-        self.members.retain(|m| unsafe { IsWindow(Some(m.hwnd)).as_bool() && IsIconic(m.hwnd).as_bool() });
-        let members = &self.members;
-        self.edges.retain(|e| members.iter().any(|m| m.hwnd.0 as isize == e.of));
+        let before = self.members.len();
+        self.members.retain(|m| unsafe {
+            match m.what {
+                What::Window(h) => IsWindow(Some(h)).as_bool() && IsIconic(h).as_bool(),
+                What::Icons(list) => IsWindow(Some(list)).as_bool() && !IsWindowVisible(list).as_bool(),
+            }
+        });
+        if self.members.len() != before {
+            let members = &self.members;
+            self.edges.retain(|e| members.iter().any(|m| m.what == e.of));
+            if !members.iter().any(|m| m.glass.is_some()) {
+                let _ = std::fs::remove_file(icons_note());
+            }
+            self.tell_cards();
+        }
     }
 
     /// Another app's window has come to the front (opened from the desktop, the dock, Alt+Tab…).
@@ -338,47 +470,67 @@ impl Away {
         super::apps_enum::enumerate_windows().into_iter().any(|w| w.hwnd == front).then_some(front)
     }
 
-    /// Everything back in its place. `slide`: shown sliding; otherwise at once, `front` staying in front of them.
-    fn back(mut self, slide: bool, front: Option<HWND>) {
+    /// Only the icons turn back, so they can be used; the windows stay at the side.
+    fn icons_back(&mut self) {
+        let Some(i) = self.members.iter().position(|m| m.glass.is_some()) else { return };
+        let icons = [self.members.remove(i)];
+        self.tell_cards();
+        let edges = std::mem::take(&mut self.edges);
+        let (gone, stay): (Vec<_>, Vec<_>) = edges.into_iter().partition(|e| e.of == icons[0].what);
+        self.edges = stay;
+        turn_back(&icons, self.area, true, None, || drop(gone));
+    }
+
+    /// Everything back in its place. `turning`: shown turning; otherwise at once, `front` staying in front of them.
+    fn back(mut self, turning: bool, front: Option<HWND>) {
         self.drop_returned();
-        for m in &self.members {
-            genie::set_transitions(m.hwnd, false);
-        }
-        let mut still = None;
-        if slide {
-            if let Some(stage) = Stage::new(&self.members, self.area) {
-                stage.frame(&self.members, 1.0);
-                stage.show();
-                self.edges.clear();
-                genie::run_frames(slide_ms(), true, Some(genie::RESTORE_EASE), |p| stage.frame(&self.members, p));
-                // A still picture of the landed windows covers them until each app has drawn itself again.
-                still = genie::Freeze::capture(&self.area);
-            }
-        }
-        for m in self.members.iter().rev() {
-            unsafe {
-                if IsHungAppWindow(m.hwnd).as_bool() {
-                    let _ = ShowWindowAsync(m.hwnd, SW_RESTORE);
-                } else {
-                    genie::restore_window(m.hwnd);
-                }
-                if let Some(front) = front {
-                    let _ = SetWindowPos(m.hwnd, Some(front), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-                }
-            }
-        }
-        self.edges.clear();
-        if let Some(first) = front.or(self.members.first().map(|m| m.hwnd)) {
+        let members = std::mem::take(&mut self.members);
+        self.tell_cards();
+        let edges = std::mem::take(&mut self.edges);
+        turn_back(&members, self.area, turning, front, || drop(edges));
+        if let Some(first) = front.or(members.iter().find_map(Member::window)) {
             super::apps_enum::focus(first);
         }
-        if let Some(still) = still {
-            still.hold_and_fade(Duration::from_millis(100), Duration::from_millis(120));
-        }
-        std::thread::sleep(Duration::from_millis(60));
-        for m in &self.members {
-            genie::set_transitions(m.hwnd, true);
+    }
+}
+
+/// `clear` takes away what stands at the side, once the turning pictures cover it.
+fn turn_back(members: &[Member], free: Rf, turning: bool, front: Option<HWND>, clear: impl FnOnce()) {
+    let windows = || members.iter().filter_map(Member::window);
+    windows().for_each(|h| {
+        genie::set_transitions(h, false);
+    });
+    let stage = if turning { Stage::new(free) } else { None };
+    if let Some(stage) = &stage {
+        stage.frame(members, 1.0);
+        stage.show();
+    }
+    clear();
+    if let Some(stage) = &stage {
+        genie::run_frames(turn_ms(), true, Some(genie::RESTORE_EASE), |p| stage.frame(members, p));
+    }
+    for m in members.iter().rev() {
+        match m.what {
+            What::Icons(list) => show_icons(list),
+            What::Window(h) => unsafe {
+                if IsHungAppWindow(h).as_bool() {
+                    let _ = ShowWindowAsync(h, SW_RESTORE);
+                } else {
+                    genie::restore_window(h);
+                }
+                if let Some(front) = front {
+                    let _ = SetWindowPos(h, Some(front), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+            },
         }
     }
+    if let Some(stage) = &stage {
+        stage.hold_and_fade(Duration::from_millis(110), Duration::from_millis(130));
+    }
+    std::thread::sleep(Duration::from_millis(60));
+    windows().for_each(|h| {
+        genie::set_transitions(h, true);
+    });
 }
 
 enum Ask {
@@ -458,9 +610,14 @@ fn run(asks: Receiver<Ask>) {
         }
         if let Some(mut now) = away.take() {
             let clicked = CLICKED.swap(0, Ordering::SeqCst);
-            if let Some(of) = now.edges.iter().find(|e| clicked != 0 && e.host.0.0 as isize == clicked).map(|e| e.of) {
+            let clicked = now.edges.iter().find(|e| clicked != 0 && e.layer.hwnd.0 as isize == clicked).map(|e| e.of);
+            if let Some(What::Icons(_)) = clicked {
+                now.icons_back();
+                done = Instant::now();
+                away = (!now.members.is_empty()).then_some(now);
+            } else if let Some(of) = clicked {
                 // The clicked window comes back in front of the others.
-                if let Some(i) = now.members.iter().position(|m| m.hwnd.0 as isize == of) {
+                if let Some(i) = now.members.iter().position(|m| m.what == of) {
                     let m = now.members.remove(i);
                     now.members.insert(0, m);
                 }
@@ -480,7 +637,7 @@ fn run(asks: Receiver<Ask>) {
     }
 }
 
-/// Puts the windows back, if any is aside, and waits for it (2 s at most).
+/// Puts everything back, if anything is aside, and waits for it (2 s at most).
 pub fn finish() {
     let Some(tx) = WORKER.lock().clone() else { return };
     let (answer, answered) = sync_channel(1);
@@ -565,6 +722,7 @@ pub fn set_enabled(on: bool) {
         }
         return finish();
     }
+    repair_icons();
     if worker().is_none() || HOOK.compare_exchange(0, STARTING, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return;
     }
@@ -587,34 +745,5 @@ pub fn set_enabled(on: bool) {
     });
     if spawned.is_err() {
         HOOK.store(0, Ordering::SeqCst);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const AREA: Rf = Rf { l: 0.0, t: 0.0, r: 1920.0, b: 1040.0 };
-
-    #[test]
-    fn each_window_goes_to_its_own_side_and_maximized_ones_take_turns() {
-        let (a, b) = (Rf { l: 100.0, t: 50.0, r: 900.0, b: 700.0 }, Rf { l: 1000.0, t: 50.0, r: 1800.0, b: 700.0 });
-        assert_eq!(goes_left(&[a, AREA, b, AREA, AREA], AREA), [true, true, false, false, true]);
-    }
-
-    #[test]
-    fn a_thin_edge_stays_in_view_on_either_side() {
-        let w = Rf { l: 300.0, t: 100.0, r: 1100.0, b: 700.0 };
-        let left = put_aside(w, AREA, true, 22.0);
-        assert_eq!(meet(left, AREA), Some(Rf { l: 0.0, t: 100.0, r: 22.0, b: 700.0 }));
-        let right = put_aside(w, AREA, false, 22.0);
-        assert_eq!(meet(right, AREA), Some(Rf { l: 1898.0, t: 100.0, r: 1920.0, b: 700.0 }));
-        assert_eq!((right.r - right.l, right.t), (800.0, 100.0), "same size, same height");
-        assert_eq!((between(w, left, 0.0), between(w, left, 1.0)), (w, left));
-    }
-
-    #[test]
-    fn a_window_wholly_off_the_free_area_has_no_edge() {
-        assert_eq!(meet(Rf { l: 0.0, t: 1050.0, r: 400.0, b: 1100.0 }, AREA), None);
     }
 }

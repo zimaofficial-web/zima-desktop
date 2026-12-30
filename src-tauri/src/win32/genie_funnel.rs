@@ -159,7 +159,7 @@ pub fn funnel_row(win: Rf, icon: Rf, p: f32, y: f32) -> Option<(f32, f32, f32)> 
     row_of(&Shape::at(win, icon, p), y)
 }
 
-struct Dib {
+pub(super) struct Dib {
     dc: HDC,
     bmp: HBITMAP,
     old: HGDIOBJ,
@@ -167,7 +167,7 @@ struct Dib {
 }
 
 impl Dib {
-    fn new(w: i32, h: i32) -> Option<Self> {
+    pub(super) fn new(w: i32, h: i32) -> Option<Self> {
         unsafe {
             let dc = CreateCompatibleDC(None);
             if dc.is_invalid() {
@@ -201,6 +201,12 @@ impl Dib {
     }
 }
 
+impl Dib {
+    pub(super) fn bits(&self) -> *mut u32 {
+        self.bits
+    }
+}
+
 impl Drop for Dib {
     fn drop(&mut self) {
         unsafe {
@@ -214,6 +220,10 @@ impl Drop for Dib {
 /// Snapshot the visible frame `vis` of a shown window: `PrintWindow` first (content under other
 /// windows too), the screen as it is when that fails or comes back blank.
 pub fn capture(hwnd: HWND, vis: Rf) -> Option<Arc<Snap>> {
+    pixels(hwnd, vis).map(|(w, h, px)| Arc::new(Snap::new(w, h, px)))
+}
+
+pub(super) fn pixels(hwnd: HWND, vis: Rf) -> Option<(usize, usize, Vec<u32>)> {
     let mut wr = RECT::default();
     unsafe { GetWindowRect(hwnd, &mut wr).ok()? };
     let (ww, wh) = (wr.right - wr.left, wr.bottom - wr.top);
@@ -241,7 +251,33 @@ pub fn capture(hwnd: HWND, vis: Rf) -> Option<Arc<Snap>> {
         let start = ((oy + row) * ww + ox) as usize;
         px.extend(full[start..start + sw as usize].iter().map(|p| p | 0xFF00_0000));
     }
-    Some(Arc::new(Snap::new(sw as usize, sh as usize, px)))
+    Some((sw as usize, sh as usize, px))
+}
+
+/// What `hwnd` paints of itself on this part of the screen, whatever is in front of it.
+pub(super) fn printed(hwnd: HWND, part: Rf) -> Option<Vec<u32>> {
+    let mut wr = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut wr).ok()? };
+    let (ww, wh) = (wr.right - wr.left, wr.bottom - wr.top);
+    let (x, y, w, h) = (part.l as i32 - wr.left, part.t as i32 - wr.top, part.r as i32 - part.l as i32, part.b as i32 - part.t as i32);
+    if x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > ww || y + h > wh {
+        return None;
+    }
+    let dib = Dib::new(ww, wh)?;
+    if !unsafe { PrintWindow(hwnd, dib.dc, PRINT_WINDOW_FLAGS(0)) }.as_bool() {
+        return None;
+    }
+    let full = unsafe { std::slice::from_raw_parts(dib.bits, (ww * wh) as usize) };
+    Some((y..y + h).flat_map(|row| full[(row * ww + x) as usize..][..w as usize].iter().copied()).collect())
+}
+
+/// The screen as it is, from `at`.
+pub(super) fn screen(into: &Dib, at: POINT, size: (i32, i32)) {
+    unsafe {
+        let screen = GetDC(None);
+        let _ = BitBlt(into.dc, 0, 0, size.0, size.1, Some(screen), at.x, at.y, SRCCOPY | CAPTUREBLT);
+        ReleaseDC(None, screen);
+    }
 }
 
 /// One layered window covering the window and the icon, redrawn per frame from the snapshot.
@@ -388,27 +424,8 @@ impl Funnel {
         self.present(rect.map_or_else(|| opacity(p), |(_, a)| a), (dirty.bottom > dirty.top).then_some(dirty));
     }
 
-    /// Pushes the bitmap (only `dirty` rows re-read) with a constant `alpha` over its per-pixel alpha.
     fn present(&self, alpha: u8, dirty: Option<RECT>) {
-        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 };
-        let pos = POINT { x: self.origin.0, y: self.origin.1 };
-        let size = SIZE { cx: self.size.0, cy: self.size.1 };
-        let src = POINT::default();
-        let info = UPDATELAYEREDWINDOWINFO {
-            cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
-            hdcDst: HDC::default(),
-            pptDst: &pos,
-            psize: &size,
-            hdcSrc: self.dib.dc,
-            pptSrc: &src,
-            pblend: &blend,
-            dwFlags: ULW_ALPHA,
-            prcDirty: dirty.as_ref().map_or(std::ptr::null(), |d| d as *const RECT),
-            ..Default::default()
-        };
-        unsafe {
-            let _ = UpdateLayeredWindowIndirect(self.hwnd, &info);
-        }
+        present(self.hwnd, &self.dib, POINT { x: self.origin.0, y: self.origin.1 }, self.size, alpha, dirty);
     }
 
     /// After a restore: the landed picture stays over the window for `hold` (apps present nothing for a
@@ -424,6 +441,28 @@ impl Funnel {
                 std::thread::sleep(Duration::from_millis(16));
             }
         }
+    }
+}
+
+/// Pushes the bitmap (only `dirty` rows re-read) with a constant `alpha` over its per-pixel alpha.
+pub(super) fn present(hwnd: HWND, dib: &Dib, pos: POINT, size: (i32, i32), alpha: u8, dirty: Option<RECT>) {
+    let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 };
+    let size = SIZE { cx: size.0, cy: size.1 };
+    let src = POINT::default();
+    let info = UPDATELAYEREDWINDOWINFO {
+        cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+        hdcDst: HDC::default(),
+        pptDst: &pos,
+        psize: &size,
+        hdcSrc: dib.dc,
+        pptSrc: &src,
+        pblend: &blend,
+        dwFlags: ULW_ALPHA,
+        prcDirty: dirty.as_ref().map_or(std::ptr::null(), |d| d as *const RECT),
+        ..Default::default()
+    };
+    unsafe {
+        let _ = UpdateLayeredWindowIndirect(hwnd, &info);
     }
 }
 
