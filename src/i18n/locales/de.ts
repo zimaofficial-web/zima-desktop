@@ -1154,6 +1154,7 @@ export const de: Dictionary = {
   "desk.widget.system": "Prozessor, Speicher und Laufwerk",
   "desk.widget.player": "Player mit Liedtext",
   "desk.size": "Größe",
+  "desk.music": "Musik-Desktop",
   "desk.bars": "Klangbalken",
   "desk.battery.pc": "Dieser PC",
   "desk.battery.none": "Kein Akku vorhanden",

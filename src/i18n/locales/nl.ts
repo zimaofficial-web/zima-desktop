@@ -1167,6 +1167,7 @@ export const nl: Dictionary = {
   "desk.widget.system": "Processor, geheugen en schijf",
   "desk.widget.player": "Speler met songtekst",
   "desk.size": "Grootte",
+  "desk.music": "Muziekbureaublad",
   "desk.bars": "Geluidsbalken",
   "desk.battery.pc": "Deze pc",
   "desk.battery.none": "Geen batterij om te tonen",

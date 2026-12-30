@@ -1154,6 +1154,7 @@ export const ru: Dictionary = {
   "desk.widget.system": "Процессор, память и диск",
   "desk.widget.player": "Плеер с текстом песни",
   "desk.size": "Размер",
+  "desk.music": "Музыкальный рабочий стол",
   "desk.bars": "Звуковые полосы",
   "desk.battery.pc": "Этот ПК",
   "desk.battery.none": "Нет батареи",

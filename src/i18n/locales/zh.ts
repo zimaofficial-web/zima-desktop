@@ -1154,6 +1154,7 @@ export const zh: Dictionary = {
   "desk.widget.system": "处理器、内存和磁盘",
   "desk.widget.player": "带歌词的播放器",
   "desk.size": "大小",
+  "desk.music": "音乐桌面",
   "desk.bars": "声音条",
   "desk.battery.pc": "此电脑",
   "desk.battery.none": "没有可显示的电池",

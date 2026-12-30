@@ -1154,6 +1154,7 @@ export const es: Dictionary = {
   "desk.widget.system": "Procesador, memoria y disco",
   "desk.widget.player": "Reproductor con letra",
   "desk.size": "Tamaño",
+  "desk.music": "Escritorio musical",
   "desk.bars": "Barras de sonido",
   "desk.battery.pc": "Este PC",
   "desk.battery.none": "No hay batería que mostrar",

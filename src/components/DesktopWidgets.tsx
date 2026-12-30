@@ -19,7 +19,7 @@ import { BatteryTile, BigClockTile, MonthTile, PhotoTile, PlayerTile, SystemTile
 import { ClockWidget } from "../widgets/UtilityWidgets";
 import { MediaController } from "../widgets/MediaController";
 import { WeatherWidget } from "../widgets/WeatherWidget";
-import { SoundBars } from "./SoundBars";
+import { MusicDesk, type MusicMode } from "./MusicDesk";
 
 const SPAN: Partial<Record<DeskWidgetId, Span>> = { clock: "2x1", media: "3x1", weather: "3x1" };
 const COMPONENT: Record<DeskWidgetId, React.ComponentType<WidgetProps>> = {
@@ -38,7 +38,9 @@ const COMPONENT: Record<DeskWidgetId, React.ComponentType<WidgetProps>> = {
 const LAYOUT_KEY = "zima.desk.layout.2";
 /** Until 1.1.15, with other card sizes. */
 const OLD_LAYOUT_KEY = "zima.desk.layout";
-const BARS_KEY = "zima.desk.bars";
+const MUSIC_KEY = "zima.desk.music";
+/** Until 1.1.15: the sound bars, on or off. */
+const OLD_BARS_KEY = "zima.desk.bars";
 const spanOf = (id: DeskWidgetId): Span => SPAN[id] ?? "3x1";
 
 function instance(id: DeskWidgetId): LayoutItem {
@@ -163,7 +165,7 @@ function DeskCard({ id, layout, setLayout, bar, clear }: { clear: number; id: De
 
 /** Bottom-centre "+", above the bar when that is at the bottom: every card with a tick when it is on the board, the sound
  * bars, and the desktop icons, for a desktop with the cards alone. */
-function AddButton({ board, layout, setLayout, bars, setBars, above }: { board: () => Board; layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bars: boolean; setBars: (on: boolean) => void; above: number }) {
+function AddButton({ board, layout, setLayout, music, setMusic, above }: { board: () => Board; layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; music: MusicMode; setMusic: (mode: MusicMode) => void; above: number }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [iconsHidden, setIconsHidden] = useState(false);
@@ -176,6 +178,9 @@ function AddButton({ board, layout, setLayout, bars, setBars, above }: { board: 
     if (!el) return;
     return registerHitElement(el, open);
   }, [open]);
+  // The menu stands outside the button's own rectangle.
+  const menu = useRef<HTMLDivElement | null>(null);
+  useEffect(() => (menu.current ? registerHitElement(menu.current, true) : undefined), [open]);
   const item = (key: string, label: string, on: boolean, change: () => void) => (
     <button key={key} role="menuitemcheckbox" aria-checked={on} className="lb-desk-add-item" onClick={change}>
       <span className="inline-flex w-5 shrink-0">{on && <Check size={14} strokeWidth={2.6} />}</span>
@@ -185,7 +190,7 @@ function AddButton({ board, layout, setLayout, bars, setBars, above }: { board: 
   return (
     <div ref={ref} className="lb-desk-add pointer-events-auto absolute left-1/2 -translate-x-1/2" style={{ bottom: 24 + above }}>
       {open && (
-        <div className="lb-desk-add-menu" role="menu">
+        <div ref={menu} className="lb-desk-add-menu" role="menu">
           {DESK_WIDGETS.map((id) =>
             item(id, t(`desk.widget.${id}`), layout[id].shown, () =>
               setLayout((p) => (p[id].shown ? { ...p, [id]: { ...p[id], shown: false } } : show(id, p, board()))),
@@ -195,7 +200,8 @@ function AddButton({ board, layout, setLayout, bars, setBars, above }: { board: 
             <span className="inline-flex w-5 shrink-0"><LayoutGrid size={14} strokeWidth={2.4} /></span>
             {t("desk.tidy")}
           </button>
-          {item("bars", t("desk.bars"), bars, () => setBars(!bars))}
+          {item("music", t("desk.music"), music === "full", () => setMusic(music === "full" ? "off" : "full"))}
+          {item("bars", t("desk.bars"), music === "bars", () => setMusic(music === "bars" ? "off" : "bars"))}
           {item("clean", t("desk.clean"), iconsHidden, () => {
             setIconsHidden(!iconsHidden);
             void ipc.setDesktopIcons(iconsHidden).catch(() => setIconsHidden(iconsHidden));
@@ -263,7 +269,8 @@ export function DesktopWidgets() {
   const settings = useSettings();
   const board = useRef<HTMLDivElement | null>(null);
   const [raw, setRaw] = useLocalState<Partial<Record<string, { x: number; y: number; shown: boolean }>> | null>(LAYOUT_KEY, null);
-  const [bars, setBars] = useLocalState(BARS_KEY, false);
+  const [oldBars] = useLocalState(OLD_BARS_KEY, false);
+  const [music, setMusic] = useLocalState<MusicMode>(MUSIC_KEY, oldBars ? "bars" : "off");
   const [old] = useLocalState<typeof raw>(OLD_LAYOUT_KEY, null);
   const glass = useDeskGlass();
   const barHeight = SIZES[settings?.size ?? "medium"].height;
@@ -290,15 +297,15 @@ export function DesktopWidgets() {
   }, []);
 
   const moves = clearAll(layout, window.innerWidth, aside);
-  const vars = glass && { "--desk-glass": glass.image, "--desk-veil": glass.veil, "--desk-ink": glass.ink, ...(glass.accent && { "--desk-accent": glass.accent }) };
+  const vars = glass && { "--desk-glass": glass.image, "--desk-veil": glass.veil, "--desk-ink": glass.ink, ...(glass.accent && { "--desk-accent": glass.accent, "--desk-vivid": glass.vivid }) };
 
   return (
     <div ref={board} className="lb-desk-board pointer-events-none fixed inset-0 overflow-hidden" style={vars as React.CSSProperties}>
-      {bars && <SoundBars />}
+      {music !== "off" && <MusicDesk mode={music} layout={layout} picture={glass?.stamp} lift={dockInsets(settings, barHeight, false).bottom} onUnavailable={() => setMusic("off")} />}
       {DESK_WIDGETS.filter((id) => layout[id].shown).map((id) => (
         <DeskCard key={id} id={id} layout={layout} setLayout={setLayout} bar={bar} clear={moves[id] ?? 0} />
       ))}
-      <AddButton board={size} layout={layout} setLayout={setLayout} bars={bars} setBars={setBars} above={dockInsets(settings, barHeight, false).bottom} />
+      <AddButton board={size} layout={layout} setLayout={setLayout} music={music} setMusic={setMusic} above={dockInsets(settings, barHeight, false).bottom} />
     </div>
   );
 }

@@ -384,9 +384,38 @@ fn current_path() -> Option<PathBuf> {
         let out = std::process::Command::new("gsettings").args(["get", schema, key]).output().ok()?;
         Some(String::from_utf8_lossy(&out.stdout).trim().trim_matches('\'').to_string())
     };
+    // The desktops that keep it elsewhere.
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase();
+    let own = if desktop.contains("XFCE") {
+        xfce_picture()
+    } else if desktop.contains("CINNAMON") {
+        get("org.cinnamon.desktop.background", "picture-uri").map(|uri| file_path(&uri))
+    } else if desktop.contains("MATE") {
+        get("org.mate.background", "picture-filename").map(PathBuf::from)
+    } else {
+        None
+    };
+    if let Some(p) = own.filter(|p| p.is_file()) {
+        return Some(p);
+    }
     let dark = get("org.gnome.desktop.interface", "color-scheme").is_some_and(|s| s == "prefer-dark");
     let keys: &[&str] = if dark { &["picture-uri-dark", "picture-uri"] } else { &["picture-uri"] };
     keys.iter().filter_map(|k| get("org.gnome.desktop.background", k)).map(|uri| file_path(&uri)).find(|p| p.is_file())
+}
+
+/// XFCE keeps one for each screen and workspace, also for screens it only knew by number long ago (`monitor0`): those last.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn xfce_picture() -> Option<PathBuf> {
+    let out = std::process::Command::new("xfconf-query").args(["-c", "xfce4-desktop", "-l", "-v"]).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut all: Vec<(bool, &str)> = text
+        .lines()
+        .filter_map(|l| l.split_once(char::is_whitespace))
+        .filter(|(key, _)| key.ends_with("/workspace0/last-image"))
+        .map(|(key, path)| (key.contains("/monitorscreen/") || key.split('/').any(|p| p.strip_prefix("monitor").is_some_and(|n| n.parse::<u8>().is_ok())), path.trim()))
+        .collect();
+    all.sort_by_key(|(old, _)| *old);
+    all.into_iter().map(|(_, p)| PathBuf::from(p)).find(|p| p.is_file())
 }
 
 /// `file:///home/me/My%20Pictures/a.jpg` -> `/home/me/My Pictures/a.jpg`.

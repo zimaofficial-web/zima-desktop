@@ -1154,6 +1154,7 @@ export const tr: Dictionary = {
   "desk.widget.system": "İşlemci, bellek ve disk",
   "desk.widget.player": "Şarkı sözlü oynatıcı",
   "desk.size": "Boyut",
+  "desk.music": "Müzikli masaüstü",
   "desk.bars": "Ses çubukları",
   "desk.battery.pc": "Bu bilgisayar",
   "desk.battery.none": "Gösterilecek pil yok",

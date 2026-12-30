@@ -1154,6 +1154,7 @@ export const ja: Dictionary = {
   "desk.widget.system": "プロセッサ・メモリ・ディスク",
   "desk.widget.player": "歌詞付きプレーヤー",
   "desk.size": "サイズ",
+  "desk.music": "ミュージックデスクトップ",
   "desk.bars": "サウンドバー",
   "desk.battery.pc": "この PC",
   "desk.battery.none": "表示できるバッテリーがありません",

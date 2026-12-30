@@ -995,6 +995,7 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
   --desk-veil: 0.4;
   --desk-accent: color-mix(in oklch, var(--lb-accent) 72%, white);
   --desk-ink: #fff;
+  --desk-vivid: color-mix(in oklch, var(--lb-accent) 85%, white);
 }
 .lb-tile {
   --lb-text: #fff;
@@ -1028,6 +1029,10 @@ html[data-icon-wave] .lb-tintable:not(.lb-dock-launch) {
 }
 .lb-tile-seek .lb-seek { left: 0; right: 0; height: 100%; }
 .lb-tile-seek .lb-seek-track { height: 4px; }
+
+/* The musical desktop (MusicDesk.tsx): comes and goes with the music. */
+.lb-music-scene { opacity: 0; transition: opacity 1.1s ease; }
+.lb-music[data-playing="true"] .lb-music-scene { opacity: 1; }
 
 /* What moves, in steps: a few pictures a second. Held still (`data-lively="false"`) until the pointer is on the card. */
 .lb-sky-cloud { animation: lb-sky-drift 60s steps(240) infinite alternate; }

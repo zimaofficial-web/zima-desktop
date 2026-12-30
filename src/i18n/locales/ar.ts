@@ -1154,6 +1154,7 @@ export const ar: Dictionary = {
   "desk.widget.system": "المعالج والذاكرة والقرص",
   "desk.widget.player": "مشغّل مع الكلمات",
   "desk.size": "الحجم",
+  "desk.music": "سطح مكتب موسيقي",
   "desk.bars": "أشرطة الصوت",
   "desk.battery.pc": "هذا الكمبيوتر",
   "desk.battery.none": "لا توجد بطارية لعرضها",

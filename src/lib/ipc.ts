@@ -124,6 +124,8 @@ export const ipc = {
   /** Starts / stops the moving wallpaper behind the desktop icons (Windows); resolves to whether it runs. */
   /** Starts / stops the speakers' loudness stream (`audio:level` events, Windows); resolves to whether it runs. */
   musicRhythm: (on: boolean, fps?: number, source?: string) => invoke<boolean>("music_rhythm", { on, fps, source: source ?? null }),
+  /** Starts / stops listening to what the computer plays (`audio:bands`); false when this system can't. */
+  musicSpectrum: (on: boolean) => invoke<boolean>("music_spectrum", { on }),
   liveWallpaper: (on: boolean) => invoke<boolean>("live_wallpaper", { on }),
   /** Shows / hides the desktop-widgets board (Windows); resolves to whether it is on. */
   desktopWidgets: (on: boolean, top: boolean) => invoke<boolean>("desktop_widgets", { on, top }),
@@ -369,6 +371,8 @@ export type LinkEvent =
 /** Events crossing window boundaries. */
 export interface AppEvents {
   /** What stands at the sides of the desktop after a click on the wallpaper, in screen px. */
+  /** What plays, 64 bands from bass to treble (0 to 255), about 30 times a second. */
+  "audio:bands": number[];
   "desk:aside": { left: number; right: number; away: boolean };
   /** A newer Zima version the automatic check found. */
   "update:available": string;

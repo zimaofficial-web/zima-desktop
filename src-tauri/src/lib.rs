@@ -18,6 +18,7 @@ mod page_watchdog;
 mod providers;
 mod resilient;
 mod rhythm;
+mod spectrum;
 mod screenshot;
 mod storage;
 mod updater;
@@ -292,6 +293,7 @@ pub fn run() {
             desktop_icons::set_desktop_icons,
             desktop_room::desk_make_room,
             rhythm::music_rhythm,
+            spectrum::music_spectrum,
             link::app::link_overview,
             link::app::link_show_code,
             link::app::link_hide_code,

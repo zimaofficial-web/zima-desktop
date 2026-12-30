@@ -81,7 +81,7 @@ pub async fn desktop_widgets(app: AppHandle, on: bool, top: bool) -> Result<bool
         ON_TOP.store(top, std::sync::atomic::Ordering::SeqCst);
         if !on {
             // The page is destroyed, not closed: it can't say itself that its sound bars are gone.
-            crate::rhythm::music_rhythm(app.clone(), false, None, Some(LABEL.into()));
+            crate::spectrum::music_spectrum(app.clone(), false);
             if let Some(w) = app.get_webview_window(LABEL) {
                 let _ = w.destroy();
             }
@@ -103,7 +103,10 @@ pub async fn desktop_widgets(app: AppHandle, on: bool, top: bool) -> Result<bool
         let on = on && crate::win32::aside::available();
         let h = app.clone();
         app.run_on_main_thread(move || match h.get_webview_window(LABEL) {
-            Some(w) if !on => drop(w.destroy()),
+            Some(w) if !on => {
+                crate::spectrum::music_spectrum(h.clone(), false);
+                let _ = w.destroy();
+            }
             Some(w) => stack(&w, top),
             None if on => build_linux(&h, top),
             None => {}

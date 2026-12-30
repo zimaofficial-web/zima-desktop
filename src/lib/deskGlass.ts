@@ -9,10 +9,14 @@ import { ipc } from "./ipc";
 export interface DeskGlass {
   /** CSS background-image. */
   image: string;
+  /** Changes with the picture. */
+  stamp: string;
   /** How much dark goes over it so that white text reads (0 to 1). */
   veil: number;
   /** Lively on the dark glass. Null for a black-and-white picture: the user's own accent stays. */
   accent: string | null;
+  /** The same, at full strength: for the sound bars. */
+  vivid: string | null;
   /** Text without a card, right on the wallpaper. */
   ink: string;
 }
@@ -48,9 +52,11 @@ export function useDeskGlass(): DeskGlass | null {
       if (!sample) return setGlass(null);
       const { accent, light, surface } = paletteFrom(sample.rgba);
       setGlass({
+        stamp,
         image: soften(sample.side, sample.rgba),
         veil: veilFor(sample.rgba),
         accent: accent && `color-mix(in oklch, ${accent} 52%, white)`,
+        vivid: accent && `oklch(from ${accent} 0.76 calc(c * 1.1) h)`,
         ink: light ? `color-mix(in oklch, ${surface} 22%, #0b0d14)` : "#fff",
       });
     };

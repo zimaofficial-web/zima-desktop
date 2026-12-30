@@ -1154,6 +1154,7 @@ export const ko: Dictionary = {
   "desk.widget.system": "프로세서, 메모리, 디스크",
   "desk.widget.player": "가사 플레이어",
   "desk.size": "크기",
+  "desk.music": "뮤직 데스크톱",
   "desk.bars": "사운드 막대",
   "desk.battery.pc": "이 PC",
   "desk.battery.none": "표시할 배터리 없음",

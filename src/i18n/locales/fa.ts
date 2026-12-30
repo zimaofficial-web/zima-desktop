@@ -1154,6 +1154,7 @@ export const fa: Dictionary = {
   "desk.widget.system": "پردازنده، حافظه و دیسک",
   "desk.widget.player": "پخش‌کننده با متن آهنگ",
   "desk.size": "اندازه",
+  "desk.music": "دسکتاپ موسیقی",
   "desk.bars": "نوارهای صدا",
   "desk.battery.pc": "این رایانه",
   "desk.battery.none": "باتری‌ای برای نمایش نیست",
