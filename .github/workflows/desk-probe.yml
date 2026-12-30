@@ -14,9 +14,3 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: pwsh scripts/probe-desktop.ps1 probe-out
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: desk-probe-${{ matrix.os }}
-          path: probe-out/*.png
-          retention-days: 3

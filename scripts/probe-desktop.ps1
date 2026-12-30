@@ -48,3 +48,6 @@ foreach ($t in @(@("list", $list), @("view", $view), @("root", $root))) { foreac
 [P]::Shot($root, 2, [uint32]4278190080, "$Out\root-2-hidden.png"); [P]::Shot($view, 2, [uint32]4278190080, "$Out\view-2-hidden.png")
 [void][P]::ShowWindow($list, 5); Start-Sleep -Milliseconds 300
 $s = New-Object System.Drawing.Bitmap 1024, 768; $g = [System.Drawing.Graphics]::FromImage($s); $g.CopyFromScreen(0, 0, 0, 0, $s.Size); $s.Save("$Out\screen.png")
+Get-ChildItem $Out -Filter *.png | ForEach-Object {
+  $full = New-Object System.Drawing.Bitmap $_.FullName; $cut = $full.Clone((New-Object System.Drawing.Rectangle 0, 0, 200, 330), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  $m = New-Object IO.MemoryStream; $cut.Save($m, [System.Drawing.Imaging.ImageFormat]::Png); Write-Host "PICTURE $($_.BaseName) $([Convert]::ToBase64String($m.ToArray()))"; $full.Dispose() }
