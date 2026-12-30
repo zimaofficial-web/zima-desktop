@@ -1,13 +1,13 @@
-//! Desktop widgets (Windows): a board of draggable cards (clock, calendar, photos, music, weather…)
+//! Desktop widgets (Windows, and Linux under X11): a board of draggable cards (clock, calendar, photos, music, weather…)
 //! drawn by the interface (`?window=desk`). It reuses the dock's proven overlay machinery —
 //! a transparent, click-through window that the page makes interactive only over each card
 //! (`set_hit_regions`) — so clicks on the empty desktop always fall through. It lies on the desktop,
 //! behind the windows, or above them all when `desk_on_top` is set; turned on and off from Settings and the Zima menu. Off by default.
 //!
-//! Not offered on macOS and Linux (the overlay click-through layer is Windows-only).
+//! Not offered on macOS, nor on Wayland.
 
 use tauri::AppHandle;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "desk";
@@ -98,10 +98,82 @@ pub async fn desktop_widgets(app: AppHandle, on: bool, top: bool) -> Result<bool
         app.run_on_main_thread(move || build(&h)).map_err(|e| e.to_string())?;
         Ok(true)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let on = on && crate::win32::aside::available();
+        let h = app.clone();
+        app.run_on_main_thread(move || match h.get_webview_window(LABEL) {
+            Some(w) if !on => drop(w.destroy()),
+            Some(w) => stack(&w, top),
+            None if on => build_linux(&h, top),
+            None => {}
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(on)
+    }
+    #[cfg(target_os = "macos")]
     {
         let _ = (app, on, top);
         Ok(false)
+    }
+}
+
+/// Whether this system can have cards on its desktop, and turn the windows aside on a click on the wallpaper. On Linux
+/// that takes an X11 session with the desktop's effects on: Wayland lets no program place itself among the windows.
+#[tauri::command]
+pub async fn desk_available() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::win32::aside::available();
+    #[cfg(not(target_os = "linux"))]
+    cfg!(windows)
+}
+
+/// Above every window, or on the desktop behind them all.
+#[cfg(target_os = "linux")]
+fn stack(board: &tauri::WebviewWindow, top: bool) {
+    let _ = board.set_always_on_bottom(!top);
+    let _ = board.set_always_on_top(top);
+}
+
+#[cfg(target_os = "linux")]
+fn build_linux(app: &AppHandle, top: bool) {
+    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?window=desk".into()))
+        .title("Zima Widgets")
+        .decorations(false)
+        .transparent(true)
+        .skip_taskbar(true)
+        .visible_on_all_workspaces(true)
+        .shadow(false)
+        .focused(false)
+        .visible(false)
+        .build();
+    match window {
+        Ok(w) => {
+            crate::app_icon::apply_to(&w);
+            stack(&w, top);
+        }
+        Err(err) => eprintln!("[zima] could not create the desktop-widgets window: {err}"),
+    }
+}
+
+/// The page has painted: shown over the free part of the main screen, click-through but for its cards.
+#[cfg(target_os = "linux")]
+pub fn show_linux(app: &AppHandle) {
+    let Some(board) = app.get_webview_window(LABEL) else { return };
+    fit_linux(app);
+    let _ = board.show();
+    let _ = board.set_ignore_cursor_events(true);
+    fit_linux(app);
+}
+
+/// Another resolution or main screen, or a panel that now keeps space: the board takes the new size.
+#[cfg(target_os = "linux")]
+pub fn fit_linux(app: &AppHandle) {
+    let (Some(board), Some(monitor)) = (app.get_webview_window(LABEL), app.primary_monitor().ok().flatten()) else { return };
+    let work = monitor.work_area();
+    if board.outer_position().ok() != Some(work.position) || board.outer_size().ok() != Some(work.size) {
+        let _ = board.set_size(work.size);
+        let _ = board.set_position(work.position);
     }
 }
 

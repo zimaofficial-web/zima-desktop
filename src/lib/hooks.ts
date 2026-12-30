@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { getHub, setHub, useHub } from "../engine/DataHub";
 import { SAMPLE_MEDIA, SAMPLE_PROVIDER_DATA, sampleTelemetry } from "../widgets/samples";
 import { ipc } from "./ipc";
+import { IS_LINUX, IS_WINDOWS } from "./platform";
 import type { MediaState, ProviderId, ProviderResult, Settings, TelemetrySample } from "../types/zima";
 
 /** True inside the widget picker: hooks fall back to sample data so previews are never empty. */
@@ -117,6 +118,15 @@ export function useMedia(): MediaState {
   const preview = usePreview();
   const media = useHub((s) => s.media);
   return preview && !media.available ? SAMPLE_MEDIA : media;
+}
+
+/** Cards on the desktop, and the click on the wallpaper, can work here: Windows, and Linux under X11. */
+export function useDeskAvailable(): boolean {
+  const [can, setCan] = useState(IS_WINDOWS);
+  useEffect(() => {
+    if (IS_LINUX) void ipc.deskAvailable().then(setCan).catch(() => undefined);
+  }, []);
+  return can;
 }
 
 /** Persisted per-widget UI state (pomodoro progress, stopwatch, etc.).

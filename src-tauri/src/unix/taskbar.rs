@@ -49,5 +49,8 @@ pub fn repair_standalone() {}
 pub fn restore() {}
 
 /// Restore for good: the process is exiting.
-pub fn restore_for_exit() {}
+pub fn restore_for_exit() {
+    #[cfg(target_os = "linux")]
+    super::aside::finish();
+}
 

@@ -283,6 +283,7 @@ pub fn run() {
             lockscreen::set_lock_screen_clean,
             live_wallpaper::live_wallpaper,
             desktop_widgets::desktop_widgets,
+            desktop_widgets::desk_available,
             cover::cover_screen,
             #[cfg(windows)]
             volume_popup::volume_popup_ready,
@@ -559,9 +560,9 @@ pub fn run() {
 
             win32::genie::set_style(&settings.window_animation_style, &settings.window_animation_speed);
             win32::genie::set_title_bar_hook(settings.macos_window_animation);
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             win32::aside::attach(handle.clone());
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             win32::aside::set_enabled(settings.desk_reveal);
             win32::os::set_eco_setting(settings.eco_mode);
             window_manager::start_hit_testing();

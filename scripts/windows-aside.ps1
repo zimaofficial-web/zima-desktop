@@ -38,7 +38,7 @@ function App([string]$title, [int]$x, [int]$y, [int]$w, [int]$h, [string]$color)
 }
 function Wait([scriptblock]$until) { foreach ($i in 1..40) { if (& $until) { return $true }; Start-Sleep -Milliseconds 100 }; return $false }
 function Icons { [Zima.As]::IsWindowVisible($list) }
-function Gone { [Zima.As]::IsIconic($red) -and [Zima.As]::IsIconic($green) -and @(Edges).Count -eq 3 -and -not (Icons) }
+function Gone { [Zima.As]::IsIconic($red) -and [Zima.As]::IsIconic($green) -and @(Edges | Where-Object { $_.R -gt $width - 40 }).Count -eq 2 -and @(Edges).Count -ge 3 -and -not (Icons) }
 function State { "edges $(@(Edges).Count), red minimized $([Zima.As]::IsIconic($red)) at $(Rect $red), green minimized $([Zima.As]::IsIconic($green)) at $(Rect $green), icons shown $(Icons)" }
 function Boxes { $h = [IntPtr]::Zero; while (($h = [Zima.As]::FindWindowEx([IntPtr]::Zero, $h, "#32770", [NullString]::Value)) -ne [IntPtr]::Zero) { if ([Zima.As]::IsWindowVisible($h)) { Write-Host "closing a message box of the test machine"; [void][Zima.As]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } } }
 function Home1 { -not [Zima.As]::IsIconic($red) -and -not [Zima.As]::IsIconic($green) -and @(Edges).Count -eq 0 -and (Icons) -and (Rect $red) -eq $redHome -and (Rect $green) -eq $greenHome }
@@ -69,14 +69,14 @@ if (-not (Wait { Gone })) { $fail += "a click on the wallpaper didn't put everyt
 Start-Sleep -Milliseconds 700; [void][Zima.As]::SetCursorPos(500, 560); Shot "2-aside"
 $edges = @(Edges); $edges | ForEach-Object { Write-Host "edge: $($_.L),$($_.T),$($_.R),$($_.B)" }
 $width = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
-if (@($edges | Where-Object { $_.L -ge 0 -and $_.R -lt 200 }).Count -ne 1) { $fail += "the icons do not stand on the left" }
-if (@($edges | Where-Object { $_.R -le $width -and $_.L -gt $width - 200 }).Count -ne 2) { $fail += "the windows do not stand on the right" }
+if (@($edges | Where-Object { $_.L -ge 0 -and $_.R -lt 260 }).Count -lt 1) { $fail += "the icons do not stand on the left" }
+if (@($edges | Where-Object { $_.R -le $width -and $_.L -gt $width - 230 }).Count -ne 2) { $fail += "the windows do not stand on the right" }
 Start-Sleep -Milliseconds 400; Click $x $y
 if (-not (Wait { Home1 })) { $fail += "a second click didn't bring them back: $(State)" }
 Start-Sleep -Milliseconds 700; Shot "3-back"
 Click $x $y; [void](Wait { Gone }); Start-Sleep -Milliseconds 700
 # The icons alone.
-$e = @(Edges) | Where-Object { $_.R -lt 200 } | Select-Object -First 1
+$e = @(Edges) | Where-Object { $_.R -lt 260 } | Select-Object -First 1
 if ($e) { Click ([int](($e.L + $e.R) / 2)) ([int](($e.T + $e.B) / 2)) }
 if (-not (Wait { (Icons) -and @(Edges).Count -eq 2 -and [Zima.As]::IsIconic($red) -and [Zima.As]::IsIconic($green) })) { $fail += "a click on the icons didn't bring them back alone: $(State)" }
 Start-Sleep -Milliseconds 700; Shot "3b-icons-back"
@@ -115,7 +115,9 @@ if (-not (Wait { Home1 })) { $fail += "quitting Zima left things aside: $(State)
 # Killed while the icons are turned: the guardian shows them again.
 $p = Start-Process -FilePath $Exe -PassThru -RedirectStandardError (Join-Path $Out "zima-errors-2.txt")
 foreach ($i in 1..60) { $board = [Zima.As]::FindWindow([NullString]::Value, "Zima Widgets"); if ($board -ne [IntPtr]::Zero -and [Zima.As]::IsWindowVisible($board)) { break }; Start-Sleep -Milliseconds 500 }
-Start-Sleep -Seconds 4; Boxes; Click $x $y
+Start-Sleep -Seconds 4; Boxes; Start-Sleep 1
+Write-Host "in front after the restart: $([Zima.As]::GetForegroundWindow()), under the click: $(Under $x $y)"
+Click $x $y
 if (-not (Wait { -not (Icons) })) { $fail += "a click after a restart didn't turn the icons: $(State)" }
 Start-Sleep -Milliseconds 700; Stop-Process -Id $p.Id -Force
 if (-not (Wait { Icons })) { $fail += "Zima was killed, and the icons stayed hidden" }

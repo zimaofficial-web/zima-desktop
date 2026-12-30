@@ -53,7 +53,7 @@ import { LiquidGlassToggle } from "./LiquidGlassToggle";
 import { PanelBackdrop, type BackdropState } from "./PanelBackdrop";
 import { Popover, openSettings } from "./ui";
 import { useI18n } from "../i18n";
-import { patchSettings, useSettings } from "../lib/hooks";
+import { patchSettings, useDeskAvailable, useSettings } from "../lib/hooks";
 import { acquireWinKey, canElevate, errorMessage, ipc, isExtraDock, subscribe } from "../lib/ipc";
 import { uninstallItem } from "../lib/uninstall";
 import { useRadios } from "../widgets/SystemWidgets";
@@ -458,6 +458,7 @@ export function BluetoothView({ radioOn, onBack, openPage, radio }: { radioOn: b
 function SystemMenuBody({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const settings = useSettings();
+  const desk = useDeskAvailable();
   const { state, toggle, busy, last } = useRadios();
   const [confirm, setConfirm] = useState<"restart" | "shutdown" | null>(null);
   const [view, setView] = useState<"main" | "winx" | "wifi" | "bluetooth">("main");
@@ -676,7 +677,7 @@ function SystemMenuBody({ onClose }: { onClose: () => void }) {
         <OptionRow testId="sysmenu-clear" icon={PanelsTopLeft} label={t("sysmenu.clear")} title={t("sysmenu.clearHint")} checked={settings?.clearMode ?? false} onClick={() => void patchSettings((x) => ({ ...x, clearMode: !x.clearMode }))} />
         {IS_WINDOWS && <OptionRow testId="sysmenu-ambiance" icon={Music2} label={t("sysmenu.ambiance")} title={t("sysmenu.ambianceHint")} checked={settings?.musicAmbiance ?? false} onClick={() => void patchSettings((x) => ({ ...x, musicAmbiance: !x.musicAmbiance }))} />}
         <OptionRow testId="sysmenu-dnd" icon={Moon} label={t("sysmenu.dnd")} title={t("sysmenu.dndHint")} checked={settings?.doNotDisturb ?? false} onClick={() => void patchSettings((x) => ({ ...x, doNotDisturb: !x.doNotDisturb }))} />
-        {IS_WINDOWS && <OptionRow testId="sysmenu-desk" icon={LayoutGrid} label={t("desk.title")} title={t("desk.hint")} checked={settings?.desktopWidgets ?? false} onClick={() => void patchSettings((x) => ({ ...x, desktopWidgets: !x.desktopWidgets }))} />}
+        {desk && <OptionRow testId="sysmenu-desk" icon={LayoutGrid} label={t("desk.title")} title={t("desk.hint")} checked={settings?.desktopWidgets ?? false} onClick={() => void patchSettings((x) => ({ ...x, desktopWidgets: !x.desktopWidgets }))} />}
         {IS_WINDOWS && <OptionRow testId="sysmenu-tidy" icon={Grid3x3} label={t("desk.tidy")} title={t("desk.tidyHint")} onClick={() => void ipc.tidyDesktop().catch(() => undefined)} />}
         {IS_WINDOWS && (
         <OptionRow

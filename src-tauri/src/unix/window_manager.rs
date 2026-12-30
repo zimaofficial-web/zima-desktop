@@ -218,6 +218,8 @@ fn place(window: &WebviewWindow, g: MonitorRect) {
 
 /// Re-layout and broadcast `dock:position-changed` + `dock:layout`.
 pub fn relayout_and_broadcast(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    crate::desktop_widgets::fit_linux(app);
     if let Some(layout) = layout_windows(app) {
         let _ = app.emit("dock:position-changed", layout.position);
         let _ = app.emit("dock:layout", &layout);
@@ -492,6 +494,10 @@ pub fn prepare_overlay(window: &WebviewWindow) {}
 
 /// Called once the webview painted: the overlay is placed, then shown.
 pub fn mark_overlay_ready(app: &AppHandle, label: &str) {
+    #[cfg(target_os = "linux")]
+    if label == crate::desktop_widgets::LABEL {
+        return crate::desktop_widgets::show_linux(app);
+    }
     if !is_dock_label(label) && label != "toast" {
         return;
     }

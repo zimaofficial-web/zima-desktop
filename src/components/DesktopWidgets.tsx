@@ -1,4 +1,4 @@
-// Desktop-widgets board (`?window=desk`, Windows): a transparent, click-through overlay over the
+// Desktop-widgets board (`?window=desk`, Windows and Linux on X11): a transparent, click-through overlay over the
 // whole work area holding draggable cards. Each card remembers where it was dropped, its size and whether it
 // is shown (localStorage, so it survives restarts). The empty space between
 // cards stays click-through: only each card's rectangle is reported as interactive (registerHitElement),
@@ -11,6 +11,7 @@ import { useI18n } from "../i18n";
 import { useLocalState, useSettings } from "../lib/hooks";
 import { ipc, subscribe } from "../lib/ipc";
 import { clamp } from "../lib/format";
+import { IS_WINDOWS } from "../lib/platform";
 import { DESK_WIDGETS, DESK_ZOOM, clampCard, clearOf, dockInsets, nextSize, withDefaults, type DeskLayout, type DeskWidgetId, type Insets } from "../lib/deskLayout";
 import { registerHitElement, pushDragCapture } from "../lib/hitRegions";
 import type { LayoutItem, Span, WidgetProps } from "../types/zima";
@@ -206,7 +207,7 @@ function useRoomForCards(board: React.RefObject<HTMLDivElement | null>, layout: 
   useEffect(() => {
     const root = board.current;
     // Turned to the side, the icons are in nobody's way, and the cards aren't where they belong.
-    if (!root || away) return;
+    if (!root || away || !IS_WINDOWS) return;
     const tell = () => {
       const px = (v: number) => Math.round(v * window.devicePixelRatio);
       const [w, h] = [window.innerWidth, window.innerHeight];

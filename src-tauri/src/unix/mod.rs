@@ -6,6 +6,8 @@
 pub mod app_search;
 pub mod appbar;
 pub mod apps_enum;
+#[cfg(target_os = "linux")]
+pub mod aside;
 pub mod audio;
 pub mod bluetooth;
 pub mod brightness;

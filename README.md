@@ -159,7 +159,9 @@ shasum -a 256 Zima_*
 | Per-app volume, media controls, brightness, Wi-Fi, Bluetooth | Yes | Not yet | Not yet |
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
-| Cards on the desktop, sound bars, the icons making room | Yes | Not yet | Not yet |
+| Cards on the desktop | Yes | Not yet | Yes on X11 with desktop effects (XFCE, MATE, Cinnamon) |
+| Click the wallpaper: windows and icons turn aside | Yes | Not yet | The same |
+| Sound bars, icons making room for the cards | Yes | Not yet | Not yet |
 | Zima Files, the file manager (a separate app) | Yes | Not yet | Yes |
 | Zima Link: pair devices, send files and the clipboard | Yes | Yes | Yes |
 | Zima Link: ring a lost Android phone | Yes | Yes | Yes |

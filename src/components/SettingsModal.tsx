@@ -54,7 +54,7 @@ import { CATEGORIES, WIDGETS, categoryLabel, getWidget, newInstance, sanitizeLay
 import { STARTER_RECIPES, applyRecipeSettings, parseRecipe, recipeFrom, type Recipe } from "../lib/recipes";
 import { AI_PROVIDERS, useHub } from "../engine/DataHub";
 import { appIconUrl, DEFAULT_FROST_LEVEL, GLASS_STYLE_ORDER, GLASS_STYLES, GLASS_TINT_ORDER, GLASS_TINTS, SIZE_ORDER, SIZES, THEMES, THEME_ORDER, activeGlassStyle } from "../engine/ThemeEngine";
-import { patchSettings, useLocalState, useSettings } from "../lib/hooks";
+import { patchSettings, useLocalState, useSettings, useDeskAvailable } from "../lib/hooks";
 import { barSet, withOnBar } from "../lib/barSet";
 import { allLooks, applyLook, captureLook, looksMatch, newLookId, type Look } from "../lib/looks";
 import { clamp, formatPercent } from "../lib/format";
@@ -176,7 +176,7 @@ const ALL_SETTINGS: Array<{ tab: Tab; label: TranslationKey; hint?: TranslationK
   { tab: "general", label: "report.title", hint: "report.rowHint" },
 ];
 /** Rows shown on Windows only: the search must not offer them elsewhere. */
-const WINDOWS_ROWS = ["sysmenu.ambiance", "rhythm.title", "lyrics.title", "desk.title", "settings.visibility", "settings.windowOverlap", "settings.allMonitors", "settings.hideFullscreen", "settings.macosWindowAnimation", "settings.animSpeed", "settings.ecoMode", "settings.winKeyMenu", "settings.winKeySearch", "settings.searchHotkey", "settings.appVolumeStep", "settings.restoreNow"];
+const WINDOWS_ROWS = ["sysmenu.ambiance", "rhythm.title", "lyrics.title", "settings.visibility", "settings.windowOverlap", "settings.allMonitors", "settings.hideFullscreen", "settings.macosWindowAnimation", "settings.animSpeed", "settings.ecoMode", "settings.winKeyMenu", "settings.winKeySearch", "settings.searchHotkey", "settings.appVolumeStep", "settings.restoreNow"];
 const SETTING_INDEX = ALL_SETTINGS.filter((x) => IS_WINDOWS || !WINDOWS_ROWS.includes(x.label));
 /** Current language + English, so either finds a setting. */
 const both = (t: (k: TranslationKey) => string, key: TranslationKey) => [t(key), TRANSLATIONS.en[key]];
@@ -1140,6 +1140,7 @@ function LooksSection({ s }: { s: Settings }) {
 }
 
 function AppearanceTab({ s }: { s: Settings }) {
+  const desk = useDeskAvailable();
   const { t, td } = useI18n();
   // The « Your wallpaper » tile and tint drop show the picture's real colours while this tab is open.
   useWallpaperSync(true);
@@ -1294,17 +1295,17 @@ function AppearanceTab({ s }: { s: Settings }) {
         <Row label={td("island.taskbar", "Island as taskbar")} hint={td("island.taskbarHint", "The taskbar becomes a small island with the time and your music. Point at it and it grows into a card with your music, apps and controls. It stays on screen, even with auto-hide on. Top or bottom only.")}>
           <Toggle label={td("island.taskbar", "Island as taskbar")} checked={s.islandTaskbar ?? false} onChange={(v) => update((x) => ({ ...x, islandTaskbar: v }))} />
         </Row>
-        {IS_WINDOWS && (
+        {desk && (
         <Row label={t("desk.title")} hint={t("desk.hint")}>
           <Toggle label={t("desk.title")} checked={s.desktopWidgets} onChange={(v) => update((x) => ({ ...x, desktopWidgets: v }))} />
         </Row>
         )}
-        {IS_WINDOWS && s.desktopWidgets && (
+        {desk && s.desktopWidgets && (
           <Row label={t("desk.onTop")} hint={t("desk.onTopHint")}>
             <Toggle label={t("desk.onTop")} checked={s.deskOnTop ?? false} onChange={(v) => update((x) => ({ ...x, deskOnTop: v }))} />
           </Row>
         )}
-        {IS_WINDOWS && (
+        {desk && (
           <Row label={t("desk.reveal")} hint={t("desk.revealHint")}>
             <Toggle label={t("desk.reveal")} checked={s.deskReveal ?? true} onChange={(v) => update((x) => ({ ...x, deskReveal: v }))} />
           </Row>

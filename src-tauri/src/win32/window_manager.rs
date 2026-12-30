@@ -563,6 +563,11 @@ pub fn dock_in_use() -> bool {
     HIT_REGIONS.lock().values().any(|e| e.hold || e.interactive == Some(true))
 }
 
+/// A flyout, a menu or a text field of Zima is open. Never waits: the mouse hook asks.
+pub fn held_open() -> bool {
+    HIT_REGIONS.try_lock().is_some_and(|all| all.values().any(|e| e.hold || e.capture_all))
+}
+
 pub fn push_toast(app: &AppHandle, spec: serde_json::Value) {
     {
         let mut slot = TOAST.lock();

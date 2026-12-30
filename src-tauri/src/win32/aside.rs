@@ -280,14 +280,18 @@ impl Before {
         Some(Before { px: printed(view, free)?, list, view, free })
     }
 
-    /// Hides the icons, and gives them alone: their picture, and where it was.
-    fn take(self) -> Option<(HWND, Picture, Picture, Area)> {
+    /// Hides the icons, and gives each group of them alone: its picture, its pane of glass, and where it was.
+    fn take(self) -> Option<(HWND, Vec<(Picture, Picture, Area)>)> {
         hide_icons(self.list);
         let (w, h) = (self.free.r as i32 - self.free.l as i32, self.free.b as i32 - self.free.t as i32);
         let scale = super::os::dpi_for_window(self.list).max(96) as f32 / 96.0;
-        let found = printed(self.view, self.free).and_then(|bare| lift(&self.px, &bare, w as usize, h as usize, (12.0 * scale) as usize)).and_then(|(px, (l, t, w, h))| {
-            let at = Area { l: self.free.l + l as f32, t: self.free.t + t as f32, r: self.free.l + (l + w) as f32, b: self.free.t + (t + h) as f32 };
-            Some((self.list, Picture::new(w, h, px)?, Picture::glass(w, h, 20.0 * scale, 1.5 * scale)?, at))
+        let found = printed(self.view, self.free).and_then(|bare| {
+            let of = |(px, (l, t, w, h)): crate::tilt::Lifted| {
+                let at = Area { l: self.free.l + l as f32, t: self.free.t + t as f32, r: self.free.l + (l + w) as f32, b: self.free.t + (t + h) as f32 };
+                Some((Picture::new(w, h, px)?, Picture::glass(w, h, 20.0 * scale, 1.5 * scale)?, at))
+            };
+            let groups = lift(&self.px, &bare, w as usize, h as usize, (12.0 * scale) as usize).into_iter().map(of).collect::<Option<Vec<_>>>()?;
+            (!groups.is_empty()).then_some((self.list, groups))
         });
         if found.is_none() {
             show_icons(self.list);
@@ -374,15 +378,16 @@ impl Away {
         }
         let icons = before.and_then(Before::take);
         let homes: Vec<Area> = found.iter().map(|f| area(f.1)).collect();
-        let (windows, turned) = stand(&homes, icons.as_ref().map(|i| i.3), area(free), scale);
+        let places: Vec<Area> = icons.iter().flat_map(|i| &i.1).map(|g| g.2).collect();
+        let (windows, turned) = stand(&homes, &places, area(free), scale);
         let mut members: Vec<Member> = found
             .iter()
             .zip(shots)
             .zip(windows)
             .filter_map(|((f, picture), (home, aside))| Some(Member { what: What::Window(f.0), home, aside, picture: picture?, glass: None }))
             .collect();
-        if let (Some((list, picture, glass, _)), Some((home, aside))) = (icons, turned) {
-            members.push(Member { what: What::Icons(list), home, aside, picture, glass: Some(glass) });
+        if let Some((list, groups)) = icons {
+            members.extend(groups.into_iter().zip(turned).map(|((picture, glass, _), (home, aside))| Member { what: What::Icons(list), home, aside, picture, glass: Some(glass) }));
         }
         let mut away = Away { edges: Vec::new(), monitor, area: free, foreground: 0, members };
         away.tell_cards();
@@ -472,11 +477,11 @@ impl Away {
 
     /// Only the icons turn back, so they can be used; the windows stay at the side.
     fn icons_back(&mut self) {
-        let Some(i) = self.members.iter().position(|m| m.glass.is_some()) else { return };
-        let icons = [self.members.remove(i)];
+        let (icons, windows): (Vec<_>, Vec<_>) = std::mem::take(&mut self.members).into_iter().partition(|m| m.glass.is_some());
+        self.members = windows;
         self.tell_cards();
         let edges = std::mem::take(&mut self.edges);
-        let (gone, stay): (Vec<_>, Vec<_>) = edges.into_iter().partition(|e| e.of == icons[0].what);
+        let (gone, stay): (Vec<_>, Vec<_>) = edges.into_iter().partition(|e| matches!(e.of, What::Icons(_)));
         self.edges = stay;
         turn_back(&icons, self.area, true, None, || drop(gone));
     }
@@ -552,11 +557,11 @@ fn worker() -> Option<Sender<Ask>> {
     slot.clone()
 }
 
-/// A click on nothing: no icon got selected, no menu was closed by it, and it did not end the use of one of Zima's own windows.
+/// A click on nothing: no icon got selected, and it closed no menu, neither Windows' nor one of Zima's.
 fn on_empty_wallpaper(list: Option<isize>, front: isize, menu: bool) -> bool {
     const LVM_GETSELECTEDCOUNT: u32 = 0x1000 + 50;
     let front = HWND(front as *mut core::ffi::c_void);
-    if menu || super::apps_enum::window_pid(front) == std::process::id() || class_of(front) == "Windows.UI.Core.CoreWindow" {
+    if menu || class_of(front) == "Windows.UI.Core.CoreWindow" {
         return false;
     }
     let Some(list) = list else { return true };
@@ -686,8 +691,8 @@ fn press_at(pt: POINT) -> Option<Press> {
     }
     let mut gui = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
     let _ = unsafe { GetGUIThreadInfo(0, &mut gui) };
-    // A menu open, or an icon being renamed: this click only ends that.
-    let menu = gui.flags.0 & (GUI_INMENUMODE.0 | GUI_POPUPMENUMODE.0 | GUI_SYSTEMMENUMODE.0) != 0 || (!gui.hwndFocus.is_invalid() && list.is_some() && class_of(gui.hwndFocus) == "Edit" && desktop_owns(gui.hwndFocus));
+    // A menu open, Zima's own too, or an icon being renamed: this click only ends that.
+    let menu = super::window_manager::held_open() || gui.flags.0 & (GUI_INMENUMODE.0 | GUI_POPUPMENUMODE.0 | GUI_SYSTEMMENUMODE.0) != 0 || (!gui.hwndFocus.is_invalid() && list.is_some() && class_of(gui.hwndFocus) == "Edit" && desktop_owns(gui.hwndFocus));
     Some(Press { at: (pt.x, pt.y), when: Instant::now(), list, front: unsafe { GetForegroundWindow() }.0 as isize, menu })
 }
 

@@ -102,6 +102,19 @@ jobs:
           Xvfb :91 -screen 0 1600x1000x24 & sleep 2
           DISPLAY=:91 xcompmgr & sleep 1
           DISPLAY=:91 node scripts/check-dock-edges.mjs src-tauri/target/debug/zima
+      - name: Click the wallpaper on an XFCE desktop, and check the windows and icons turn to the sides and come back
+        if: runner.os == 'Linux'
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+          NO_AT_BRIDGE: "1"
+          DISPLAY: ":92"
+          ZIMA_PROBE_DESK: "1"
+        run: |
+          sudo apt-get install -y xfwm4 xfdesktop4 xfconf dbus python3-xlib xterm imagemagick
+          Xvfb :92 -screen 0 1280x720x24 +extension Composite & sleep 2
+          dbus-run-session -- sh -c 'xfwm4 --compositor=on & sleep 2; xfdesktop' > desktop.log 2>&1 & sleep 5
+          DBUS_SESSION_BUS_ADDRESS=disabled: src-tauri/target/debug/zima > zima.log 2>&1 &
+          timeout 150 python3 scripts/linux-aside.py src-tauri/target/debug/zima aside-out || { tail -20 desktop.log zima.log; exit 1; }
 
   # Zima on a real Windows desktop, fresh profile: the dock must come up whole and stay so (scripts/windows-smoke.ps1).
   # Screenshots and diagnostics are kept as the "windows-smoke" artifact.
@@ -136,7 +149,7 @@ jobs:
         if: always()
         shell: pwsh
         run: pwsh scripts/windows-desk.ps1 src-tauri/target/debug/zima.exe smoke-out/desk
-      - name: Click the wallpaper, and check the windows slide to the sides and come back
+      - name: Click the wallpaper, and check the windows and icons turn to the sides and come back
         if: always()
         shell: pwsh
         run: pwsh scripts/windows-aside.ps1 src-tauri/target/debug/zima.exe smoke-out/aside

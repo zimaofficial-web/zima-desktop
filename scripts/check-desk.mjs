@@ -1,7 +1,7 @@
 // Desktop-widgets board layout: cards stay on the board, saved layouts merge over the defaults,
 // and unknown / malformed entries are ignored.
 import assert from "node:assert/strict";
-import { DESK_WIDGETS, clampCard, defaultLayout, dockInsets, hasHidden, nextSize, withDefaults } from "../src/lib/deskLayout.ts";
+import { DESK_WIDGETS, clampCard, clearOf, defaultLayout, dockInsets, hasHidden, nextSize, withDefaults } from "../src/lib/deskLayout.ts";
 
 // Default layout: every known card; clock, music and weather are shown, the rest wait in the menu.
 const def = defaultLayout();
@@ -37,6 +37,12 @@ assert.deepEqual(dockInsets({ ...dock, position: "top", islandTaskbar: true }, 4
 assert.deepEqual(dockInsets(null, 48, false), none, "settings not read yet");
 assert.deepEqual(clampCard(99999, 99999, 300, 140, 1920, 1080, 12, { ...none, bottom: 56 }), { x: 1608, y: 1080 - 56 - 140 - 12 });
 assert.deepEqual(clampCard(0, 0, 300, 140, 1920, 1080, 12, { ...none, left: 68, top: 48 }), { x: 80, y: 60 });
+
+// What stands at the sides after a click on the wallpaper: a card only moves when it would be covered.
+assert.equal(clearOf(40, 300, 1920, { left: 100, right: 220 }), 76, "clear of the icons on the left");
+assert.equal(clearOf(1600, 300, 1920, { left: 100, right: 220 }), -216, "clear of the windows on the right");
+assert.equal(clearOf(800, 300, 1920, { left: 100, right: 220 }), 0, "a card in the middle stays");
+assert.equal(clearOf(10, 300, 1920, { left: 0, right: 0 }), 0, "nothing at the sides: nothing moves");
 
 // withDefaults merges a saved layout and ignores unknown ids / bad values.
 const merged = withDefaults({ clock: { x: 700, y: 50, shown: false }, bogus: { x: 1, y: 1, shown: true }, weather: { x: "NaN" } });

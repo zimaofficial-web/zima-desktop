@@ -78,10 +78,10 @@ impl Pose {
     }
 }
 
-/// Where everything stands: the windows (front to back), then the desktop icons. The icons take the left side for
+/// Where everything stands: the windows (front to back), then the groups of desktop icons, next to each other. The icons take the left side for
 /// themselves when they are there; otherwise each window goes to its own side, those in the middle taking turns.
-pub fn stand(windows: &[Area], icons: Option<Area>, free: Area, scale: f32) -> (Vec<(Pose, Pose)>, Option<(Pose, Pose)>) {
-    let sides: Vec<bool> = if icons.is_some() { vec![false; windows.len()] } else { own_sides(windows, free) };
+pub fn stand(windows: &[Area], icons: &[Area], free: Area, scale: f32) -> (Vec<(Pose, Pose)>, Vec<(Pose, Pose)>) {
+    let sides: Vec<bool> = if !icons.is_empty() { vec![false; windows.len()] } else { own_sides(windows, free) };
     let turned = |at: Area, left: bool, middle: f32, tallest: f32, widest: f32| {
         let one = |k: f32| Pose {
             edge: if left { free.l + GAP * scale } else { free.r - GAP * scale },
@@ -116,10 +116,16 @@ pub fn stand(windows: &[Area], icons: Option<Area>, free: Area, scale: f32) -> (
             turned(*at, left, free.t + room * (i + 0.5), tallest, WINDOW_WIDTH * scale)
         })
         .collect();
-    let icons = icons.map(|at| {
-        let tallest = free.h() - 2.0 * GAP * scale;
-        turned(at, true, (at.t + at.b) / 2.0, tallest, ICONS_WIDTH * scale)
-    });
+    let (mut taken, widest) = (0.0, ICONS_WIDTH * scale * 2.0 / (icons.len() + 1) as f32);
+    let icons = icons
+        .iter()
+        .map(|at| {
+            let (home, mut end) = turned(*at, true, (at.t + at.b) / 2.0, free.h() - 2.0 * GAP * scale, widest);
+            end.edge += taken;
+            taken += end.width() + GAP * scale;
+            (home, end)
+        })
+        .collect();
     (windows, icons)
 }
 
@@ -208,35 +214,55 @@ fn round_corners(px: &mut [u32], w: usize, h: usize, radius: f32) {
     }
 }
 
-/// The desktop pictured twice, with and without its icons: the icons alone, and where they are in it (left, top, width,
-/// height). None when there are none, or when the wallpaper itself changed in between.
-pub fn lift(with: &[u32], without: &[u32], w: usize, h: usize, room: usize) -> Option<(Vec<u32>, (usize, usize, usize, usize))> {
+/// Icons on their own: their picture, and where it was (left, top, width, height).
+pub type Lifted = (Vec<u32>, (usize, usize, usize, usize));
+
+/// The desktop pictured twice, with and without its icons: the icons alone, one picture for each group that stands
+/// apart. Empty when there are none, or when the wallpaper itself changed in between.
+pub fn lift(with: &[u32], without: &[u32], w: usize, h: usize, room: usize) -> Vec<Lifted> {
     if with.len() != w * h || without.len() != w * h {
-        return None;
+        return Vec::new();
     }
-    let differ = |a: u32, b: u32| (0..3).map(|c| ((a >> (c * 8)) & 0xFF).abs_diff((b >> (c * 8)) & 0xFF)).max().unwrap_or(0);
-    let (mut l, mut t, mut r, mut b, mut n) = (w, h, 0, 0, 0usize);
-    for y in 0..h {
-        for x in 0..w {
-            if differ(with[y * w + x], without[y * w + x]) > 12 {
-                (l, t, r, b, n) = (l.min(x), t.min(y), r.max(x + 1), b.max(y + 1), n + 1);
-            }
-        }
+    let differ = |i: usize| (0..3).map(|c| ((with[i] >> (c * 8)) & 0xFF).abs_diff((without[i] >> (c * 8)) & 0xFF)).max().unwrap_or(0);
+    // Softly: the shadow of a name and an icon's own edge are mixed with the wallpaper.
+    groups(w, h, room, |i| differ(i) > 12, |i| scale_px(with[i] | 0xFF00_0000, (differ(i).saturating_sub(2) * 10).min(256)))
+}
+
+/// The same for a desktop drawn on a transparent window: its icons are alone already.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn lift_clear(px: &[u32], w: usize, h: usize, room: usize) -> Vec<Lifted> {
+    if px.len() != w * h { Vec::new() } else { groups(w, h, room, |i| px[i] >> 24 > 12, |i| px[i]) }
+}
+
+/// Splits what is `there` where nothing is for a wide stretch: one icon far from the others would make them all tiny.
+fn groups(w: usize, h: usize, room: usize, there: impl Fn(usize) -> bool, px: impl Fn(usize) -> u32) -> Vec<Lifted> {
+    let mut n = 0;
+    let mut spans = vec![(h, 0usize); w]; // top and bottom of each column
+    for i in (0..w * h).filter(|i| there(*i)) {
+        let (s, y) = (&mut spans[i % w], i / w);
+        *s = (s.0.min(y), s.1.max(y + 1));
+        n += 1;
     }
-    if n == 0 || n * 2 > w * h {
-        return None;
+    if n * 2 > w * h {
+        return Vec::new();
     }
-    let (l, t, r, b) = (l.saturating_sub(room), t.saturating_sub(room), (r + room).min(w), (b + room).min(h));
-    let mut px = Vec::with_capacity((r - l) * (b - t));
-    for y in t..b {
-        for x in l..r {
-            let i = y * w + x;
-            let d = differ(with[i], without[i]);
-            // Softly: the shadow of a name and an icon's own edge are mixed with the wallpaper.
-            px.push(scale_px(with[i] | 0xFF00_0000, (d.saturating_sub(2) * 10).min(256)));
-        }
-    }
-    Some((px, (l, t, r - l, b - t)))
+    let used: Vec<usize> = (0..w).filter(|x| spans[*x].1 > 0).collect();
+    let Some((&first, &last)) = used.first().zip(used.last()) else { return Vec::new() };
+    // Three groups at most, apart where they are the farthest.
+    let mut gaps: Vec<(usize, usize)> = used.windows(2).map(|p| (p[0] + 1, p[1])).filter(|g| g.1 - g.0 > room * 8).collect();
+    gaps.sort_by_key(|g| std::cmp::Reverse(g.1 - g.0));
+    gaps.truncate(2);
+    gaps.sort();
+    let starts = std::iter::once(first).chain(gaps.iter().map(|g| g.1));
+    let ends = gaps.iter().map(|g| g.0).chain([last + 1]);
+    starts
+        .zip(ends)
+        .map(|(l, r)| {
+            let (t, b) = spans[l..r].iter().filter(|s| s.1 > 0).fold((h, 0), |a, s| (a.0.min(s.0), a.1.max(s.1)));
+            let (l, t, r, b) = (l.saturating_sub(room), t.saturating_sub(room), (r + room).min(w), (b + room).min(h));
+            ((t..b).flat_map(|y| (l..r).map(move |x| y * w + x)).map(&px).collect(), (l, t, r - l, b - t))
+        })
+        .collect()
 }
 
 fn half(l: &Level) -> Level {
@@ -386,7 +412,7 @@ mod tests {
         let (a, b) = (at(100.0, 50.0, 900.0, 700.0), at(1000.0, 50.0, 1800.0, 700.0));
         assert_eq!(own_sides(&[a, FREE, b, FREE, FREE], FREE), [true, true, false, false, true]);
         // The icons keep the left side for themselves.
-        assert!(stand(&[a, FREE], Some(at(0.0, 0.0, 200.0, 500.0)), FREE, 1.0).0.iter().all(|(_, to)| !to.left));
+        assert!(stand(&[a, FREE], &[at(0.0, 0.0, 200.0, 500.0)], FREE, 1.0).0.iter().all(|(_, to)| !to.left));
     }
 
     #[test]
@@ -394,14 +420,15 @@ mod tests {
         for n in 1..=9 {
             let windows: Vec<Area> = (0..n).map(|i| at(60.0 * i as f32, 30.0, 60.0 * i as f32 + 900.0, 730.0)).chain([FREE]).collect();
             for scale in [1.0, 1.5] {
-                let (all, icons) = stand(&windows, Some(at(10.0, 4.0, 190.0, 900.0)), FREE, scale);
+                let (all, icons) = stand(&windows, &[at(10.0, 4.0, 190.0, 900.0), at(1700.0, 300.0, 1800.0, 400.0)], FREE, scale);
                 for ((from, to), home) in all.iter().zip(&windows) {
                     assert_eq!(from.bounds(), *home);
                     let end = to.bounds();
                     assert!(end.w() > 20.0 && end.w() <= WINDOW_WIDTH * scale + 1.0, "{end:?}");
                     assert!(end.l > FREE.l && end.r < FREE.r && end.t >= 0.0 && end.b <= FREE.b, "{end:?}");
                 }
-                let (from, to) = icons.unwrap();
+                let (from, to) = icons[0];
+                assert!(icons[1].1.bounds().l > to.bounds().r && icons[1].1.bounds().r < 330.0 * scale, "the far group stands beside the first");
                 assert_eq!(from.bounds(), at(10.0, 4.0, 190.0, 900.0));
                 assert!(to.left && to.bounds().l > 0.0 && to.bounds().r < 200.0 && to.bounds().b < FREE.b);
             }
@@ -410,7 +437,7 @@ mod tests {
 
     #[test]
     fn the_inner_edge_looks_smaller_and_columns_keep_their_order() {
-        let (_, to) = stand(&[at(1000.0, 0.0, 1800.0, 600.0)], None, FREE, 1.0).0[0];
+        let (_, to) = stand(&[at(1000.0, 0.0, 1800.0, 600.0)], &[], FREE, 1.0).0[0];
         assert!(to.shrink(to.w) < 0.9 && to.shrink(0.0) == 1.0);
         let w = to.width();
         assert!((to.along(0.0)).abs() < 0.01 && (to.along(w) - to.w).abs() < 0.5);
@@ -453,11 +480,16 @@ mod tests {
         for y in 20..30 {
             with[y * w + 10..y * w + 25].fill(0xFFFF_FFFF);
         }
-        let (px, place) = lift(&with, &wall, w, h, 4).unwrap();
-        assert_eq!(place, (6, 16, 23, 18));
+        let all = lift(&with, &wall, w, h, 4);
+        let (px, place) = &all[0];
+        assert_eq!(all.len(), 1);
+        assert_eq!(*place, (6, 16, 23, 18));
         assert_eq!((px[0], px[8 * 23 + 8]), (0, 0xFFFF_FFFF));
-        assert!(lift(&wall, &wall, w, h, 4).is_none(), "no icons");
-        assert!(lift(&vec![0xFFFF_FFFF; w * h], &wall, w, h, 4).is_none(), "another wallpaper");
+        assert!(lift(&wall, &wall, w, h, 4).is_empty(), "no icons");
+        assert!(lift(&vec![0xFFFF_FFFF; w * h], &wall, w, h, 4).is_empty(), "another wallpaper");
+        // One icon far to the right of the others is a group of its own.
+        with[50 * w + 80..50 * w + 90].fill(0xFFFF_FFFF);
+        assert_eq!(lift(&with, &wall, w, h, 4).iter().map(|g| g.1).collect::<Vec<_>>(), [(6, 16, 23, 18), (76, 46, 18, 9)]);
     }
 
     /// `ZIMA_TILT_OUT=<folder> cargo test --lib tilt_picture -- --ignored`: what it looks like, and how long a frame takes.
@@ -474,14 +506,14 @@ mod tests {
         let free = at(0.0, 0.0, w as f32, h as f32);
         let homes = [at(200.0, 100.0, 1100.0, 662.0), at(500.0, 60.0, 1220.0, 510.0)];
         let shots: Vec<Picture> = ["a.png", "b.png"].iter().map(|n| read(n)).map(|(w, h, px)| Picture::of_window(w, h, px, 8.0).unwrap()).collect();
-        let (px, (l, t, iw, ih)) = lift(&with, &wall, w, h, 10).unwrap();
+        let (px, (l, t, iw, ih)) = lift(&with, &wall, w, h, 10).remove(0);
         let (icons, glass) = (Picture::new(iw, ih, px).unwrap(), Picture::glass(iw, ih, 18.0, 1.5).unwrap());
-        let (windows, turned) = stand(&homes, Some(at(l as f32, t as f32, (l + iw) as f32, (t + ih) as f32)), free, 1.0);
+        let (windows, turned) = stand(&homes, &[at(l as f32, t as f32, (l + iw) as f32, (t + ih) as f32)], free, 1.0);
         for (i, p) in [0.0, 0.35, 0.7, 1.0].into_iter().enumerate() {
             let mut px = wall.clone();
             let mut canvas = Canvas { px: &mut px, w, at: (0.0, 0.0) };
             let start = std::time::Instant::now();
-            let (from, to) = turned.unwrap();
+            let (from, to) = turned[0];
             canvas.draw(&glass, from.between(to, p), p * 0.7);
             canvas.draw(&icons, from.between(to, p), 1.0 - 0.3 * p);
             for (shot, (from, to)) in shots.iter().zip(&windows).rev() {
