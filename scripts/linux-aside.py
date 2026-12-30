@@ -2,7 +2,7 @@
 and come back, an icon does nothing, a new window and Zima being killed bring things back.
 Needs a session with effects on and icons, Zima started in it with ZIMA_PROBE_DESK=1, and python3-xlib, xterm, imagemagick.
 Usage: python3 scripts/linux-aside.py <zima binary> <pictures folder> [wallpaper x,y] [an icon's x,y]"""
-import os, subprocess, sys, time
+import base64, os, subprocess, sys, time
 from Xlib import X, display
 from Xlib.ext import xtest
 
@@ -158,7 +158,7 @@ for e in edges()[-1:]:
 expect("a click on a turned window brings it to the front", lambda: back() and front() == "red", "4-window")
 click(icon)
 time.sleep(1.2)
-expect("a click on an icon turns nothing", back)
+expect("a click on an icon turns nothing", back, "4b-icon")
 time.sleep(0.4)
 click(wall)
 expect("aside once more", away)
@@ -177,4 +177,9 @@ for p in filter(str.isdigit, os.listdir("/proc")):
 expect("Zima killed: the icons are there", lambda: icons() and not edges(), "6-killed")
 for p in apps:
     p.kill()
+if fails:
+    # The log is all that is left of a test machine.
+    for shot in ("0-before", "4-window", "4b-icon"):
+        jpg = subprocess.run(["convert", f"{out}/{shot}.png", "-resize", "50%", "-quality", "55", "jpg:-"], capture_output=True).stdout
+        print("PICTURE", shot, base64.b64encode(jpg).decode())
 sys.exit("\n".join(["", *fails]) if fails else 0)

@@ -522,7 +522,7 @@ impl<'a> Away<'a> {
         let Some(monitor) = x.monitor(at.0, at.1) else { return Ok(None) };
         let (free, scale) = (x.free(monitor), x.scale());
         let found = x.windows(monitor);
-        let icons = if x.cards_on(monitor) { x.icons(free).ok() } else { None };
+        let icons = if x.cards_on(monitor) { x.icons(free).inspect_err(|e| eprintln!("desktop icons stay: {e}")).ok() } else { None };
         if found.is_empty() && icons.is_none() {
             return Ok(None);
         }
@@ -545,6 +545,9 @@ impl<'a> Away<'a> {
                 let at = Area { l: free.l + l as f32, t: free.t + t as f32, r: free.l + (l + w) as f32, b: free.t + (t + h) as f32 };
                 Some((Picture::new(w, h, px)?, Picture::glass(w, h, 20.0 * scale, 1.5 * scale)?, at))
             };
+            if groups.is_empty() {
+                eprintln!("desktop icons stay: none told apart from the wallpaper");
+            }
             let groups = groups.into_iter().map(of).collect::<Option<Vec<_>>>().filter(|g| !g.is_empty())?;
             Some((Hidden::new(x, &i).ok()?, groups))
         });
