@@ -160,7 +160,7 @@ shasum -a 256 Zima_*
 | Replace the system taskbar, Windows key menu | Yes | No | No |
 | Auto-hide, hide behind fullscreen apps | Yes | Not yet | Not yet |
 | Cards on the desktop | Yes | Not yet | Yes on X11 with desktop effects (XFCE, MATE, Cinnamon) |
-| Click the wallpaper: windows and icons turn aside | Yes | Not yet | The same |
+| Click the wallpaper: windows and icons turn aside | Yes | Not yet | X11 with desktop effects: XFCE 4.18 or newer, MATE, Cinnamon |
 | Musical desktop, sound bars | Yes | Yes (moves with any sound; no cover or lyrics yet; needs `parec`) | Not yet |
 | Icons making room for the cards | Yes | Not yet | Not yet |
 | Zima Files, the file manager (a separate app) | Yes | Not yet | Yes |

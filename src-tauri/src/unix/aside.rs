@@ -286,6 +286,10 @@ impl X {
     /// The wallpaper as the desktop itself shares it with others.
     fn wallpaper(&self, (x, y, w, h): (i32, i32, i32, i32)) -> Result<Vec<u32>, Fail> {
         let pixmap = self.one(self.root, self.atoms._XROOTPMAP_ID);
+        // XFCE before 4.18 names the screen itself: all that is on it, windows and icons included.
+        if pixmap == 0 || pixmap == self.root {
+            return Err("the desktop shares no wallpaper".into());
+        }
         let g = self.conn.get_geometry(pixmap)?.reply()?;
         if x + w > g.width as i32 || y + h > g.height as i32 {
             return Err("another size".into());
@@ -854,7 +858,7 @@ fn on_empty_wallpaper(x: &X) -> Option<(i32, i32)> {
         return Some(at); // its icons are at the side
     }
     // Icons, and their names, are what differs from the bare wallpaper around the pointer. A desktop that shares no
-    // wallpaper (KDE) can't be told: there, a click opens nothing aside.
+    // wallpaper (KDE, XFCE before 4.18) can't be told: there, a click opens nothing aside.
     const AROUND: i32 = 12;
     let (l, t, w, h, depth) = x.place(outer).ok()?;
     let (from, to) = (((at.0 - AROUND).max(l), (at.1 - AROUND).max(t)), ((at.0 + AROUND).min(l + w), (at.1 + AROUND).min(t + h)));
