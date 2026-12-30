@@ -58,7 +58,7 @@ Boxes
 $red = App "red app" 130 60 330 330 "Firebrick"
 $green = App "green app" 520 90 420 300 "SeaGreen"
 $redHome = Rect $red; $greenHome = Rect $green
-$x = 440; $y = 500
+$x = 300; $y = 640
 Write-Host "windows at $redHome and $greenHome; under the click: $(Under $x $y)"
 Start-Sleep -Milliseconds 600; Shot "1-before"
 if ((Under $x $y) -ne "SysListView32") { Boxes; Start-Sleep 1 }

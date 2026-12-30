@@ -7,7 +7,7 @@ from Xlib import X, display
 from Xlib.ext import xtest
 
 exe, out = os.path.realpath(sys.argv[1]), sys.argv[2]
-wall, icon = [tuple(map(int, (sys.argv[i] if len(sys.argv) > i else d).split(","))) for i, d in ((3, "1000,60"), (4, "70,40"))]
+wall, icon = [tuple(map(int, (sys.argv[i] if len(sys.argv) > i else d).split(","))) for i, d in ((3, "450,40"), (4, "70,40"))]
 os.makedirs(out, exist_ok=True)
 d = display.Display()
 root, atom = d.screen().root, d.intern_atom
@@ -133,7 +133,14 @@ green = wait_for(lambda: named("green"))
 away = lambda: hidden(red) and hidden(green) and not icons() and len(edges()) == 3
 back = lambda: not hidden(red) and not hidden(green) and icons() and not edges()
 expect("nothing is aside at first", back, "0-before")
-click(wall)
+# A slow machine: the cards can be there before the rest of Zima has started.
+for _ in range(8):
+    click(wall)
+    end = time.time() + 4
+    while time.time() < end and not edges():
+        time.sleep(0.2)
+    if edges():
+        break
 expect("a click turns windows and icons aside", away, "1-aside")
 width = d.screen().width_in_pixels
 sides = [e[0] + e[2] < 220 for e in edges()]

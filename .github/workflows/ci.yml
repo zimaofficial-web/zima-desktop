@@ -114,7 +114,7 @@ jobs:
           Xvfb :92 -screen 0 1280x720x24 +extension Composite & sleep 2
           dbus-run-session -- sh -c 'xfwm4 --compositor=on & sleep 2; xfdesktop' > desktop.log 2>&1 & sleep 5
           DBUS_SESSION_BUS_ADDRESS=disabled: src-tauri/target/debug/zima > zima.log 2>&1 &
-          timeout 150 python3 scripts/linux-aside.py src-tauri/target/debug/zima aside-out || { tail -20 desktop.log zima.log; exit 1; }
+          timeout 150 python3 scripts/linux-aside.py src-tauri/target/debug/zima aside-out || { tail -n 20 desktop.log zima.log; exit 1; }
 
   # Zima on a real Windows desktop, fresh profile: the dock must come up whole and stay so (scripts/windows-smoke.ps1).
   # Screenshots and diagnostics are kept as the "windows-smoke" artifact.

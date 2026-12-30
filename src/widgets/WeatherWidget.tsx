@@ -17,11 +17,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Popover, ProviderState, WidgetCard } from "../components/ui";
+import { Popover, ProviderState, WidgetCard, openSettings } from "../components/ui";
 import { useI18n, type TranslationKey } from "../i18n";
 import { formatHour, formatWeekdayShort } from "../lib/format";
+import { DESK_BOX } from "../lib/deskLayout";
 import { errorMessage, ipc } from "../lib/ipc";
 import { patchSettings, usePreview, useProvider } from "../lib/hooks";
+import { Hours, SkyScene } from "./DeskFaces";
 import type { GeoPlace, WeatherData, WidgetProps } from "../types/zima";
 
 export function weatherIcon(code: number | null, isDay = true): LucideIcon {
@@ -156,7 +158,7 @@ function Forecast({ d }: { d: WeatherData }) {
   );
 }
 
-export function WeatherWidget({ span }: WidgetProps) {
+export function WeatherWidget({ span, desk }: WidgetProps) {
   const { t } = useI18n();
   const view = useProvider<WeatherData>("weather");
   const preview = usePreview();
@@ -164,6 +166,17 @@ export function WeatherWidget({ span }: WidgetProps) {
   const [searching, setSearching] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
 
+  if (!view.data && desk) {
+    return (
+      <div className="lb-tile flex cursor-pointer items-center gap-4 overflow-hidden" style={{ width: DESK_BOX.weather[0], height: DESK_BOX.weather[1], padding: 22 }} onClick={() => openSettings("widgets")}>
+        <CloudSun size={64} strokeWidth={1.4} className="shrink-0" style={{ opacity: 0.85 }} />
+        <span className="min-w-0">
+          <span className="block font-bold" style={{ fontSize: 17 }}>{t("weather.name")}</span>
+          <span className="line-clamp-3 lb-muted" style={{ fontSize: 13 }}>{view.status === "loading" ? t("common.loading") : view.error ?? t("common.setup")}</span>
+        </span>
+      </div>
+    );
+  }
   if (!view.data) {
     return <ProviderState span={span} providerId="weather" glyph={<CloudSun size={20} />} name={t("weather.name")} status={view.status} error={view.error} tab="widgets" />;
   }
@@ -173,6 +186,32 @@ export function WeatherWidget({ span }: WidgetProps) {
 
   return (
     <>
+      {desk ? (
+        <div
+          ref={ref}
+          role="button"
+          tabIndex={0}
+          aria-haspopup="dialog"
+          className="lb-tile lb-focus flex cursor-pointer flex-col justify-between overflow-hidden"
+          style={{ width: DESK_BOX.weather[0], height: DESK_BOX.weather[1], padding: "13px 18px 12px", textShadow: "0 1px 3px rgb(0 0 0 / 0.35)" }}
+          title={view.error ?? t("weather.title", { city: d.city, high: d.high ?? "–", low: d.low ?? "–" })}
+          onClick={() => setOpen((o) => !o)}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOpen((o) => !o)}
+        >
+          <SkyScene d={d} />
+          <div className="relative" style={{ maxWidth: 190 }}>
+            <div className="truncate font-bold" style={{ fontSize: 15 }}>{d.city}</div>
+            <div className="flex items-end gap-2.5">
+              <span className="leading-none tabular-nums" style={{ fontSize: 58, fontWeight: 300, letterSpacing: "-0.04em" }}>{deg(d.current)}</span>
+              <span className="min-w-0 leading-tight" style={{ fontSize: 12, paddingBottom: 6 }}>
+                <span className="block font-semibold">{t(conditionKey(d.code))}</span>
+                <span className="block tabular-nums" style={{ opacity: 0.85 }}>{deg(d.high)} / {deg(d.low)}</span>
+              </span>
+            </div>
+          </div>
+          <Hours d={d} degrees={deg} glyph={(code, day) => <WeatherGlyph code={code} isDay={day} size={15} />} />
+        </div>
+      ) : (
       <WidgetCard
         span={span}
         cardRef={ref}
@@ -199,6 +238,7 @@ export function WeatherWidget({ span }: WidgetProps) {
           </>
         )}
       </WidgetCard>
+      )}
       <Popover anchor={ref} open={open} onClose={() => setOpen(false)} width={340} testId="weather-popover">
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center gap-2">

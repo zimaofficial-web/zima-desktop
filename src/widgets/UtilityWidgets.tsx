@@ -24,9 +24,11 @@ import { Popover, WidgetCard } from "../components/ui";
 import { bus } from "../engine/EventBus";
 import { useI18n, type TranslationKey } from "../i18n";
 import { clamp, formatClock, formatDateTime, formatFullDate, formatMediumDate, formatNumericDate, formatTime, formatTimeSeconds } from "../lib/format";
+import { DESK_BOX } from "../lib/deskLayout";
 import { errorMessage, ipc } from "../lib/ipc";
 import { useLocalState, useNow, useSettings } from "../lib/hooks";
 import { formatLeft, useFocus } from "../lib/focus";
+import { DialFace } from "./DeskFaces";
 import type { Todo, WidgetProps } from "../types/zima";
 
 // ---------------------------------------------------------------- Pomodoro
@@ -440,7 +442,7 @@ type QuickTimer = { kind: "countdown"; endsAt: number; minutes: number } | { kin
 const TIMER_MINUTES = [5, 15, 25];
 
 /** The time with each digit on its own: a changed digit rolls down into place (iOS-style), the rest stay put. */
-function AnimatedTime({ value }: { value: string }) {
+export function AnimatedTime({ value }: { value: string }) {
   return (
     <span className="lb-clock-anim" aria-label={value}>
       {Array.from(value).map((ch, i) => (
@@ -477,6 +479,22 @@ export function ClockWidget({ span, instance, preview, desk }: WidgetProps) {
     });
   }, [nowMs, timer, setTimer, preview, t]);
 
+  if (desk) {
+    const note = focus ? formatLeft(focus.endsAt - nowMs) : timer?.kind === "countdown" ? formatLeft(timer.endsAt - nowMs) : null;
+    return (
+      <>
+        <div ref={ref} className="lb-tile" style={{ width: DESK_BOX.clock[0], height: DESK_BOX.clock[1] }}>
+          <button type="button" className="lb-focus absolute inset-0 border-none bg-transparent p-0" style={{ borderRadius: "inherit" }} aria-haspopup="dialog" aria-expanded={open} aria-label={formatDateTime(now)} title={formatDateTime(now)} onClick={() => setOpen((o) => !o)}>
+            <DialFace now={now} note={note} />
+          </button>
+        </div>
+        <Popover anchor={ref} open={open} onClose={() => setOpen(false)} width={316}>
+          <ClockFlyout timer={timer} setTimer={setTimer} />
+        </Popover>
+      </>
+    );
+  }
+
   return (
     <>
       <WidgetCard span={span} cardRef={ref} padded={false} title={focus ? t("focus.left", { left: formatLeft(focus.endsAt - nowMs) }) : formatDateTime(now)}>
@@ -488,7 +506,7 @@ export function ClockWidget({ span, instance, preview, desk }: WidgetProps) {
           onClick={() => !preview && setOpen((o) => !o)}
         >
           <span className="whitespace-nowrap font-semibold tabular-nums" style={{ fontSize: span === "1x1" ? "var(--lb-font)" : "var(--lb-large)" }}>
-            {desk && !focus ? <AnimatedTime value={formatTime(now)} /> : formatTime(now)}
+            {formatTime(now)}
           </span>
           {focus ? (
             // « focus 25 »: the date gives way to the countdown while Do not disturb is on.

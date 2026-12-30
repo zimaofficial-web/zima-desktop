@@ -12,11 +12,13 @@ import { Music, Pause, PictureInPicture2, Play, SkipBack, SkipForward, X } from 
 import { useEffect, useRef, useState } from "react";
 import { Popover, WidgetCard } from "../components/ui";
 import { useI18n } from "../i18n";
+import { DESK_BOX } from "../lib/deskLayout";
 import { clamp, formatClock } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
 import { useAmbientColors } from "../lib/useAmbient";
 import { useLyrics } from "../lib/useLyrics";
 import { useMedia, useNow, usePreview, useSettings } from "../lib/hooks";
+import { RecordSleeve, Transport } from "./DeskFaces";
 import type { AppAudio, MediaState, WidgetProps } from "../types/zima";
 import { wheelStep } from "./VolumeWidget";
 import { exeKey } from "../lib/dockApps";
@@ -316,7 +318,7 @@ function CoverArt({ src }: { src: string }) {
   ));
 }
 
-export function MediaController({ span }: WidgetProps) {
+export function MediaController({ span, desk }: WidgetProps) {
   const media = useMedia();
   const preview = usePreview();
   const settings = useSettings();
@@ -324,6 +326,7 @@ export function MediaController({ span }: WidgetProps) {
   const { t } = useI18n();
   const [error, setError] = useState<string | null>(null);
   const { onWheel, badge } = useSourceVolume(media, setError);
+  const [tint, tint2] = useAmbientColors(!!desk);
   const playing = media.status === "Playing";
   const idle = !media.available || !media.title;
   // Idle: the artwork launches Liner. Playing: a click on the tile opens the large-cover flyout.
@@ -382,6 +385,18 @@ export function MediaController({ span }: WidgetProps) {
 
   // Detached: the tile lives in its floating window, not in the dock.
   if (detached) return null;
+
+  if (desk && idle) {
+    return (
+      <div className="lb-tile flex items-center gap-1 overflow-hidden" style={{ width: DESK_BOX.media[0], height: DESK_BOX.media[1], padding: 18 }}>
+        <RecordSleeve cover={null} playing={false} size={116} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold" style={{ fontSize: 16 }}>{t("media.notPlaying")}</span>
+          <span className="line-clamp-3 lb-muted" style={{ fontSize: 13 }}>{t("media.hint")}</span>
+        </span>
+      </div>
+    );
+  }
 
   if (idle) {
     return (
@@ -502,6 +517,31 @@ export function MediaController({ span }: WidgetProps) {
       </button>
     </Popover>
   );
+
+  if (desk) {
+    return (
+      <>
+        <div
+          ref={cardRef}
+          className="lb-tile flex cursor-pointer items-center gap-3 overflow-hidden"
+          style={{ width: DESK_BOX.media[0], height: DESK_BOX.media[1], padding: 18, ...(tint && { background: `linear-gradient(120deg, color-mix(in oklch, ${tint} 58%, #0b0c12), color-mix(in oklch, ${tint2 ?? tint} 30%, #0b0c12))` }) }}
+          title={title}
+          onWheel={onWheel}
+          onClick={toggle}
+        >
+          <RecordSleeve cover={media.thumbnail} playing={playing} size={122} tint={tint} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="line-clamp-2 font-bold leading-tight" style={{ fontSize: 16 }}>{media.title}</span>
+            <span key={lyrics.line ? lyrics.index : "artist"} className="lb-lyric-line line-clamp-2 leading-snug lb-muted" style={{ fontSize: 12.5, marginTop: 2 }}>{lyrics.line ?? secondLine}</span>
+            <span className="lb-tile-seek relative block" style={{ height: 12, margin: "6px 0 5px" }}>{seekBar}</span>
+            <span style={{ marginInlineStart: -5 }}><Transport media={media} /></span>
+          </span>
+          <VolumeBadge badge={badge} />
+        </div>
+        {flyout}
+      </>
+    );
+  }
 
   if (media.thumbnail) {
     return (

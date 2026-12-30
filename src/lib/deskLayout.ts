@@ -15,6 +15,16 @@ const MADE_FOR_DESK: DeskWidgetId[] = ["bigclock", "month", "photo", "photo2", "
 /** The cards the board offers, in menu order. */
 export const DESK_WIDGETS: DeskWidgetId[] = [...FROM_DOCK.filter((id) => moduleAvailable(id)), ...MADE_FOR_DESK];
 
+/** Every card is one square, two side by side, or four: whatever is put next to each other lines up. */
+const UNIT = 164;
+export const DESK_GAP = 16;
+const TWO = UNIT * 2 + DESK_GAP;
+export const DESK_BOX: Record<DeskWidgetId, [width: number, height: number]> = {
+  clock: [UNIT, UNIT], media: [TWO, UNIT], weather: [TWO, UNIT],
+  bigclock: [TWO, UNIT], month: [TWO, UNIT], photo: [TWO, TWO], photo2: [UNIT, UNIT], photo3: [UNIT, UNIT],
+  battery: [UNIT, UNIT], system: [TWO, UNIT], player: [TWO, TWO],
+};
+
 export type DeskSize = "s" | "m" | "l";
 export const DESK_SIZES: DeskSize[] = ["s", "m", "l"];
 export const DESK_ZOOM: Record<DeskSize, number> = { s: 0.75, m: 1, l: 1.35 };
@@ -78,24 +88,101 @@ export function clearOf(x: number, cardW: number, boardW: number, aside: { left:
   return Math.round(Math.max(Math.min(x, maxX), minX)) - Math.round(x);
 }
 
-/** The first-run arrangement: a tidy column down the top-RIGHT (desktop icons sit on the left) with the clock, music and
- * weather; the other cards wait in the « + » menu, each with its own place beside that column.
- * These assume a ~1080p screen; the board clamps them onto smaller displays when it mounts. */
-export function defaultLayout(): DeskLayout {
-  const at = (x: number, y: number, shown = false): DeskCard => ({ x, y, shown, size: "m" });
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export function boxOf(id: DeskWidgetId, card: DeskCard): Box {
+  const zoom = DESK_ZOOM[card.size];
+  return { x: card.x, y: card.y, w: DESK_BOX[id][0] * zoom, h: DESK_BOX[id][1] * zoom };
+}
+const shownBoxes = (layout: DeskLayout, but: DeskWidgetId): Box[] => DESK_WIDGETS.filter((id) => id !== but && layout[id].shown).map((id) => boxOf(id, layout[id]));
+/** `gap`: closer than this counts as touching. */
+const touch = (a: Box, b: Box, gap: number) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+export interface Board {
+  w: number;
+  h: number;
+  bar?: Insets;
+}
+const EDGE = 24;
+
+/** A free place for a card: down the column at the right edge first (desktop icons sit on the left), then the next one. */
+function freePlace(id: DeskWidgetId, layout: DeskLayout, board: Board): { x: number; y: number } {
+  const bar = board.bar ?? NO_INSETS;
+  const { w, h } = boxOf(id, layout[id]);
+  const others = shownBoxes(layout, id);
+  const top = bar.top + EDGE;
+  const rows = [top, ...others.map((o) => o.y + o.h + DESK_GAP)].filter((y) => y >= top && y + h <= board.h - bar.bottom - EDGE / 2).sort((a, b) => a - b);
+  for (let left = board.w - bar.right - EDGE - TWO; left >= bar.left; left -= TWO + DESK_GAP) {
+    for (const y of rows) {
+      // Two small ones share a row.
+      for (const x of w <= UNIT ? [left, left + UNIT + DESK_GAP] : [left + TWO - Math.max(w, TWO)]) {
+        if (x >= bar.left && !others.some((o) => touch({ x, y, w, h }, o, DESK_GAP - 1))) return { x, y };
+      }
+    }
+  }
+  return clampCard(board.w, top, w, h, board.w, board.h, 12, bar);
+}
+
+/** All shown cards in tidy columns, in menu order. */
+export function arrange(layout: DeskLayout, board: Board): DeskLayout {
+  const order: DeskWidgetId[] = ["bigclock", "weather", "media", "month", "clock", "battery", "system", "player", "photo", "photo2", "photo3"];
+  const shown = order.filter((id) => layout[id].shown);
+  const next = { ...layout };
+  for (const id of shown) next[id] = { ...next[id], shown: false };
+  for (const id of shown) next[id] = { ...next[id], ...freePlace(id, next, board), shown: true };
+  return next;
+}
+
+/** Puts a hidden card on the board: where it was, unless another card lies there now. */
+export function show(id: DeskWidgetId, layout: DeskLayout, board: Board): DeskLayout {
+  const was = boxOf(id, layout[id]);
+  const free = was.x + was.w <= board.w && was.y + was.h <= board.h && !shownBoxes(layout, id).some((o) => touch(was, o, 0));
+  return { ...layout, [id]: { ...layout[id], ...(free ? null : freePlace(id, layout, board)), shown: true } };
+}
+
+/** A card being dragged takes hold of its neighbours: the same edge, or one gap beside them. */
+export function snap(id: DeskWidgetId, x: number, y: number, layout: DeskLayout, reach = 9): { x: number; y: number } {
+  const { w, h } = boxOf(id, layout[id]);
+  const near = (v: number, to: number[]) => to.map((t) => [Math.abs(t - v), t]).filter(([d]) => d <= reach).sort((a, b) => a[0] - b[0])[0]?.[1] ?? v;
+  const others = shownBoxes(layout, id).filter((o) => touch({ x, y, w, h }, o, DESK_GAP * 3));
   return {
-    clock: at(1520, 72, true),
-    media: at(1430, 196, true),
-    weather: at(1440, 340, true),
-    bigclock: at(980, 72),
-    month: at(1130, 280),
-    photo: at(700, 72),
-    photo2: at(700, 340),
-    photo3: at(900, 340),
-    battery: at(1130, 560),
-    system: at(1430, 480),
-    player: at(700, 620),
+    x: near(x, others.flatMap((o) => [o.x, o.x + o.w - w, o.x + o.w + DESK_GAP, o.x - w - DESK_GAP])),
+    y: near(y, others.flatMap((o) => [o.y, o.y + o.h - h, o.y + o.h + DESK_GAP, o.y - h - DESK_GAP])),
   };
+}
+
+/** The same for every shown card at once: a card that has to move pushes its neighbours along. Px to the right. */
+export function clearAll(layout: DeskLayout, boardW: number, aside: { left: number; right: number }): Partial<Record<DeskWidgetId, number>> {
+  const cards = DESK_WIDGETS.filter((id) => layout[id].shown).map((id) => ({ id, ...boxOf(id, layout[id]) })).sort((a, b) => b.x + b.w - (a.x + a.w));
+  const placed: (Box & { to: number })[] = [];
+  const moves: Partial<Record<DeskWidgetId, number>> = {};
+  for (const c of cards) {
+    let to = c.x + clearOf(c.x, c.w, boardW, aside);
+    for (const p of placed) {
+      if (p.x >= c.x + c.w && c.y < p.y + p.h && p.y < c.y + c.h) to = Math.min(to, p.to - Math.min(DESK_GAP, p.x - c.x - c.w) - c.w);
+    }
+    if (to < c.x) to = Math.max(to, Math.min(c.x, aside.left > 0 ? aside.left + DESK_GAP : DESK_GAP));
+    placed.push({ ...c, to });
+    moves[c.id] = Math.round(to - c.x);
+  }
+  return moves;
+}
+
+/** The first-run arrangement: time, weather, music and the month in one column. The others wait in the « + » menu. */
+export function defaultLayout(board: Board = { w: 1920, h: 1080 }): DeskLayout {
+  const usual: DeskWidgetId[] = ["bigclock", "weather", "media", "month"];
+  const all = Object.keys(DESK_BOX) as DeskWidgetId[];
+  const cards = Object.fromEntries(all.map((id) => [id, { x: board.w, y: board.h, shown: usual.includes(id) && DESK_WIDGETS.includes(id), size: "m" }])) as DeskLayout;
+  return arrange(cards, board);
+}
+
+/** The cards had other sizes until 1.1.15: the same ones stay on the board, in tidy columns. */
+export function fromOldLayout(old: Partial<Record<string, Partial<DeskCard>>>, board: Board): DeskLayout {
+  return arrange(withDefaults(old), board);
 }
 
 /** Merge a saved (possibly partial or stale) layout over the defaults, dropping unknown ids. */

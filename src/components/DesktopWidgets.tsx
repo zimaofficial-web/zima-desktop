@@ -4,15 +4,15 @@
 // cards stays click-through: only each card's rectangle is reported as interactive (registerHitElement),
 // and the whole window captures the mouse only while a card is being dragged (pushDragCapture).
 
-import { Check, GripVertical, Plus, Scaling, X } from "lucide-react";
+import { Check, GripVertical, LayoutGrid, Plus, Scaling, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SIZES } from "../engine/ThemeEngine";
 import { useI18n } from "../i18n";
 import { useLocalState, useSettings } from "../lib/hooks";
 import { ipc, subscribe } from "../lib/ipc";
-import { clamp } from "../lib/format";
 import { IS_WINDOWS } from "../lib/platform";
-import { DESK_WIDGETS, DESK_ZOOM, clampCard, clearOf, dockInsets, nextSize, withDefaults, type DeskLayout, type DeskWidgetId, type Insets } from "../lib/deskLayout";
+import { useDeskGlass } from "../lib/deskGlass";
+import { DESK_WIDGETS, DESK_ZOOM, arrange, clampCard, clearAll, defaultLayout, dockInsets, fromOldLayout, nextSize, show, snap, withDefaults, type Board, type DeskLayout, type DeskWidgetId, type Insets } from "../lib/deskLayout";
 import { registerHitElement, pushDragCapture } from "../lib/hitRegions";
 import type { LayoutItem, Span, WidgetProps } from "../types/zima";
 import { BatteryTile, BigClockTile, MonthTile, PhotoTile, PlayerTile, SystemTile } from "../widgets/DeskTiles";
@@ -35,7 +35,9 @@ const COMPONENT: Record<DeskWidgetId, React.ComponentType<WidgetProps>> = {
   system: SystemTile,
   player: PlayerTile,
 };
-const LAYOUT_KEY = "zima.desk.layout";
+const LAYOUT_KEY = "zima.desk.layout.2";
+/** Until 1.1.15, with other card sizes. */
+const OLD_LAYOUT_KEY = "zima.desk.layout";
 const BARS_KEY = "zima.desk.bars";
 const spanOf = (id: DeskWidgetId): Span => SPAN[id] ?? "3x1";
 
@@ -51,11 +53,13 @@ interface Aside {
 }
 
 /** One draggable card: the widget in its own glass tile, with a grip + close that appear on hover. */
-function DeskCard({ id, layout, setLayout, bar, aside }: { aside: Aside; id: DeskWidgetId; layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bar: Insets }) {
+function DeskCard({ id, layout, setLayout, bar, clear }: { clear: number; id: DeskWidgetId; layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bar: Insets }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement | null>(null);
   const barRef = useRef(bar);
   barRef.current = bar;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const pos = layout[id];
   const Widget = COMPONENT[id];
 
@@ -103,7 +107,8 @@ function DeskCard({ id, layout, setLayout, bar, aside }: { aside: Aside; id: Des
     const w = rect.width;
     const h = rect.height;
     const move = (ev: PointerEvent) => {
-      const next = clampCard(ev.clientX - offX, ev.clientY - offY, w, h, window.innerWidth, window.innerHeight, 12, barRef.current);
+      const to = snap(id, ev.clientX - offX, ev.clientY - offY, layoutRef.current);
+      const next = clampCard(to.x, to.y, w, h, window.innerWidth, window.innerHeight, 12, barRef.current);
       setLayout((p) => ({ ...p, [id]: { ...p[id], x: next.x, y: next.y } }));
     };
     // Capture the whole window during the drag (so the pointer never slips through a click-through gap),
@@ -116,9 +121,13 @@ function DeskCard({ id, layout, setLayout, bar, aside }: { aside: Aside; id: Des
     window.addEventListener("pointermove", move);
   };
 
+  const zoom = DESK_ZOOM[pos.size];
+  // Where the wallpaper's copy lies under this card, in the card's own (zoomed) px.
+  const glass = { "--gx": `${-(pos.x + clear) / zoom}px`, "--gy": `${-pos.y / zoom}px`, "--gw": `${window.innerWidth / zoom}px`, "--gh": `${window.innerHeight / zoom}px` };
+
   return (
-    <div ref={ref} className="lb-desk-card pointer-events-auto absolute" data-desk={id} style={{ left: pos.x, top: pos.y, translate: `${clearOf(pos.x, ref.current?.offsetWidth ?? 0, window.innerWidth, aside)}px 0` }}>
-      <div style={{ zoom: DESK_ZOOM[pos.size] }}>
+    <div ref={ref} className="lb-desk-card pointer-events-auto absolute" data-desk={id} style={{ left: pos.x, top: pos.y, translate: `${clear}px 0` }}>
+      <div style={{ zoom, ...glass } as React.CSSProperties}>
         <Widget instance={instance(id)} span={spanOf(id)} desk />
       </div>
       <div className="lb-desk-tools">
@@ -154,7 +163,7 @@ function DeskCard({ id, layout, setLayout, bar, aside }: { aside: Aside; id: Des
 
 /** Bottom-centre "+", above the bar when that is at the bottom: every card with a tick when it is on the board, the sound
  * bars, and the desktop icons, for a desktop with the cards alone. */
-function AddButton({ layout, setLayout, bars, setBars, above }: { layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bars: boolean; setBars: (on: boolean) => void; above: number }) {
+function AddButton({ board, layout, setLayout, bars, setBars, above }: { board: () => Board; layout: DeskLayout; setLayout: (fn: (p: DeskLayout) => DeskLayout) => void; bars: boolean; setBars: (on: boolean) => void; above: number }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [iconsHidden, setIconsHidden] = useState(false);
@@ -179,10 +188,13 @@ function AddButton({ layout, setLayout, bars, setBars, above }: { layout: DeskLa
         <div className="lb-desk-add-menu" role="menu">
           {DESK_WIDGETS.map((id) =>
             item(id, t(`desk.widget.${id}`), layout[id].shown, () =>
-              // A card comes back where it was, nudged onto the visible board.
-              setLayout((p) => ({ ...p, [id]: { ...p[id], shown: !p[id].shown, x: clamp(p[id].x, 12, window.innerWidth - 120), y: clamp(p[id].y, 12, window.innerHeight - 120) } })),
+              setLayout((p) => (p[id].shown ? { ...p, [id]: { ...p[id], shown: false } } : show(id, p, board()))),
             ),
           )}
+          <button role="menuitem" className="lb-desk-add-item" onClick={() => setLayout((p) => arrange(p, board()))}>
+            <span className="inline-flex w-5 shrink-0"><LayoutGrid size={14} strokeWidth={2.4} /></span>
+            {t("desk.tidy")}
+          </button>
           {item("bars", t("desk.bars"), bars, () => setBars(!bars))}
           {item("clean", t("desk.clean"), iconsHidden, () => {
             setIconsHidden(!iconsHidden);
@@ -252,11 +264,19 @@ export function DesktopWidgets() {
   const board = useRef<HTMLDivElement | null>(null);
   const [raw, setRaw] = useLocalState<Partial<Record<string, { x: number; y: number; shown: boolean }>> | null>(LAYOUT_KEY, null);
   const [bars, setBars] = useLocalState(BARS_KEY, false);
-  const layout = withDefaults(raw);
-  const setLayout = (fn: (p: DeskLayout) => DeskLayout) => setRaw((p) => fn(withDefaults(p)));
-
+  const [old] = useLocalState<typeof raw>(OLD_LAYOUT_KEY, null);
+  const glass = useDeskGlass();
   const barHeight = SIZES[settings?.size ?? "medium"].height;
   const bar = dockInsets(settings, barHeight, true);
+  const size = (): Board => ({ w: window.innerWidth, h: window.innerHeight, bar });
+  // Until a card is touched, the arrangement follows the screen and the bar.
+  const read = (saved: typeof raw) => (saved ? withDefaults(saved) : old ? fromOldLayout(old, size()) : defaultLayout(size()));
+  const layout = read(raw);
+  const setLayout = (fn: (p: DeskLayout) => DeskLayout) => setRaw((p) => {
+    const was = read(p);
+    const next = fn(was);
+    return next === was ? p : next;
+  });
   const [aside, setAside] = useState<Aside>({ left: 0, right: 0, away: false });
   useEffect(
     () => subscribe("desk:aside", (a) => setAside({ left: a.left / window.devicePixelRatio, right: a.right / window.devicePixelRatio, away: a.away })),
@@ -269,13 +289,16 @@ export function DesktopWidgets() {
     ipc.overlayReady().catch(() => undefined);
   }, []);
 
+  const moves = clearAll(layout, window.innerWidth, aside);
+  const vars = glass && { "--desk-glass": glass.image, "--desk-veil": glass.veil, "--desk-ink": glass.ink, ...(glass.accent && { "--desk-accent": glass.accent }) };
+
   return (
-    <div ref={board} className="pointer-events-none fixed inset-0 overflow-hidden">
+    <div ref={board} className="lb-desk-board pointer-events-none fixed inset-0 overflow-hidden" style={vars as React.CSSProperties}>
       {bars && <SoundBars />}
       {DESK_WIDGETS.filter((id) => layout[id].shown).map((id) => (
-        <DeskCard key={id} id={id} layout={layout} setLayout={setLayout} bar={bar} aside={aside} />
+        <DeskCard key={id} id={id} layout={layout} setLayout={setLayout} bar={bar} clear={moves[id] ?? 0} />
       ))}
-      <AddButton layout={layout} setLayout={setLayout} bars={bars} setBars={setBars} above={dockInsets(settings, barHeight, false).bottom} />
+      <AddButton board={size} layout={layout} setLayout={setLayout} bars={bars} setBars={setBars} above={dockInsets(settings, barHeight, false).bottom} />
     </div>
   );
 }
